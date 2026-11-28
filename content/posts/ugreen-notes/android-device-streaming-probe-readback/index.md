@@ -26,6 +26,12 @@ adb -s "$SERIAL" shell run-as "$PROBE_PACKAGE" cat "files/sr-google/$RUN_ID.json
 
 ## 边界与证据
 
-本次为 Android 15 / API 35、Google Play services 26.44.32、增强 SDK `16.0.0-beta09`。在 1920×1080 请求中，探针先检查设备支持，再查模块是否安装。同一 runId 补读得到 `MODULE_NOT_READY`，详情为 `The enhancement module is not installed.` 这是测试应用定义的状态名。它说明该次设备检查通过、模块未就绪；它不说明型号不受支持，也不能说明模块能安装、视频画面已增强，或额度已经退回。
+首次只查不装。环境为 Android 15 / API 35、Google Play services 26.44.32、增强 SDK `16.0.0-beta09`。在 1920×1080 请求中，探针先检查设备支持，再查模块是否安装。同一 runId 补读得到 `MODULE_NOT_READY`，详情为 `The enhancement module is not installed.` 这是测试应用定义的状态名。它说明该次设备检查通过、模块未就绪；它不说明型号不受支持，也不能说明模块能安装、视频画面已增强，或额度已经退回。
 
 证据链分别是：主机错误里的回读命令及超时值、设备文件里匹配的 runId 与尺寸、归还前后可区分的预约状态。本文不收录账号、工程名、真实运行编号和设备连接地址。参见 [Android Device Streaming](https://developer.android.com/studio/run/android-device-streaming) 与 [Google 媒体增强接入指南](https://developer.android.com/media/ai-enhancement/get-started)。
+
+## 模块下载完成后，再查一次是否就绪
+
+另一次同型号、同系统和 SDK 版本的预约中，研究包显式请求安装。设备启动后第 0.092 秒首查为 false；第 17.537 秒收到下载完成回调，第 18.149 秒独立查询仍为 false。直到第 19.890 秒收到安装回调，第 19.895 秒再调用 `isModuleInstalled()` 才返回 true。两次预约可能分配到不同实体设备。
+
+把“下载完成”和“可创建播放会话”拆开记录。探针应保留下载/安装回调，并在有截止时间的窗口内独立查询；成功条件是查询为 true。此例只证明模块就绪：要判断视频超分，下一步还得实际创建会话，用相同片源和输出尺寸核对增强画面。这里的时长只是这一次观测，不是通用的等待阈值。
