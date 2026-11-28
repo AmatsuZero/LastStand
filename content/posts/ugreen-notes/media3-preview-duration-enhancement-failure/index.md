@@ -14,4 +14,8 @@ tags: ["踩坑", "Android", "debug"]
 
 **边界。** 这组对照验证了指定发布件上的接入契约、原画基线和一种错误路径。它不证明所有物理设备都不支持增强，不证明运行中切换可无缝续播，也不证明音画同步。构建门槛亦应单列：本例 rc01 的 AAR 要求 compileSdk ≥37，这与测试设备的运行系统版本不同。
 
-参考：Android Developers 的 [CompositionPlayer.Builder](https://developer.android.com/reference/androidx/media3/transformer/CompositionPlayer.Builder) 和 [EditedMediaItem.Builder](https://developer.android.com/reference/androidx/media3/transformer/EditedMediaItem.Builder)。
+**播放中回退如何证明续在原处。** 在这一版里，单参数 `setComposition(composition)` 委托给起点为 0 的重载。要在切换失败后恢复，先保存旧播放器的媒体位置；发生处理错误后释放该播放器，重建原画，并调用 `setComposition(composition, startPositionMs)`。同一 Activity 的实验以三张带帧号的图核对结果：一次在 3,008 ms 尝试切换，错误后由应用自动重建原画，切换前、恢复后、继续播放读到第 92、91、128 帧。这里证实恢复在原位置附近，也保留了倒退一帧的事实。单看播放器报告的 3,008 ms 会漏掉这个区别。
+
+**结束事件和终点位置分开记。** 同一场确实收到 `STATE_ENDED`，但回调后立即读取的位置为 30,049 ms，而音轨、视频轨、容器都是 30,000 ms。可以报告播完，不能报告结束位置精确相等。该观察未定位偏差成因；它也不能测量切换时的声音空隙或物理黑屏时间。
+
+参考：Android Developers 的 [CompositionPlayer](https://developer.android.com/reference/androidx/media3/transformer/CompositionPlayer)、[CompositionPlayer.Builder](https://developer.android.com/reference/androidx/media3/transformer/CompositionPlayer.Builder) 和 [EditedMediaItem.Builder](https://developer.android.com/reference/androidx/media3/transformer/EditedMediaItem.Builder)。
