@@ -31,6 +31,8 @@ SDK 回调、`TextureView` 更新和录屏可识别帧号也不能单独替代�
 
 没有设备时只准备协议和离线校验，不把模拟器、单帧截图或 SDK 回调数写成真机音频结论。设备采集结束后先 Return and Erase，再分析原始 JSON、trace 和媒体文件。
 
+Media3 recovery 的离线核验器会用独占创建写 `visual-acceptance.json`，所以对已保存运行直接重跑会得到 `FileExistsError`。应复制运行目录并排除该输出，保留原始回执；输出中的 `criteriaMet=false` 还要展开具体条件，不能只看进程退出码。
+
 ## 证据和边界
 
 这条记录对应 Android VSR 研究包的 Pixel 9a 连续播放回执。它是测量边界和下一步验收要求，不是对 Google API 在其他型号、地区或业务播放器上的兼容承诺；当前生产决策仍为独立验证 `Conditional Go`、业务默认 `No-Go`。
