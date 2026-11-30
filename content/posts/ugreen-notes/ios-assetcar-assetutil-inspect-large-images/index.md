@@ -48,3 +48,4 @@ macOS 自带的 `assetutil --info <Assets.car>` 输出 JSON 数组，每个 rend
 - 增量阈值端到端验证：2.18 MB 资源波动 50/100 KB 均 0 告警，增量恰达 1 MiB 才报出；新增 2.5 MB 资源不受增量阈值影响；car_image 变大同理。
 - 主 App car 映射回归验证：对 7 类真实 car 路径（主 App 根 `.app`、5 个 `.bundle`、1 个 `.appex`）的 bundle 名映射全部正确，并补了"主 App 展开图确实写进 Main bundle"的注入测试。
 - 同名 `Main` 污染的实测与修复：裸 `Main` 映射导致 18 个 component 的 `Main` 各拿到 862 张相同图片、同一张 4.4 MB 图被报 18 次；改用 component 限定键后，用真实 package 结构回放确认只有主 App component 拿到展开图。
+- 最终 CI 端到端：修复全落地后的 MR pipeline 跑 analyze 成功，评论从「18 module × 862 图」变为「未检出 ≥2MiB 的新增或变大资源」，结果 JSON `count=0`。
