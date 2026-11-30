@@ -37,6 +37,8 @@ Qualcomm Snapdragon GSR 和 Adreno Neural Fusion 的官方定位是游戏渲染 
 
 ## 边界
 
+海外零售机还需要一个本地播放器对照。小米的英国视频工具箱指南把 VLC 列为 Upscale 的支持示例，并说明可用性取决于机型和应用。可让 VLC 和自研播放器使用相同的低清本地文件，在每个播放器内分别比较开、关效果。这样能区分三个问题：应用能否打开工具箱、是否出现 Upscale 选项、该选项是否改变输出。POCO F7 Ultra 和 F8 Ultra 产品页把 Dual-core Visuals 限定在 YouTube、Netflix 的特定场景，选择本地测试机时应查看具体功能的脚注。[工具箱支持说明](https://www.mi.com/uk/support/faq/details/KA-733477/) · [F7 Ultra](https://www.mi.com/global/product/poco-f7-ultra/) · [F8 Ultra](https://www.mi.com/global/product/poco-f8-ultra/)
+
 - Framework 参考页没有某个能力，不等于厂商私有接口不存在；负向结论必须限定为“没有公开标准合同”。
 - 单图超分模型的推理耗时不等于视频端到端帧率；还要测颜色转换、拷贝、排队、呈现、PTS 和丢帧。
 - 系统显示后处理可能发生在应用输出之后，应用截图未必能观察到；应单独设计外部采集或明确记为不可观测。
