@@ -35,7 +35,7 @@ macOS 自带的 `assetutil --info <Assets.car>` 输出 JSON 数组，每个 rend
 
 - `SizeOnDisk` 是 rendition **解包后的落盘字节数**，不是入包体积：car 有压缩与去重，不能拿它解释 IPA 增量。
 - 同一 `Name` 的多个 scale / idiom / appearance 变体会合并成一条，这是"一张图"的合理粒度，但不是单个 rendition 的大小。
-- 历史基线没有 `carImages` 时，**不应把当前所有图片当成"新增"告警**（否则又变成一次性噪音洪流）；此时跳过图片告警，重建一次基线后才能按图判定新增/变大。
+- 历史基线没有 `carImages` 时，**不应把当前所有图片当成"新增"告警**（否则又变成一次性噪音洪流）；此时跳过图片告警，重建一次基线后才能按图判定新增/变大。判断要**按 (module, bundle) 粒度**做，而不是全局「任意 bundle 有明细就算有」：基线可能只有部分 bundle（如外部 Pod 的资源包）有明细，而主 App bundle 没有；此时首次展开主 App 会把它的所有大图误判为新增。缺哪个 bundle 的明细就跳过哪个 bundle，待基线重建后再按图比对。
 - 「变大 1 字节」不等于值得告警：CI 每次 push 都重新打完整包，稳定资源在两次构建间会有字节级波动。必须给"变大"设增量门槛（如 1 MiB），否则报告与钉钉通知会被同一批稳定大资源反复触发。判断某条告警是否为误报，先看 JSON 里该项的当前绝对值与基线值之差，而不是只看当前绝对值。
 - 图片名是编译后的 imageset 名（源文件常为 pdf/png，如 `cct_home_small` ← `cct_home_small_light.pdf`），来自二进制 Pod bundle，主工程源码里 grep 不到，要报出来源提示，避免开发者白找。
 - `assetutil` 仅 macOS 自带；非 macOS 环境需另找解析手段（如第三方 car 解包库）。
