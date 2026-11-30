@@ -26,7 +26,8 @@ macOS 自带的 `assetutil --info <Assets.car>` 输出 JSON 数组，每个 rend
 4. **「变大」必须判增量，不能只看绝对值**：新增资源（基线无此项）按绝对值 ≥2 MiB 告警；已有资源需相对基线**变大 ≥1 MiB 且总量 ≥2 MiB** 才告警。否则一个稳定的 2.2 MB 资源，两次独立构建间波动约 100 KB 就会被误报——只改 CI 文件的 MR 正因此中招。增量阈值做成可配参数并写入结果 JSON，便于核查与调参。
 5. 关键实现点：
    - 从 `.bundle` 路径取 bundle 名要用 `stem` 而非带后缀的 `name`，否则与包分析 JSON 里的 bundle 名匹配不上，展开会**静默失效**（本地测试捕获到这个坑）。
-   - **主 App 根目录的 `Assets.car` 要映射到包分析 JSON 里的主 bundle 名（如 `Main`），而不是 `.app` 目录名**：这也是同一个"名字匹配不上导致静默失效"的坑，且主 App 的 car 通常是最大的一个（实测约 58 MB）。修复 `.bundle` 时若只处理了 `.bundle` 后缀、漏了 `.app` 根目录，同类 bug 会二次发作。
+   - **主 App 根目录的 `Assets.car` 要映射到包分析 JSON 里主 App component 下的 `Main` bundle，而不是 `.app` 目录名**：这是同一个"名字匹配不上导致静默失效"的坑，且主 App 的 car 通常是最大的一个（实测约 58 MB）。修复 `.bundle` 时若只处理了 `.bundle` 后缀、漏了 `.app` 根目录，同类 bug 会二次发作。
+   - **映射主 App 不能用裸 `Main`**：几乎所有 framework component 都有一个同名 `Main` bundle，若展开图以裸 `Main` 为键、注入时按 bundle 名全局匹配，会被注入到每个 component 的 `Main`（实测 18 个 module 都拿到同一张 4.4 MB 图并重复告警）。要用带 component 前缀的专属键（如 `<app_dir.stem>/Main`）只命中主 App 那一个 bundle，其余 bundle 仍按裸名匹配。
    - `assetutil` 不在 PATH 时跳过展开、不阻塞主流程。
    - 重复执行要按图片名去重，保证幂等。
 
@@ -46,3 +47,4 @@ macOS 自带的 `assetutil --info <Assets.car>` 输出 JSON 数组，每个 rend
 - 聚合单测、全量注入（含小图）幂等测试、真实 car 解析测试均通过；bundle 名后缀导致注入失败的问题由测试捕获并修复。
 - 增量阈值端到端验证：2.18 MB 资源波动 50/100 KB 均 0 告警，增量恰达 1 MiB 才报出；新增 2.5 MB 资源不受增量阈值影响；car_image 变大同理。
 - 主 App car 映射回归验证：对 7 类真实 car 路径（主 App 根 `.app`、5 个 `.bundle`、1 个 `.appex`）的 bundle 名映射全部正确，并补了"主 App 展开图确实写进 Main bundle"的注入测试。
+- 同名 `Main` 污染的实测与修复：裸 `Main` 映射导致 18 个 component 的 `Main` 各拿到 862 张相同图片、同一张 4.4 MB 图被报 18 次；改用 component 限定键后，用真实 package 结构回放确认只有主 App component 拿到展开图。
