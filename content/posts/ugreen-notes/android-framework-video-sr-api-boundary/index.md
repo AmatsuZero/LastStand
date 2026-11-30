@@ -1,6 +1,6 @@
 ---
 title: "Android 视频超分预研：系统 Codec、显示增强和推理 SDK 不能互相替代"
-date: 2026-11-30T18:00:00+08:00
+date: 2026-11-30T08:05:25+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["Android", "视频", "超分", "API", "踩坑"]
@@ -21,6 +21,10 @@ Samsung 的公开 Video brightness/Video enhancer 资料描述亮度和色彩改
 Qualcomm Snapdragon GSR 和 Adreno Neural Fusion 的官方定位是游戏渲染 upscaler；它们依赖游戏渲染输入或运动/深度信息，不提供视频解码播放器合同。QAI AppBuilder 的 Android 示例是图片超分推理，可以作为逐帧模型对照，但不能当成时序视频管线或端到端播放 FPS 证据。需要申请 key/license 的增强 SDK 只能先记为合作伙伴路线，不能在没有合同的情况下纳入普通 APK 能力或覆盖率。
 
 ## 有效做法
+
+荣耀 Video Kit 提供了一个具体的厂商解码器参数。官方示例在 HEVC 的 `MediaFormat` 上设置 `honor.video.aisr.enable`，再调用 `MediaCodec.configure`。同一个开关会随输入分辨率选择处理方式。指南把 360p 及以下列为智能超分，把 360p 至 720p 列为自适应锐化。若只用 540p 片源看到轮廓变清晰，实验验证的是锐化。可以用同场景的 288p 和 540p 避开 360p 的交界，各自在同机上比较关、开、再关，按同一帧判断输出变化。[荣耀接入指南](https://developer.honor.com/cn/docs/11023/guides/ai-video-enhance-guide)
+
+该能力的系统条件为 MagicOS 7.2 起，Video Kit 的公开服务地区表只列中国大陆。项目若使用 H.264，还应单独实测 AVC 解码器是否执行该参数。这三项都会影响是否值得为目标地区和片源接入。[能力介绍](https://developer.honor.com/cn/docs/11023/guides/introduction) · [服务地区](https://developer.honor.com/cn/docs/11023/guides/support-regions)
 
 每条候选先拆成四个问题：
 
