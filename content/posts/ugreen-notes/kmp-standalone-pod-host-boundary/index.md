@@ -29,3 +29,9 @@ wrapper 文件变化还必须触发完整 Release staging 验证，不能仅跑�
 ## 证据
 
 真实 wrapper 在独立目录和模拟器 worktree fixture 上先复现相同缺失 Gemfile 错误，修复后通过；App fixture 验证锁定 Bundler、JDK 和调用目录保留，另验证缺 CocoaPods 时失败及子进程退出码传播。本机真实 CocoaPods 版本查询成功。随后远端 macOS Runner 完整 Release 验证通过：设备与模拟器均完成 Release 链接、XCFramework 合并、产物检查、ZIP staging 及最终 Podspec 检查。修复经 MR 自动合入后，创建了递增的新 RC tag；新 tag 的正式发布流水线已启动，其上传与 Specs 发布结果仍需单独验收。
+
+## 宿主重排目录后，旧 tag 仍会调用原路径
+
+无用代码扫描按宿主的依赖锁检出已发布的 Shared tag。一次宿主工具目录重排后，普通 Pods 安装成功，后续 Xcode 构建中的 `podInstallSyntheticIos` 却因找不到修补 Podspec 的 Ruby 脚本退出。完整构建日志给出了旧路径；读取锁定 tag 的 wrapper 可见，该路径写在调用方里。宿主为 JDK 和框架同步保留了原入口，漏掉了第三个 Podspec 补丁入口。
+
+在宿主旧路径保留一个指向新实现的相对符号链接，可以继续使用已发布的 tag。本地以锁定 Ruby 从旧路径执行新实现，原始 Podspec 的 Gradle 命令被替换为宿主同步脚本，第二次执行后文件校验和一致。这个验证覆盖入口、参数和幂等性；完整扫描、报告上传和 Wiki 发布仍需在使用相同依赖锁的新流水线验收。
