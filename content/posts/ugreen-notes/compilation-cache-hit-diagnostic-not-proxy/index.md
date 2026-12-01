@@ -39,3 +39,16 @@ tags: ["踩坑", "构建", "CI/CD", "Xcode", "CompilationCache"]
 - 同一工程此前用间接指标判断「命中率低、日常冷编译」；设诊断变量后的第一个新签名构建官方输出 `2234 hits / 2748 cacheable tasks (81%)`，构建正常成功、耗时未异常。
 - 同一 trace 的 xcconfig 段显示 `COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS = YES`，证明项目变量确实传导到构建；包装器状态为 `local-hit`，与「本机命中率高」一致，与「编译冷启动」相反。
 - 构建仍在进行时抓 trace 拿不到诊断汇总；等 job 成功后两类日志行都出现，且该 job 的旧口径 `Compiling` 计数为 0，反证间接指标失效。
+
+### 2026-11-30 流水线实测复核
+
+项目变量 `CI_COMPILATION_CACHE_DIAGNOSTIC_REMARKS=YES`（作用域 `*`），两个终态成功 job 的 trace 取到官方汇总，可缓存任务分母均为 2748：
+
+| job 类型 | 包装器状态 | 官方汇总 | 逐条备注 命中 / 缺失 |
+| --- | --- | ---: | ---: |
+| MR 构建 | `local-hit` | `2224 hits / 2748 cacheable tasks (81%)` | 1757 / 310 |
+| push 分析 | `isolated-writer` | `0 hits / 2748 cacheable tasks (0%)` | 0 / 2067 |
+
+- 同一工程、同一分母下，热机 `local-hit` 与隔离冷启动 `isolated-writer` 命中率差异完全来自缓存是否在位，不能互推。
+- 逐条备注行（`replayed cache hit` / `cache miss`）合计少于 2748，印证备注受日志缓冲、去重影响；命中率只以汇总行为准。
+- 单测、性能采集类 job 的 trace 没有编译汇总，不代表诊断未生效，而是该入口未触发归档构建的备注输出。
