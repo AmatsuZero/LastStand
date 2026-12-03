@@ -37,3 +37,5 @@ CI 按锁文件生成 CocoaPods 下载缓存键，MR 和受保护分支使用各
 进一步用实际清理时间和临时只读 LaunchAgent 的 PID 对齐统一日志。内核记录 `reason: NECP`、`error: 65`，TCP 握手的 `SYN in/out` 为 `0/0`。同机 SSH 发同一个匿名 HEAD，收到 S3 的 HTTP 403，另一台主机的 LaunchAgent 也收到 HTTP 403。故障主机短时间内两次启动探针，十次连接均被拦截。同期 `nehelper` 报告 Python 的本地网络偏好为允许，具体拦截规则仍待确认。排查时应同时核对内核 TCP 日志和应用的授权日志，优先复测真实 LaunchAgent 的访问结果。
 
 用同一个 Python 进程调用 Network.framework 的 `NWConnection`，故障主机的 LaunchAgent 报 `NWPath.unsatisfiedReason = localNetworkDenied`，系统日志同时记录 `Local network prohibited`。同机 SSH 和另一台主机的 LaunchAgent 都返回 `ready`。给临时 LaunchAgent 显式设置 `AssociatedBundleIdentifiers`，或直接使用该版本 Python.app 内的可执行文件，均未恢复访问。可据此确定本地网络隐私策略实际拦截了连接；偏好日志出现 `allowed` 时，仍需确认当前登录账号和应用身份对应的授权是否生效。
+
+同一登录账号的「本地网络」设置显示 Python 已允许。用内核拦截的 PID 和 Mach-O UUID 对齐 `UserEventAgent` 的日志，可确认系统识别到了当前版本的 Python bundle，`nehelper` 也读取到允许状态。直接由 launchd 启动系统 curl 或 Apple 签名的 Python，两者都收到匿名 HEAD 的 HTTP 403；由受影响的 Homebrew Python 启动它们时，仍然无法连接。反过来，用 shell 或 Apple 签名 Python 启动 Homebrew Python，同样返回 `errno=65`。这些对照将问题缩小到该 Homebrew Python 进程的权限执行。正常主机的 Homebrew Python 同样使用临时签名，因此签名类型本身不足以解释差异。
