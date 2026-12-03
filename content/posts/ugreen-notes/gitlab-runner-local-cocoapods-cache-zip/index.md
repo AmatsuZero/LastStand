@@ -39,3 +39,5 @@ CI 按锁文件生成 CocoaPods 下载缓存键，MR 和受保护分支使用各
 用同一个 Python 进程调用 Network.framework 的 `NWConnection`，故障主机的 LaunchAgent 报 `NWPath.unsatisfiedReason = localNetworkDenied`，系统日志同时记录 `Local network prohibited`。同机 SSH 和另一台主机的 LaunchAgent 都返回 `ready`。给临时 LaunchAgent 显式设置 `AssociatedBundleIdentifiers`，或直接使用该版本 Python.app 内的可执行文件，均未恢复访问。可据此确定本地网络隐私策略实际拦截了连接；偏好日志出现 `allowed` 时，仍需确认当前登录账号和应用身份对应的授权是否生效。
 
 同一登录账号的「本地网络」设置显示 Python 已允许。用内核拦截的 PID 和 Mach-O UUID 对齐 `UserEventAgent` 的日志，可确认系统识别到了当前版本的 Python bundle，`nehelper` 也读取到允许状态。直接由 launchd 启动系统 curl 或 Apple 签名的 Python，两者都收到匿名 HEAD 的 HTTP 403；由受影响的 Homebrew Python 启动它们时，仍然无法连接。反过来，用 shell 或 Apple 签名 Python 启动 Homebrew Python，同样返回 `errno=65`。这些对照将问题缩小到该 Homebrew Python 进程的权限执行。正常主机的 Homebrew Python 同样使用临时签名，因此签名类型本身不足以解释差异。
+
+独立 LaunchAgent 直接运行系统 curl 时，使用现有签名逻辑生成的只读 HEAD 请求取得了 HTTP 200。返回的对象长度与本机 ZIP 一致，ETag 符合单段 MD5 格式。探针通过仅本用户可读的管道传递签名请求头。这次验证覆盖远端元数据读取；实际删除仍需要本地内容比对、文件占用检查和删除前的远端复核。
