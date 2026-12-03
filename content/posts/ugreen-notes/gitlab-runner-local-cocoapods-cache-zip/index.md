@@ -41,3 +41,5 @@ CI 按锁文件生成 CocoaPods 下载缓存键，MR 和受保护分支使用各
 同一登录账号的「本地网络」设置显示 Python 已允许。用内核拦截的 PID 和 Mach-O UUID 对齐 `UserEventAgent` 的日志，可确认系统识别到了当前版本的 Python bundle，`nehelper` 也读取到允许状态。直接由 launchd 启动系统 curl 或 Apple 签名的 Python，两者都收到匿名 HEAD 的 HTTP 403；由受影响的 Homebrew Python 启动它们时，仍然无法连接。反过来，用 shell 或 Apple 签名 Python 启动 Homebrew Python，同样返回 `errno=65`。这些对照将问题缩小到该 Homebrew Python 进程的权限执行。正常主机的 Homebrew Python 同样使用临时签名，因此签名类型本身不足以解释差异。
 
 独立 LaunchAgent 直接运行系统 curl 时，使用现有签名逻辑生成的只读 HEAD 请求取得了 HTTP 200。返回的对象长度与本机 ZIP 一致，ETag 符合单段 MD5 格式。探针通过仅本用户可读的管道传递签名请求头。这次验证覆盖远端元数据读取；实际删除仍需要本地内容比对、文件占用检查和删除前的远端复核。
+
+随后在定时任务的 Python 环境里，让独立 LaunchAgent 执行签名 HEAD，并把结果交给已安装的清理脚本。用同一真实归档的两份 APFS 克隆试跑删除流程。改动一个字节的克隆保持原长度，脚本在 MD5 检查后保留了它。内容一致的克隆通过两次 HTTP 200 校验，脚本确认远端元数据稳定后将它删除。另有一份实际缓存恰好和远端长度一致但内容摘要不同，也按规则保留。试跑前后核对了原始归档的 inode、大小和修改时间，生产缓存全部保留。
