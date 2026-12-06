@@ -1,7 +1,7 @@
 ---
 title: "Swift 正式支持 Android，对 SDK 开发者意味着什么？"
 date: 2026-12-06T19:07:00+08:00
-draft: true
+draft: false
 description: "用一个视频字幕库完整走一遍 Swift SDK for Android：旧包要改哪里，哪些逻辑能原样跑，又怎样交付成 Kotlin 能调用的 AAR。"
 tags: ["Swift", "Android", "Kotlin", "JNI", "SwiftPM", "Gradle", "SDK"]
 categories: ["工程化"]
