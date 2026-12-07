@@ -31,3 +31,9 @@ func get<T>(_ value: T) async throws -> T {
 ## 证据
 
 Xcode 27.2、Apple Swift 6.4.2，用同一份泛型消费者分别加载两种展开方式。直接拼接语句的版本编译失败。补回返回值的版本成功编译并执行，断言取得整数 42，抛错分支捕获到原错误。另一方法中的嵌套闭包、显式返回和 defer 按预期记录副作用，Void 方法的提前返回跳过了副作用。使用 `swiftc -Xfrontend -dump-macro-expansions` 可对照实际展开文本。
+
+## 后续验证：显式 return 与 Never
+
+同一工具链上，`func f() -> Int { stop() }` 可以编译，其中 `stop() -> Never`。机械改成 `return stop()` 后编译器报类型不匹配。把含显式 return 的 if 语句整体改成 return if 也会报不能转移控制流。条件编译还可能让多条语法节点在当前编译配置下只剩一条表达式。
+
+在有返回值的函数中，将原始完整代码块作为外层 if 的成功分支，把返回 Never 的失败策略放入 else，让整个 if 构成唯一的函数体语句。这样可保留编译器的控制流分析。实测泛型 async throws、显式 return 的分支、if/switch 表达式、用户定义的 Never 函数以及两个独立 #if 区块通过实际消费者编译。Void 提前返回仍可使用前置 guard。
