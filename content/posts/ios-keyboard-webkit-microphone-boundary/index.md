@@ -1,7 +1,7 @@
 ---
 title: "iOS 语音输入法为什么要在键盘里放一个 WKWebView？"
 date: 2026-12-07T10:08:36+08:00
-lastmod: 2026-12-07T14:57:56+08:00
+lastmod: 2026-12-07T17:15:51+08:00
 draft: false
 aliases: ["/posts/ugreen-notes/ios-keyboard-webkit-microphone-boundary/"]
 categories: ["iOS开发"]
@@ -170,16 +170,20 @@ sequenceDiagram
     end
 ```
 
-创建及资料核实日期为 **2026-12-07**。本次未做 iOS 真机实验，下列问题保留给后续调查。
+创建及资料核实日期为 **2026-12-07**。同日在 **iPhone 16 Pro Max / iOS 27.2.1（24B156）** 真机上完成了一轮最小实验：键盘扩展内嵌 WKWebView 调用 `getUserMedia({audio:true})`，确认能取得音频轨道并留在输入框工作。实验工程见 [AmatsuZero/ios-keyboard-mic-probe](https://github.com/AmatsuZero/ios-keyboard-mic-probe)。下文先列这轮能回答与不能回答的问题。
 
-| 待验证问题 | 需要补上的证据 |
-| --- | --- |
-| 最早在哪版 iOS 的键盘环境可用？ | 有设备、系统 build 和产品版本的一手记录。不能用普通 WKWebView 14.3 beta 的公告代替。[^wk-history] |
-| 当前正式版是否仍走键盘内路径？ | 核实日 Apple 列出的最新正式版为 iOS 27.2.1。需要该 build 的真机记录，区分直接听写、回退主 App 与已经活跃的后台会话。[^apple-security] |
-| 用户授权归谁？ | 对齐首次提示、设置条目、控制中心显示和撤销后的行为，分别记录界面显示和可证实的身份。 |
-| 哪个进程负责采集？ | 同一会话内的设备型号、音频路由、系统媒体诊断和进程时间线。仅有进程名不足以定位样本来源。 |
-| 系统执行了哪些跨进程检查？ | 匹配发行 build 的源码或 Apple 说明，能说明扩展身份、Web 来源和用户选择如何参与决定。 |
-| Apple 是否正式支持或已作更改？ | 明确针对键盘采集的 UIKit 文档[^open-access]、审核说明、发行说明或安全公告[^apple-security]，并记录适用版本。 |
+一轮实验只覆盖一个 build、一台设备、一个自建扩展。下列“已观察”指这次的具体记录，不外推到其他 iOS 版本、机型或 Raycast 的实现。
+
+| 待验证问题 | 本轮结果 | 仍缺的证据 |
+| --- | --- | --- |
+| 最早在哪版 iOS 的键盘环境可用？ | 仅确认 iOS 27.2.1 可用。 | 历史版本矩阵；不能用普通 WKWebView 14.3 beta 的公告代替。[^wk-history] |
+| 当前正式版是否仍走键盘内路径？ | 自建扩展走通了键盘内 Web 采集。 | Raycast 正式版在该 build 上直接听写、回退主 App 与活跃后台会话的区分。[^apple-security] |
+| 用户授权归谁？ | 未单独取证。 | 首次提示、设置条目、控制中心显示与撤销行为，分别对齐界面显示和可证实身份。 |
+| 哪个进程负责采集？ | sysdiagnose 进程时间线显示：键盘扩展进程持有 WKWebView 时，WebKit 同时运行 WebProcess、NetworkProcess 与 GPUProcess。 | 仅有进程名不足以定位音频样本来源；还需音频路由与系统媒体诊断。 |
+| 系统执行了哪些跨进程检查？ | 未验证。 | 匹配发行 build 的源码或 Apple 说明，说明扩展身份、Web 来源和用户选择如何参与决定。 |
+| Apple 是否正式支持或已作更改？ | 未发现专门针对键盘采集的公开支持声明。 | 明确针对键盘采集的 UIKit 文档[^open-access]、审核说明、发行说明或安全公告[^apple-security]，并记录适用版本。 |
+
+这轮实验还带出一个与主题相邻的坑：第三方键盘必须在 `NSExtensionAttributes` 里声明 `PrimaryLanguage`，系统才知道它用哪种语言。把它放在 Info.plist 顶层时，宿主 App 在切换键盘的瞬间崩溃，栈顶是 `TIGetDefaultDictationLanguagesForKeyboardLanguage` 用 nil 作字典 key；移到 `NSExtensionAttributes` 后消失。对照实验中，切系统键盘和其他第三方键盘都不崩，只有这个扩展触发。这说明崩溃来自扩展的语言声明，而不是 WKWebView 或麦克风本身。
 
 ## 参考资料
 
