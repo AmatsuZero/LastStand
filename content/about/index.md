@@ -24,7 +24,7 @@ hideMeta: false
 
 ## 找到我
 
-- 🐙 GitHub：[AmatsuZero](https://github.com/AmatsuZero/AmatsuZero)
+- 🐙 GitHub：[AmatsuZero](https://amatsuzero.github.io/AmatsuZero/)
 - ✉️ 邮箱：[jzh16s@hotmail.com](mailto:jzh16s@hotmail.com)
 - 𝕏 X / Twitter：[@DaubertJzh16s](https://x.com/DaubertJzh16s)
 - 💼 LinkedIn：[jiangzhenhua](https://www.linkedin.com/in/jiangzhenhua/)

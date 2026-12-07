@@ -14,7 +14,7 @@ theme_color = '#111827'
 
 [[params.socialIcons]]
 name = 'github'
-url = 'https://github.com/AmatsuZero/AmatsuZero'
+url = 'https://amatsuzero.github.io/AmatsuZero/'
 
 [[params.socialIcons]]
 name = 'email'
