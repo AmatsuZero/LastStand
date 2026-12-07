@@ -1,0 +1,71 @@
+.md-content sup[id^="fnref"] {
+    font-size: max(.65em, .72rem);
+    line-height: 0;
+    vertical-align: super;
+}
+
+.md-content a.footnote-ref {
+    margin-inline: .15em .3em;
+    padding: .08em .4em;
+    border-radius: 1em;
+    background: var(--code-bg);
+    color: var(--secondary);
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.md-content .footnotes {
+    font-size: .9em;
+    line-height: 1.5;
+}
+
+.footnotes > hr {
+    display: none;
+}
+
+.md-content .footnotes ol {
+    padding-inline-start: 2.2em;
+    font-variant-numeric: tabular-nums;
+}
+
+.md-content .footnotes li {
+    position: relative;
+    margin: 0;
+    padding: .3em .4em;
+    scroll-margin-top: 1em;
+    overflow-wrap: anywhere;
+}
+
+.footnotes li::marker,
+.md-content .footnotes .footnote-backref {
+    color: var(--secondary);
+}
+
+.md-content .footnotes a {
+    text-decoration: none;
+}
+
+.md-content .footnotes p:has(.citation-return) {
+    padding-inline-end: 2em;
+}
+
+.footnotes .citation-return {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 0;
+    padding: .3em .45em;
+}
+
+.md-content .footnotes a:is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.md-content a.footnote-ref:is(:hover, :focus-visible),
+.md-content sup:target > .footnote-ref {
+    background: var(--code-bg);
+    color: var(--primary);
+    outline: 1px solid var(--tertiary);
+    border-radius: .35em;
+}
