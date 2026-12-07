@@ -1,7 +1,7 @@
 ---
 title: "iOS 语音输入法为什么要在键盘里放一个 WKWebView？"
 date: 2026-12-07T10:08:36+08:00
-lastmod: 2026-12-07T17:15:51+08:00
+lastmod: 2026-12-07T17:30:00+08:00
 draft: false
 aliases: ["/posts/ugreen-notes/ios-keyboard-webkit-microphone-boundary/"]
 categories: ["iOS开发"]
@@ -142,7 +142,7 @@ flowchart TD
 
 回到键盘上的那枚麦克风按钮。如果系统只把用户确认过的一句文字交给键盘，键盘能接触的就是那句话；如果服务交付的是持续的音频轨道，接收方还可能听到说话前后的环境声。因此，即便两种设计都能让同一句话出现在光标处，授权也应说清楚谁能拿到声音、何时停止。WKWebView 帮语音输入法省去了打开主 App 的动作，也让这两个问题值得单独检视。
 
-### 对照时序与待验证记录
+### 主 App 录音的对照时序
 
 主 App 录音的典型时序如下。这里假设用户主动打开主 App。[^extension]回到键盘后核对会话，可以避免焦点已改变时自动投递旧结果。[^ray-manual]
 
@@ -170,20 +170,21 @@ sequenceDiagram
     end
 ```
 
-创建及资料核实日期为 **2026-12-07**。同日在 **iPhone 16 Pro Max / iOS 27.2.1（24B156）** 真机上完成了一轮最小实验：键盘扩展内嵌 WKWebView 调用 `getUserMedia({audio:true})`，确认能取得音频轨道并留在输入框工作。实验工程见 [AmatsuZero/ios-keyboard-mic-probe](https://github.com/AmatsuZero/ios-keyboard-mic-probe)。下文先列这轮能回答与不能回答的问题。
+回到开头那句“缺真机证据”。创建及资料核实日期为 **2026-12-07**，同日在 **iPhone 16 Pro Max / iOS 27.2.1（24B156）** 上做了一轮最小实验：键盘扩展内嵌 WKWebView 调用 `getUserMedia({audio:true})`，确认能取得音频轨道并把声音变成输入，用户实测麦克风工作、文本落在光标处。工程见 [AmatsuZero/ios-keyboard-mic-probe](https://github.com/AmatsuZero/ios-keyboard-mic-probe)。
 
-一轮实验只覆盖一个 build、一台设备、一个自建扩展。下列“已观察”指这次的具体记录，不外推到其他 iOS 版本、机型或 Raycast 的实现。
+这轮实验把前面留的几处“缺证据”换成了具体记录，但只覆盖一个 build、一台设备、一个自建扩展，不能替 Raycast 的回答。下面顺着正文的疑问逐条交代。
 
-| 待验证问题 | 本轮结果 | 仍缺的证据 |
-| --- | --- | --- |
-| 最早在哪版 iOS 的键盘环境可用？ | 仅确认 iOS 27.2.1 可用。 | 历史版本矩阵；不能用普通 WKWebView 14.3 beta 的公告代替。[^wk-history] |
-| 当前正式版是否仍走键盘内路径？ | 自建扩展走通了键盘内 Web 采集。 | Raycast 正式版在该 build 上直接听写、回退主 App 与活跃后台会话的区分。[^apple-security] |
-| 用户授权归谁？ | 未单独取证。 | 首次提示、设置条目、控制中心显示与撤销行为，分别对齐界面显示和可证实身份。 |
-| 哪个进程负责采集？ | sysdiagnose 进程时间线显示：键盘扩展进程持有 WKWebView 时，WebKit 同时运行 WebProcess、NetworkProcess 与 GPUProcess。 | 仅有进程名不足以定位音频样本来源；还需音频路由与系统媒体诊断。 |
-| 系统执行了哪些跨进程检查？ | 未验证。 | 匹配发行 build 的源码或 Apple 说明，说明扩展身份、Web 来源和用户选择如何参与决定。 |
-| Apple 是否正式支持或已作更改？ | 未发现专门针对键盘采集的公开支持声明。 | 明确针对键盘采集的 UIKit 文档[^open-access]、审核说明、发行说明或安全公告[^apple-security]，并记录适用版本。 |
+**在哪个版本可用？** 只在 iOS 27.2.1 上确认。普通 WKWebView 在 14.3 beta 就支持媒体采集[^wk-history]，不能拿来当键盘环境的起点；最早版本仍要逐版记录。
 
-这轮实验还带出一个与主题相邻的坑：第三方键盘必须在 `NSExtensionAttributes` 里声明 `PrimaryLanguage`，系统才知道它用哪种语言。把它放在 Info.plist 顶层时，宿主 App 在切换键盘的瞬间崩溃，栈顶是 `TIGetDefaultDictationLanguagesForKeyboardLanguage` 用 nil 作字典 key；移到 `NSExtensionAttributes` 后消失。对照实验中，切系统键盘和其他第三方键盘都不崩，只有这个扩展触发。这说明崩溃来自扩展的语言声明，而不是 WKWebView 或麦克风本身。
+**实际走哪条路径？** 自建扩展证明键盘内 Web 采集在这个 build 上走得通，也证明把自己写的 `getUserMedia` 声音交给识别、再由文本代理落字是可行的。但这是我们的扩展，不是 Raycast。Raycast 正式版此刻是直接听写、回退主 App，还是复用已活跃的后台会话，这轮没有区分。
+
+**用户授权归谁？哪个进程采集？** 实验记录了扩展进程持有 WKWebView 时，WebKit 同时运行 WebProcess、NetworkProcess 与 GPUProcess；同一时刻 `audiomxd` 里有 `corespeechd` 的 `PlayAndRecord` / `SpeechRecognition` 会话，路由是 `MicrophoneBuiltIn`。这印证了采集和消费可以分进程，但进程名不是样本来源的证明——日志没有指出音频样本在哪个进程被消费。首次提示、设置项、控制中心显示与撤销行为，这轮没逐项对齐。
+
+**系统执行了哪些跨进程检查？** 这部分并非无从取证。sysdiagnose 里留着可核对的痕迹：TCC 在 17:10:44.968 收到一次 `kTCCServiceMicrophone` 的 preflight 查询；同一秒扩展进程为 WebKit 子进程十余次成功创建 sandbox extension，其中一次针对 `.appex` 自身路径的 `sandbox_extension_issue_file` 被拒（`Operation not permitted`）；紧接着 `WebPageProxy::setMediaCapability` 为两个 WebContent 进程建立媒体能力，环境标识写成 `2226-1-com.amatsuzero.KeyboardMicProbe.Keyboard` 与 `2226-3-...`，把这次媒体能力绑定到键盘扩展的身份。同期内核还拒绝了 WebContent 读取 lockdown 状态与磁盘空间、拒绝扩展查询对方代码签名。**这些是有边界的观察**：能看到检查发生、身份被带上、部分路径被拒，但看不到内部策略如何逐条裁定，也不能据此断言撤销授权后的行为。要坐实具体规则，仍需匹配发行 build 的源码或 Apple 说明。
+
+**Apple 是否正式支持或已作更改？** 截至核实日未发现专门针对键盘采集的公开支持声明；官方口径仍停留在键盘完全访问与一般媒体许可。明确的支持矩阵或安全公告[^apple-security]仍待发布。
+
+实验过程还带出一个与主题相邻的坑：第三方键盘必须在 `NSExtensionAttributes` 里声明 `PrimaryLanguage`。放在 Info.plist 顶层时，宿主 App 在切换键盘的瞬间崩溃，栈顶是 `TIGetDefaultDictationLanguagesForKeyboardLanguage` 用 nil 作字典 key；移到正确层级后消失。对照实验中，切系统键盘和其他第三方键盘都不崩，只有这个扩展触发。这说明崩溃来自扩展的语言声明，不是 WKWebView 或麦克风本身。
 
 ## 参考资料
 
