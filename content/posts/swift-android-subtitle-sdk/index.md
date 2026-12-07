@@ -1,17 +1,21 @@
 ---
-title: "Swift 正式支持 Android，对 SDK 开发者意味着什么？"
-date: 2026-12-06T19:07:00+08:00
+title: "用 Swift 写 Android 字幕 SDK：从旧包到可交付 AAR"
+date: 2026-12-07T08:00:00+08:00
 draft: false
-description: "用一个视频字幕库完整走一遍 Swift SDK for Android：旧包要改哪里，哪些逻辑能原样跑，又怎样交付成 Kotlin 能调用的 AAR。"
+description: "一个已经上线的 iOS 字幕库，怎么在不重写归并规则的前提下交叉编译到 Android、打成 Kotlin 能调用的 AAR，并在真机对上逐字节相同的字幕。"
 tags: ["Swift", "Android", "Kotlin", "JNI", "SwiftPM", "Gradle", "SDK"]
 categories: ["工程化"]
 ---
 
-给 Android 做 SDK，过去基本只有两条路：Kotlin/Java，或者 C++ 加 JNI。Swift 6.3 之后，多了第三条：核心用 Swift 写，交叉编译到 Android，再包成 Kotlin 能调用的 AAR。
+> 这是两篇中的下篇。上篇梳理了 Swift 支持 Android 的演进和边界：[Swift 在 Android 上的演进]({{< ref "/posts/swift-on-android" >}})。
 
-这不是把 iOS 代码原样搬过去，也不是用 Swift 重写一个 Android 应用。媒体、相机、权限、UI 这些平台能力仍由各自的系统实现；能共用的是与平台无关、却决定行为一致的那层规则。对 SDK 作者来说，问题于是变得具体：手里这个 Swift 库，哪一部分值得只维护一份，跨两个平台交付？
+一个已经在 iOS 上跑了一段时间的字幕库，要在 Android 上再交付一遍。最直接的做法是重写一份 Kotlin 实现，代价是同一套归并规则从此有两份代码、两套测试、两处可能分叉的边界行为。
 
-我们拿 CrawlerBot 的字幕 SDK 走了一遍完整链路：改包结构、交叉编译、打成 AAR、写 JNI 桥接，最后在 Android 9 上追一个半秒的误差。iPhone 和一台 Android 手机各导出两次，四份 SRT 都是 103 个字节，逐字节相同。下面按这条链路，说清哪一部分搬过去了、哪一部分没有、代价是什么。
+我们选了另一条：规则不动，代码不改，把 Swift 库交叉编译成 Android 动态库，外面套一层 Kotlin 能调用的 JNI 接口，最后打成 AAR。
+
+结果先放在这里：同一段 3.5 秒样片，iPhone 和一台 Android 15 真机各导出两次，一次固定区域、一次自动区域，四份 SRT 都是 103 字节，独立读回后逐字节相同。
+
+## 一条字幕是怎么生成的
 
 这份字幕能力处理的是烧进画面的硬字幕。给它一个本地视频和字幕所在区域，它把画面上的字提出来，变成带时间轴的文本，可以存成可编辑的 `.srt`。
 
@@ -27,8 +31,6 @@ categories: ["工程化"]
 - **要各写一套的**：取帧和识字。iOS 用 AVFoundation 加 Vision，Android 用系统媒体 API 加 ML Kit。
 - **要额外交付的**：一个 JVM 接口。Kotlin 编译时看 `classes.jar`，运行时加载对应 ABI 的 `.so`，两者一起装进 AAR。
 
-## 一条字幕是怎么生成的
-
 iOS 版把这件事分成两段。前半段用 AVFoundation 在指定时间取帧，再让 Vision 在字幕区域里识字，返回文字和位置；Swift 从每帧的识别行里挑出字幕文本，记下取样时间。后半段是纯计算，落在 `extractSrt` 的最后两行：
 
 ```swift
@@ -40,27 +42,15 @@ return SRTWriter.serialize(entries: OCRSubtitleReducer.merge(frames: frames, end
 
 这条分界线不是为移植才画的，但它决定了移植的成本。前半段依赖 AVFoundation 和 Vision，Android 上没有对应物；后半段只依赖 Foundation。如果 Android 能给出同样的识别结果和时间，后半段就能按同一套规则产出字幕。
 
-## 这次“正式支持”，新在哪
+## 从哪切：把规则和平台能力分开
 
-社区很早就在做这件事。Swift 项目曾列举 Spark 邮件客户端用 Swift 在 iOS、Android 和桌面端共享代码的实例；那些先行团队证明了路走得通，也各自解决过 Java 互操作、工具链和打包的问题。[Swift 项目对早期实践的回顾](https://www.swift.org/blog/exploring-the-swift-sdk-for-android/)
-
-今天再评估，变化不在可行性，在起点：新团队可以从正式版本分发的 Android SDK 起步，有配套工具链、发布说明，也有能打开源码对照的 Kotlin 示例。
-
-- **2025 年 10 月 24 日**，Android 工作组放出每夜预览构建，开发者第一次有了共同的试用入口。[工作组公告](https://www.swift.org/blog/nightly-swift-sdk-for-android/)
-- **2026 年 3 月 24 日**，Swift 6.3 首次在正式发行版中提供 **Swift SDK for Android**，发布说明把“让已有 Swift 包支持 Android”和“把 Swift 接入 Kotlin/Java 应用”列为用途。[Swift 6.3 发布说明](https://www.swift.org/blog/swift-6.3-released/)
-- **2026 年 9 月 15 日**，Swift 6.4 的 Android SDK 换用长期支持版 NDK 30，为运行库和使用默认 NDK 的 Swift 包加上 Android API 可用性标注；SwiftPM 里的 Swift Build 也开始支持 Android，省掉了此前的一步安装后脚本。[Swift 6.4 发布说明](https://www.swift.org/blog/swift-6.4-released/)
-
-边界也要说清楚。官方支持没有替某个 Swift 包移植依赖，没有替团队决定支持哪些 ABI 和最低系统版本，也不会把 AVFoundation、Vision 这类框架搬到 Android；官方文档写明的重点是共享业务逻辑、算法和数据模型，而不是提供一套统一的 GUI 方案。它给的是一个可信的起点，剩下的工程判断仍在自己手里。
-
-## 把旧包编到 Android
-
-### 先把代码分对层
+上篇说过，官方 SDK 交付的是“语言能到 Android”，不是“平台能力能跨平台”。落到这个库上，第一件事就是按依赖把代码切开。
 
 原先的 `SubtitleCore` 已经有字幕条目、时间码和 SRT 写入器。我们把识别行的数据类型 `OCRLine` 和归并逻辑 `OCRSubtitleReducer` 从 Apple 的 OCR 模块移进核心，让核心只接收文字、位置和时间；调用 Vision 的代码仍留在 Apple 模块。
 
 `OCRLine` 需要矩形坐标。我们把 `import CoreGraphics` 换成 `import Foundation`，再用 `#if canImport(CoreGraphics)` 包住原来那句。Apple 平台的行为不变，Android 上也能编译。
 
-### 两个 product，一次交叉编译
+## 两个 product，一次交叉编译
 
 接着改根目录的 `Package.swift`。SwiftPM 里，target 指定编译哪组源码，product 指定以什么形式把它交给调用方。这里两种产物指向同一个 target：
 
@@ -79,7 +69,7 @@ swiftly run +6.4.3 swift build --product SubtitleCoreAndroid --configuration rel
 
 选的是 64 位 ARM 和 Android API 28，产物叫 `libSubtitleCoreAndroid.so`。
 
-### 先让纯 Swift 调用方跑通
+## 先让纯 Swift 调用方跑通
 
 在接 Android App 之前，先写一个只有 Swift 的调用方，直接给它几条带时间的文字：
 
@@ -245,4 +235,6 @@ cmp expected.srt actual.srt
 shasum -a 256 expected.srt actual.srt
 ```
 
-参考字幕的 SHA-256 是 `97475d48fedf502f3b114b5b87caf3efb2eb87607dbcb749415da2a017bc6abb`。如果 `cmp` 报差异，先打开两份 SRT，看差在文字、时间还是换行；文字一致而时间不同，就回到那个具体时刻，分别记录传给取帧器的时间和写回字幕的时间——当初那半秒就是这样找到的。
+参考字幕的 SHA-256 是 `97475d48fedf502f3b114b5b87caf3ef2beb87607dbcb749415da2a017bc6abb`。如果 `cmp` 报差异，先打开两份 SRT，看差在文字、时间还是换行；文字一致而时间不同，就回到那个具体时刻，分别记录传给取帧器的时间和写回字幕的时间——当初那半秒就是这样找到的。
+
+这篇讲的是“怎么落地”，上篇讲的是这条路是怎么来的：[Swift 在 Android 上的演进]({{< ref "/posts/swift-on-android" >}})。
