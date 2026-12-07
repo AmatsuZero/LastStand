@@ -30,6 +30,14 @@ class ExportTests(unittest.TestCase):
         self.put('posts/b/index.md','+++\ntitle="B"\n+++\n[X]({{< relref "../a/#old" >}})\n{{< youtube abc >}}')
         e=mod.Exporter(self.source,self.vault); out=e.generate(False); text=out[self.vault/'Library/posts/b.md']
         self.assertIn('/Library/posts/a.md#Heading',text); self.assertIn('watch?v=abc',text); self.assertEqual(e.relrefs,1)
+    def test_video_shortcode_embeds_bundled_media(self):
+        self.put('posts/a/index.md', '{{< video src="my clip.mp4" >}}')
+        self.put('posts/a/my clip.mp4')
+        exporter = mod.Exporter(self.source, self.vault)
+        note = exporter.generate(False)[self.vault/'Library/posts/a.md']
+        self.assertIn('![](/Library/posts/a/my%20clip.mp4)', note)
+        self.assertEqual(exporter.errors, [])
+        self.assertEqual(exporter.warnings, [])
     def test_details_and_unknown_shortcode(self):
         self.put('a/index.md','+++\ntitle="A"\n+++\n{{< details summary="More" >}}x{{< /details >}} {{< mystery x >}}')
         e=mod.Exporter(self.source,self.vault); text=e.generate(False)[self.vault/'Library/a.md']

@@ -137,6 +137,14 @@ class Exporter:
             if name=='youtube':
                 ident=b.split()[0].strip('"\'') if b else ''
                 return f'[YouTube video](https://www.youtube.com/watch?v={ident})'
+            if name == 'video':
+                src = re.search(r"""(?:^|\s)src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s]+))""", b)
+                if src:
+                    url = next(value for value in src.groups() if value is not None)
+                    if not url.startswith(('https://', 'http://', '/')):
+                        rel = posixpath.normpath(posixpath.join(posixpath.dirname(current), url))
+                        url = '/Library/' + quote(rel, safe='/%')
+                    return f'![]({url})'
             if name=='details':
                 sm=re.search(r'summary=["\']([^"\']+)',b); return '<details>\n<summary>'+((sm.group(1)) if sm else 'Details')+'</summary>\n'
             if name=='/details': return '</details>'
