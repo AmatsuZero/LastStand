@@ -32,7 +32,7 @@ tags: ["GitLab", "CocoaPods", "踩坑", "依赖"]
 ## 边界（boundaries）
 
 - 若 group 本身是 public 或 internal，则 public/internal 可见性可用，无需此 workaround；本文只针对私有 group。
-- 只推所需 tag（而非 `--mirror` 全量）在大仓/弱网下更稳，也规避 pre-receive 对分支的拦截；但全 history 不会进内网，若需要完整历史得另想办法（且仍会被默认分支规则挡住分支推送）。
+- 只推所需 tag 可传入该 tag 的可达历史。另一次实测中，具备所需权限的身份成功用上游提交建立了默认分支，随后普通 push 即可导入其余分支和标签。完整历史镜像应保留上游默认分支的提交身份。
 - `git ls-remote` 匿名可读不代表 `pod install` 一定能拉——关键看 CocoaPods 实际用的 git 是否带凭证。
 - 新 tag 别覆盖已推的旧 tag（旧 tag 可能已被 spec 引用）。
 
@@ -42,3 +42,9 @@ tags: ["GitLab", "CocoaPods", "踩坑", "依赖"]
 - `git push --mirror` → 每个 ref `pre-receive hook declined`；单 tag push、`ls-remote --tags` 确认 tag SHA 与上游 GitHub tag 一致。
 - `git push origin <ver>:refs/heads/main` → pre-receive 报「A default branch (e.g. main) does not yet exist」；`POST /projects/:id/repository/files/README.md -F branch=main` 后 `default_branch=main`。
 - `make pods REPO_UPDATE=1` 成功解析到内网 tag 的 spec 并生成 lock，`make verify-lock` OK。
+
+## 拉取镜像的出口与消费端验证
+
+GitLab 创建项目时指定上游导入地址可能返回 HTTP 422。一次实测中，另建空项目并启用拉取镜像后，手动触发更新的请求返回 HTTP 200，但后台任务两次报告连接上游 HTTPS 超时，`last_successful_update_at` 为空。Runner 与开发机在同一时段能访问上游。诊断时查镜像 API 的 `update_status`、`last_error` 和最近成功时间，区分服务端的出网条件与消费端对内网仓库的读权限。
+
+在能访问两端的主机取得上游完整裸库后，先建立默认分支，再不带强制覆盖地推送分支与标签。对两端 `git ls-remote --refs --heads --tags` 的输出排序比较，该次导入的全部引用及对象 ID 一致。随后用无依赖缓存且阻断 GitHub 地址的独立 SwiftPM 消费工程从内网解析 SDK，锁文件中的 SDK 和传递依赖均指向内网，后者与上游标签对象一致。服务端出口恢复前，维护者可用相同路径补同步新标签。
