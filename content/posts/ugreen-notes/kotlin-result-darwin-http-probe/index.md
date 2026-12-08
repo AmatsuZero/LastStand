@@ -18,8 +18,14 @@ tags: ["KotlinMultiplatform", "XCFramework", "迁移", "踩坑"]
 
 ## 有效恢复
 
-固定发布制品，校验包摘要，并从它的设备与模拟器 slice 编译同一份 Swift 调用。启动仅监听回环的服务，同时向原传输和候选传输提供正常 JSON、直接断连、响应空闲和分块传输四类输入。分别记录 Swift 类型转换结果、回调错误与耗时。当两条链路有差异时可以在调用方切换前保留原路径，单独明确库需要导出的响应/错误类型和超时策略。
+固定发布制品，校验包摘要，并从它的设备与模拟器 slice 编译同一份 Swift 调用。启动仅监听回环的服务，同时向原传输和候选传输提供正常 JSON、直接断连、响应空闲和分块传输四类输入。分别记录 Swift 类型转换结果、回调错误与耗时。
+
+在共享库的 iOS 入口导出一个结果对象，由私有构造保证 `response` 与 `error` 恰有一个带值。收到完整的 HTTP 响应时返回状态码和正文，包括空正文的 401。传输失败时保留 Darwin 的原始 `NSError`。引擎将 Foundation 超时转为 Ktor 超时异常时，在 iOS 入口恢复 `NSURLErrorDomain` 的超时错误码。
+
+Ktor 3.5.1 的 Darwin 引擎将请求的 `socketTimeoutMillis` 转为秒并赋给 `NSMutableURLRequest.timeoutInterval`。在同一个 `HttpClient` 上，只对需要空闲超时的请求设置 `socketTimeoutMillis = 20_000` 和 `requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS`。仅设置前者会继承客户端的 30 秒总时限，持续收包也可能中途结束。
 
 ## 边界与证据
 
-在 iOS 26 模拟器上，两份发布制品对正常响应的类型转换均失败。空闲超过 20 秒时 URLSession 约 21 秒超时，共享客户端约 30 秒超时。每 5 秒发送一段、约 35 秒结束时，URLSession 完整成功，共享客户端约 30 秒超时。这些结果覆盖该项目的已发布二进制、引擎和配置；单凭生成头文件或真机 slice 编译不能确定真机行为。尚未验证新的库接口能否解决问题。
+在 iOS 26 模拟器上，两份旧发布制品对正常响应的类型转换均失败。空闲超过 20 秒时 URLSession 约 21 秒超时，共享客户端约 30 秒超时。每 5 秒发送一段、约 35 秒结束时，URLSession 完整成功，共享客户端约 30 秒超时。
+
+在同一模拟器上用 Swift 链接本地构建的聚合 framework，新入口返回了完整的 200 正文和空正文的 401。服务端直接断连得到 `NSURLErrorDomain/-1005`。响应头后停止发送，约 21 秒得到 `NSURLErrorDomain/-1001`。每 5 秒写入一段时，新入口约 35 秒读完全部字节，同一客户端的旧入口约 30 秒就已回调。正式发布的修复制品和真机业务入口仍需各自验收。
