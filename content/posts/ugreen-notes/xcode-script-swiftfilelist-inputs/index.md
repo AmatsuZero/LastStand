@@ -21,3 +21,9 @@ Xcode 27.2 生成的 `<module>.SwiftFileList` 每行一个编译输入。路径�
 修复时继续用 SwiftFileList 决定实际扫描哪些文件，沙箱的输入只声明检查工具、脚本、业务源码所在目录和所需的生成源码目录。无需把整个工程或对象输出目录加入输入。对于使用文件系统同步组的 target，声明它的源码目录可以覆盖该目录中新添加的 Swift 文件。使用传统文件引用的项目如果新建顶层源码目录，需要同步更新脚本输入。
 
 同一个独立 iOS 工程开启脚本沙箱，在项目内保留同一份 Derived Data，连续运行三个构建。第一次版本符合条件，构建成功。第二次只覆盖营销版本，检查器在源文件的两处调用分别报 warning 和 error，构建失败。第三次恢复版本成功。这个序列同时验证了增量依赖、诊断路径和每次构建所用的版本值。
+
+## 把同一检查器交给 SwiftPM 构建插件
+
+在 Xcode 27.2 的 `XcodeBuildToolPlugin.createBuildCommands` 中把 `$(MARKETING_VERSION)` 当作命令参数传递，探针收到空值。改为让检查器在命令**执行时**从环境读取 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION`，便能收到本次构建的真实值，包括命令行覆盖值。复用 Derived Data，只降低版本，Demo 在调用行报错；随后仅把诊断级别改为警告，构建通过。通过 `swift build` 构建的独立消费包使用自己的 JSON 配置，将文件声明为插件命令的输入，修改它也会触发增量检查。
+
+另一个失败发生在运行工具之前。我们的 executable target 与 executable product 名称不同。查找 target 名时插件拿到了路径，磁盘上的可执行文件却叫 product 名，构建报 `No such file or directory`。直接查找 product 名又报 `Plugin does not have access to a tool named`。让 executable target、product 和 `context.tool(named:)` 都采用原有 CLI 命令名后，独立 SwiftPM 消费包和启用插件的 iOS Demo 都可以运行同一个检查器。
