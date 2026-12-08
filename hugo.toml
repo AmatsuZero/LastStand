@@ -7,6 +7,8 @@ theme = 'PaperMod'
 ShowToc = true
 TocOpen = true
 comments = true
+# Cloudflare Web Analytics token：在 Cloudflare Dashboard → Web Analytics → Add a site 获取
+cloudflareAnalyticsToken = 'cbe5536d67d24c67a53ec20a8c19d3d2'
 
 [params.assets]
 favicon = 'favicon.svg'

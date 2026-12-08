@@ -15,3 +15,10 @@
         {left:'\\(', right:'\\)', display:false}
     ]});"></script>
 {{- end }}
+
+{{- with .Site.Params.cloudflareAnalyticsToken }}
+{{- if hugo.IsProduction }}
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js"
+    data-cf-beacon='{"token": "{{ . }}"}'></script>
+{{- end }}
+{{- end }}
