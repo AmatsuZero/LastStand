@@ -11,6 +11,7 @@
   "meta_hash": "5c6358277d9b40b2d806ce1786f81cc631fbf9357c074c6dfb68aa29dbbbd105",
   "pending_output_hash": null,
   "remote_content_hash": null,
+  "previous_article_id": null,
   "images": {},
   "overrides": {
     "title": "iOS 语音输入法为什么要在键盘里放一个 WKWebView？",

@@ -11,6 +11,7 @@
   "meta_hash": "ea9cabafc7c6adbee32be5c2ed4a73cd9ed30f3c3ce57d3b9d5e1ed3121b3033",
   "pending_output_hash": null,
   "remote_content_hash": null,
+  "previous_article_id": null,
   "images": {},
   "overrides": {
     "title": "用 Swift 写 Android 字幕 SDK：从旧包到可交付 AAR",

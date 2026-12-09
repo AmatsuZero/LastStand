@@ -352,6 +352,17 @@ JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin category list --json   # 分类�
 JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin tag search "iOS" --json # 标签及 ID
 ```
 
+### 更新已发文章
+
+原文改动后，先重新 `preview`，再用 `--update` 更新（复用已记录的 `draft_id`，不会重复发文）：
+
+```bash
+npm run syndicate -- preview content/posts/ios-keyboard-webkit-microphone-boundary/index.md
+npm run syndicate -- publish content/posts/ios-keyboard-webkit-microphone-boundary/index.md --update
+```
+
+> `--update` 与 `--yes` 互斥：首次发布用 `--yes`，更新用 `--update`。更新后回写 `article_id`；若 ID 发生变化会记入 `previous_article_id` 并打印告警——工具不假设「重新发布后 article_id 不变」。
+
 ### 状态检查
 
 ```bash
@@ -361,13 +372,20 @@ npm run syndicate -- status --check  # 离线检查（CI 用），发现状态�
 
 CI 每次部署前自动跑 `npm test` 和 `status --check`，**不带凭证、不会真发**。
 
+### 掘金发布限制（实测，务必注意）
+
+1. **短时间连续发布会触发账号限流**：实测连续发布 3 篇时，第 3 篇被掘金 API 拒绝——「抱歉，您的账户目前受到限制，暂时无法发布文章」。遇到这个错误时**不要立刻重跑**（会加重限制），等几小时到一天再发；工具会把状态停在 `publishing`，恢复后重跑同一条命令会复用已落盘的 `draft_id`，不会重复建草稿。
+2. **category/tags 必须是平台已存在的精确名称或 ID**，否则建草稿/发布被拒（实测「网络」不存在、「网络协议」才存在）。大小写也要注意：平台标签是 `Webkit` 不是 `WebKit`，CLI 大小写不敏感会让你误以为写对了。发布前用 `juejin tag search` / `category list` 核对。
+3. **掘金不渲染裸 HTML `<video>` 标签**（防 XSS 过滤），工具已降级为可点击链接；视频 URL 本身可访问不代表能内嵌。
+4. **mermaid 边标签 `|...|` 里的全角标点**（`：`/`、`/`，`）会让整块图不渲染，工具已自动替换为半角/空格。
+5. **发布后文章可能短暂 404**：CLI 提示「提交后仍可能需要审核」，可用 `juejin article get <article_id> --json` 回读确认（`audit_status` 有值即已受理），不必因 URL 暂时 404 就重发。
+
 ### 已知边界
 
 - 第一版只做掘金，知乎/其他平台未接入
 - 不支持批量同步（避免误发），逐篇手动
-- 更新链（改原文后同步更新已发文章）尚未实现
 - 图片回源本站绝对 URL，未上传掘金 CDN
-- `article publish` 幂等性与 nonce 回读尚未真发验证
+- nonce 回读与 `article publish` 幂等性在真发中已跑通首次发布，更新场景的 article_id 稳定性由回写+告警兜底，不依赖假设
 
 ---
 

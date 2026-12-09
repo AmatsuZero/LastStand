@@ -11,6 +11,7 @@
   "meta_hash": "62f9791dd587c614eba6a587c4fc9fd587113726cf6a98717b9bcbc45f5be631",
   "pending_output_hash": null,
   "remote_content_hash": null,
+  "previous_article_id": null,
   "images": {},
   "overrides": {
     "title": "「抓不到」不是一个结论：一次 iOS App 抓包排障复盘",
