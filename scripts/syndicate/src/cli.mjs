@@ -9,6 +9,7 @@ import { exportArticles } from './export.mjs';
 import { transform } from './transform.mjs';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.mjs';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.mjs';
+import { CliError, parseCommandArgs, validateOverrides } from './args.mjs';
 
 const run = promisify(execFile);
 
@@ -29,8 +30,6 @@ const ENTRY_KEYS = [
   'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash',
   'images', 'overrides',
 ];
-
-class CliError extends Error {}
 
 function normalizePath(arg) {
   if (!arg) return '';
@@ -132,10 +131,9 @@ async function readPreview(id) {
 // 从而保证「preview 过的正文」和「真正发出的正文」逐字一致。
 async function renderArticle(source, hit) {
   const articles = await exportArticles({ root: ROOT, out: HUGO_OUT });
-  // 导出模板里 .Path 是 URL 路径（/posts/xxx），不是 content 文件路径；
-  // 两边稳定的公共键是 permalink。文件路径匹配仅作兼容 fallback。
-  const article = articles.find((a) => a.permalink === hit?.permalink)
-    ?? articles.find((a) => a.path === source);
+  // 导出模板里 .Path 是 URL 路径（/posts/xxx），永远不等于 content 文件路径；
+  // 两边稳定的公共键是 permalink。
+  const article = articles.find((a) => a.permalink === hit?.permalink);
   if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit?.permalink}）`);
   return transform(article.rendered, { pagePermalink: article.permalink });
 }
@@ -151,7 +149,7 @@ async function requirePublishedPage(source) {
 // ---------------------------------------------------------------- select
 
 async function selectCommand(args) {
-  const source = normalizePath(args[0]);
+  const source = normalizePath(parseCommandArgs('select', args).positionals[0]);
   if (!source) throw new CliError('用法: syndicate select <path>');
   assertNotExcluded(source);
 
@@ -194,7 +192,7 @@ async function selectCommand(args) {
 // ---------------------------------------------------------------- preview
 
 async function previewCommand(args) {
-  const source = normalizePath(args[0]);
+  const source = normalizePath(parseCommandArgs('preview', args).positionals[0]);
   if (!source) throw new CliError('用法: syndicate preview <path>');
   const item = await requireSelected(source);
   assertNotExcluded(source);
@@ -222,8 +220,9 @@ async function previewCommand(args) {
 // ---------------------------------------------------------------- publish
 
 async function publishCommand(args) {
-  const yes = args.includes('--yes');
-  const source = normalizePath(args.find((a) => a !== '--yes' && !a.startsWith('--')));
+  const { flags, positionals } = parseCommandArgs('publish', args);
+  const yes = flags.includes('--yes');
+  const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate publish <path> [--yes]');
   const item = await requireSelected(source);
   const entry = item.entry;
@@ -239,7 +238,8 @@ async function publishCommand(args) {
     console.log(`  排除检查: 通过（page，非 ugreen-notes）`);
     console.log(`  预览门槛: ${preview ? `已 preview，hash=${preview.previewed_output_hash}` : '未 preview（--yes 前必须 preview）'}`);
     console.log(`  overrides: ${JSON.stringify(entry.overrides)}`);
-    if (!entry.overrides?.brief) console.log('  提示: overrides.brief 未设置，首次真发需要补齐');
+    const issues = validateOverrides(entry);
+    console.log(`  摘要校验: ${issues.length ? issues.join('；') : '通过（brief 50–100 字）'}`);
     console.log('  将执行: nonce 认领草稿 → 发布文章 → 落盘 article_id/url');
     console.log('  加 --yes 才真正发布；首次真发前请人工确认 preview 产物。');
     return 0;
@@ -249,8 +249,14 @@ async function publishCommand(args) {
     console.log(`已发布（article_id=${entry.article_id}），终态保护：跳过。更新链第一版未实现。`);
     return 0;
   }
+  // 必须在 publishEntry 落盘 creating+nonce、调用 createDraft 之前校验。
+  // 否则摘要被掘金 CLI 拒绝后，磁盘留下脏状态，重跑会误走 nonce 认领路径。
+  const overrideIssues = validateOverrides(entry);
+  if (overrideIssues.length) {
+    throw new CliError(`真发前 override 校验失败: ${overrideIssues.join('；')}`);
+  }
   if (!preview?.previewed_output_hash) {
-    throw new CliError(`首次发布必须先 preview: ${source}（预览哈希存在 .cache/，不进 Git）`);
+    throw new CliError(`首次发布必须先 preview: ${source}（先运行 npm run syndicate -- preview ${source}）`);
   }
 
   const markdown = await renderArticle(source, hit);
@@ -344,8 +350,14 @@ async function statusOnline() {
 async function statusCheck() {
   const problems = [];
   const items = await listEntries(STATE_DIR);
-  const published = new Map((await hugoList('published')).map((p) => [p.path, p]));
-  const drafts = new Set((await hugoList('drafts')).map((d) => d.path));
+  let published;
+  let drafts;
+  try {
+    published = new Map((await hugoList('published')).map((p) => [p.path, p]));
+    drafts = new Set((await hugoList('drafts')).map((d) => d.path));
+  } catch (err) {
+    throw new CliError(`status --check 无法读取 Hugo 列表: ${err.message}（确认已安装 Hugo 且在仓库根目录可执行 hugo list published/drafts）`);
+  }
   const sourceOwners = new Map();
 
   for (const item of items) {
@@ -404,7 +416,7 @@ async function main(argv) {
     case 'select': return selectCommand(args);
     case 'preview': return previewCommand(args);
     case 'publish': return publishCommand(args);
-    case 'status': return args.includes('--check') ? statusCheck() : statusOnline();
+    case 'status': return parseCommandArgs('status', args).flags.includes('--check') ? statusCheck() : statusOnline();
     default:
       throw new CliError('用法: syndicate <select|preview|publish|status> [path] [--yes|--check]');
   }
