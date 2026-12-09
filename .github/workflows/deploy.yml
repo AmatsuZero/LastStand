@@ -27,8 +27,20 @@ jobs:
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: 'latest'
+          hugo-version: '0.171.2'
           extended: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: 'scripts/syndicate/.nvmrc'
+
+      - name: Syndicate checks
+        run: |
+          cd scripts/syndicate
+          npm ci --ignore-scripts
+          npm test
+          npm run syndicate -- status --check
 
       - name: Setup Python
         uses: actions/setup-python@v7
