@@ -1,0 +1,104 @@
+// 掘金 mermaid 渲染器对边标签 |...| 里的中文全角标点解析失败（整块消失）。
+// 只替换 mermaid 围栏内、边标签内的全角标点；节点标签里的全角斜杠等原样保留。
+const EDGE_PUNCT = { '：': ': ', '、': ' ', '，': ', ' };
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|svg)\b/i;
+// 绝对 URL、协议相对、站根路径、锚点都不属于 Page Bundle 附件。
+const NON_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i;
+// 设计 §4.2：仅放行短代码展开后确实会出现的行内媒体标签；其余原始 HTML 报错。
+const ALLOWED_RAW_TAGS = new Set(['video', 'source']);
+
+function fixMermaidEdgeLabels(text) {
+  return text.replace(/```mermaid([^\r\n]*)\r?\n([\s\S]*?)```/g, (_, info, body) => {
+    // [^|\r\n]：不允许跨行配对，避免节点标签里的孤立竖线与下一行边标签误配。
+    const fixed = body.replace(/\|([^|\r\n]*)\|/g, (_, label) =>
+      '|' + label.replace(/[：、，]/g, (ch) => EDGE_PUNCT[ch]) + '|'
+    );
+    return '```mermaid' + info + '\n' + fixed + '```';
+  });
+}
+
+// .RenderShortcodes 会把脚注的 <link>/<script> 保留成两行原始 HTML。
+// 只认这两条精确资源：link 配 footnotes.css、script 配 footnotes.js；
+// <script> 真实导出同一行带显式 </script>，要一并吃掉。
+const FOOTNOTE_ASSET = /^[ \t]*<(?:link\b[^>]*\bhref\s*=\s*["']?\.\/footnotes\.css["']?[^>]*>|script\b[^>]*\bsrc\s*=\s*["']?\.\/footnotes\.js["']?[^>]*>(?:<\/script>)?)[ \t]*$/gim;
+
+function stripFootnoteAssets(text) {
+  // 按围栏代码块切分：捕获组让奇数下标是代码块，整段原样保留。
+  // 于是 ```html 示例里的 <link rel="preconnect"> 不会被误删。
+  return text
+    .split(/(```[\s\S]*?```)/)
+    .map((segment, i) => (i % 2 === 1 ? segment : segment.replace(FOOTNOTE_ASSET, '')))
+    .join('');
+}
+
+// 所有相对引用（图片与非图片附件）都改成本站绝对 URL。
+// 图片此前留给 CLI 上传 CDN，但掘金 CLI 的 scanImages 会把相对路径按草稿文件
+// 所在 mkdtemp 目录解析 → ENOENT，draft create 直接失败。解析为 https URL 后
+// scanImages 跳过（localImagePath 对 http(s) 返回 undefined），图片回源 LastStand。
+// 图片不上传 Juejin CDN、images 映射暂不落盘，是 v1 的已知取舍。
+function absolutizeAttachments(text, pagePermalink) {
+  if (!pagePermalink) return text;
+  return text.replace(/\]\(([^)\s]+)\)/g, (match, rel) => {
+    if (NON_RELATIVE.test(rel)) return match;
+    return `](${new URL(rel, pagePermalink).href})`;
+  });
+}
+
+// Hugo 的 {{< video src="captions.mp4" >}} 经 .RenderShortcodes 展开为
+// <video src="captions.mp4" controls muted></video>，不是 Markdown 链接，
+// 上面的 ](...) 规则碰不到。单独绝对化 <video>/<source> 的 src 属性。
+const MEDIA_TAG = /<(video|source)\b[^>]*>/gi;
+
+function absolutizeMediaSrc(text, pagePermalink) {
+  if (!pagePermalink) return text;
+  return text
+    .split(/(```[\s\S]*?```)/)
+    .map((segment, i) => {
+      if (i % 2 === 1) return segment; // 代码块里的示例不改写
+      return segment.replace(MEDIA_TAG, (tag) =>
+        tag.replace(/\b(src\s*=\s*)(["'])([^"']*)\2/gi, (match, key, quote, value) => {
+          if (NON_RELATIVE.test(value) || IMAGE_EXT.test(value)) return match;
+          return `${key}${quote}${new URL(value, pagePermalink).href}${quote}`;
+        }),
+      );
+    })
+    .join('');
+}
+
+// 设计 §4.2：非白名单原始 HTML 报错，不静默透传。
+// 遍历"非围栏代码块、非行内代码"的散文片段；白名单仅 video/source
+// （短代码展开产物），脚注 link/script 已在上面按精确资源剥离。
+function rejectNonWhitelistedHtml(text) {
+  for (const [i, fenced] of text.split(/(```[\s\S]*?```)/).entries()) {
+    if (i % 2 === 1) continue;
+    for (const [j, span] of fenced.split(/(`[^`\r\n]*`)/).entries()) {
+      if (j % 2 === 1) continue;
+      const tags = span.match(/<\/?([a-zA-Z][\w-]*)\b[^>]*>/g) ?? [];
+      for (const tag of tags) {
+        const name = tag.match(/^<\/?([a-zA-Z][\w-]*)/)[1].toLowerCase();
+        if (!ALLOWED_RAW_TAGS.has(name)) {
+          throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：仅放行 video/source，其余需人工确认）`);
+        }
+      }
+    }
+  }
+  return text;
+}
+
+// 短代码应已被 Hugo 展开；残留说明导出异常，宁可失败也不静默透传。
+function rejectUnknownShortcodes(text) {
+  // Hugo 两种短代码写法都要认：{{< name >}} 与 {{% name %}}。
+  const found = text.match(/\{\{[<%]\s*([\w-]+)/g) || [];
+  if (found.length) throw new Error(`未知短代码: ${found.join(', ')}（实现时应对照白名单放行已知项）`);
+  return text;
+}
+
+export function transform(markdown, opts = {}) {
+  let out = stripFootnoteAssets(markdown);
+  out = rejectUnknownShortcodes(out);
+  out = absolutizeAttachments(out, opts.pagePermalink);
+  out = absolutizeMediaSrc(out, opts.pagePermalink);
+  out = rejectNonWhitelistedHtml(out);
+  out = fixMermaidEdgeLabels(out);
+  return out;
+}

@@ -37,6 +37,10 @@ scripts/.ugreen-raw/
 # 知识库索引（本地增量生成，gitignore）
 kb.db
 
+# syndicate Node 工程：依赖与预览产物不入库（state/juejin/ 状态文件仍需提交）
+node_modules/
+.cache/
+
 # 允许跟踪 AI 技能（与 .claude/skills/ 处理一致）
 !.codebuddy/skills/
 !.cursor/rules/

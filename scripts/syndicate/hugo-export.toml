@@ -1,0 +1,9 @@
+[outputs]
+  home = ['SPIKE']
+[outputFormats.SPIKE]
+  mediaType = 'application/json'
+  baseName = 'spike'
+  isPlainText = true
+  notHidden = true
+[mediaTypes.'application/json']
+  suffixes = ['json']
