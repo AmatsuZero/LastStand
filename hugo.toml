@@ -1,7 +1,5 @@
 baseURL = 'https://amatsuzero.github.io/LastStand/'
 locale = 'zh-cn'
-# PaperMod 用 site.Language 输出 <html lang>，单语言站点由 defaultContentLanguage 决定
-defaultContentLanguage = 'zh-cn'
 title = 'Last Stand'
 theme = 'PaperMod'
 
