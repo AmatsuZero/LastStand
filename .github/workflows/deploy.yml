@@ -33,11 +33,10 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: 'scripts/syndicate/.nvmrc'
+          node-version-file: '.nvmrc'
 
       - name: Syndicate checks
         run: |
-          cd scripts/syndicate
           npm ci --ignore-scripts
           npm test
           npm run syndicate -- status --check
