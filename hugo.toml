@@ -2,6 +2,8 @@ baseURL = 'https://amatsuzero.github.io/LastStand/'
 locale = 'zh-cn'
 # PaperMod 用 site.Language 输出 <html lang>；配套 i18n/zh-cn.yaml 提供文案，避免按钮文字变空
 defaultContentLanguage = 'zh-cn'
+# 生成 robots.txt（声明 sitemap 绝对地址，不会被 Hugo 默认省略）
+enableRobotsTXT = true
 title = 'Last Stand'
 theme = 'PaperMod'
 
