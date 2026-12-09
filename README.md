@@ -22,7 +22,11 @@ LastStand/
 ├── obsidian/             # Obsidian 知识层（Library 为本地生成镜像）
 ├── public/               # Hugo 构建产物（`hugo` 命令生成）
 ├── scripts/
-│   └── obsidian-vault/   # 知识库导出器与测试
+│   ├── obsidian-vault/   # 知识库导出器与测试
+│   └── syndicate/        # 对外发布工具（见「同步到掘金」）
+├── package.json          # npm workspace 根（统一管理 Node 工具依赖）
+├── package-lock.json     # 统一锁文件
+├── .nvmrc                # Node 版本（22）
 ├── themes/PaperMod/      # PaperMod 主题
 └── hugo.toml             # 站点配置
 ```
@@ -260,6 +264,110 @@ category = 'categories'
 ```
 
 如需更多 PaperMod 配置项（如导航、SEO、评论、社交链接），参考 [PaperMod Wiki](https://github.com/adityatelange/hugo-PaperMod/wiki/Variables)。
+
+---
+
+## 📤 同步到掘金（syndicate）
+
+把本站文章转发到[稀土掘金](https://juejin.cn)。工具在 `scripts/syndicate/`，**显式选入、默认 dry-run、不会自动全量发布**。设计文档见 `docs/plans/2026-12-09-external-publish-tool-design.md`。
+
+### 准备
+
+```bash
+# 依赖在根 workspace 统一安装
+npm ci --ignore-scripts
+
+# 首次使用需登录掘金（会话存 ~/.config/juejin-cli/）
+./node_modules/.bin/juejin auth setup   # 首次装专用 Chromium
+./node_modules/.bin/juejin auth login   # 浏览器登录掘金
+./node_modules/.bin/juejin auth status --json  # 确认 ok: true
+```
+
+> 登录也可直接导入浏览器 Cookie：`./node_modules/.bin/juejin auth import --file <playwright-cookies.json>`。
+
+### 发布流程
+
+所有命令从仓库根执行。
+
+**1. 选入文章**（只有选入的才会发，`content/posts/ugreen-notes/**` 内部笔记被硬性排除）：
+
+```bash
+npm run syndicate -- select content/posts/ios-keyboard-webkit-microphone-boundary/index.md \
+  --title "iOS 语音输入法为什么要在键盘里放一个 WKWebView？" \
+  --brief "50–100 字摘要，概括问题、方法和结果" \
+  --category iOS \
+  --tags "iOS,WebKit"
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--title` | 掘金文章标题（必填，导出模板只有正文、无 H1 可推断） |
+| `--brief` | 50–100 字摘要（必填，长度按平台计数） |
+| `--category` | 掘金分类名或 ID，见下方查询 |
+| `--tags` | 逗号分隔的标签名或 ID，必须是平台已存在的 |
+| `--cover` | 可选，封面图路径或 URL |
+
+选入后生成 `scripts/syndicate/state/juejin/synd-<8位hex>.json`，记录文章与掘金文章的映射。该文件**需提交进仓库**（`status --check` 会拒绝未提交的状态文件，防止多机重复创建）。
+
+**2. 预览转换结果**：
+
+```bash
+npm run syndicate -- preview content/posts/ios-keyboard-webkit-microphone-boundary/index.md
+```
+
+产物在 `.cache/syndicate/<id>/article.md`（gitignore）。工具会处理：
+- 文首插入「本文首发于」回链
+- 剥离本站脚注的 `<link>`/`<script>` 资源引用
+- 修复 mermaid 边标签里的全角标点（`：`/`、`/`，`→ 半角），否则掘金不渲染整块图
+- 本站短代码由 Hugo 展开；站内链接回链本站 permalink
+- 附件（mp4/srt/zip/图片）改绝对 URL；`<video>` 降级为可点击链接（掘金不渲染裸 HTML video）
+- 非白名单原始 HTML 报错
+
+**3. 查看真实渲染（强烈建议）**：本地产物不等于掘金渲染效果。先用 CLI 建**私有草稿**（只有自己可见，不会公开）：
+
+```bash
+cd scripts/syndicate
+# 把 preview 产物加上 frontmatter 后建草稿
+JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin draft create <草稿文件> --json
+# 返回 preview_url，去掘金网页看 mermaid/脚注/表格/链接的真实效果
+```
+
+> mermaid、脚注、video 等渲染坑只能靠私有草稿发现，本地校验看不出来。CLI 没有删除草稿命令，看完需在掘金网页手动删。
+
+**4. 正式发布**（看过渲染效果后）：
+
+```bash
+npm run syndicate -- publish content/posts/ios-keyboard-webkit-microphone-boundary/index.md --yes
+```
+
+> **注意**：`publish --yes` 会走到 `article publish`，**公开发布**。不带 `--yes` 则只 dry-run。首次发布前必须 `preview` 过，且摘要校验通过。
+
+### 查询平台分类/标签
+
+标签必须是掘金已存在的精确名称或 ID，否则会被拒（实测「网络」不存在、「网络协议」才存在）：
+
+```bash
+cd scripts/syndicate
+JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin category list --json   # 分类及 ID
+JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin tag search "iOS" --json # 标签及 ID
+```
+
+### 状态检查
+
+```bash
+npm run syndicate -- status          # 联网核对（需登录），看已发/待更新/孤儿
+npm run syndicate -- status --check  # 离线检查（CI 用），发现状态文件问题则非零退出
+```
+
+CI 每次部署前自动跑 `npm test` 和 `status --check`，**不带凭证、不会真发**。
+
+### 已知边界
+
+- 第一版只做掘金，知乎/其他平台未接入
+- 不支持批量同步（避免误发），逐篇手动
+- 更新链（改原文后同步更新已发文章）尚未实现
+- 图片回源本站绝对 URL，未上传掘金 CDN
+- `article publish` 幂等性与 nonce 回读尚未真发验证
 
 ---
 
