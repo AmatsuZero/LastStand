@@ -12,6 +12,11 @@ import {
 
 const SOURCE_URL = 'https://fe.ecool.fun/knowledge-learn';
 
+// publishDirectoryNoReplace 用 macOS 专属的 renameatx_np（RENAME_EXCL |
+// RENAME_NOFOLLOW_ANY）做防竞态的原子目录提交；Linux 没有等价 API。
+// 依赖这条路径的测试在 Linux 上跳过，其余纯逻辑测试照跑。
+const macOSTest = process.platform === 'darwin' ? test : test.skip;
+
 async function withTemporaryRoot(run) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'ecool-importer-'));
   try {
@@ -253,7 +258,7 @@ test('writeArticleAtomically writes without the Node process global', async () =
   });
 });
 
-test('runBatch resumes only checkpoint entries whose on-disk checksum still matches', async () => {
+macOSTest('runBatch resumes only checkpoint entries whose on-disk checksum still matches', async () => {
   await withBatchRoot(async (root) => {
     const catalog = [catalogEntry()];
     const first = await runBatch({ tab: fakeTab(), root, catalog, start: 0, limit: 1 });
@@ -279,7 +284,7 @@ test('runBatch resumes only checkpoint entries whose on-disk checksum still matc
   });
 });
 
-test('runBatch writes its checkpoint without the Node process global', async () => {
+macOSTest('runBatch writes its checkpoint without the Node process global', async () => {
   await withBatchRoot(async (root) => {
     const result = await withoutGlobalProcess(() => runBatch({
       tab: fakeTab(),
@@ -296,7 +301,7 @@ test('runBatch writes its checkpoint without the Node process global', async () 
   });
 });
 
-test('runBatch checkpoints confirmed broken source images as external assets', async () => {
+macOSTest('runBatch checkpoints confirmed broken source images as external assets', async () => {
   await withBatchRoot(async (root) => {
     const url = 'https://mdnice.example.com/broken.png';
     const cdp = {
@@ -440,7 +445,7 @@ test('runBatch preserves an external bundle created during final directory commi
   });
 });
 
-test('runBatch never replaces an empty target directory created after the final precheck', async () => {
+macOSTest('runBatch never replaces an empty target directory created after the final precheck', async () => {
   await withBatchRoot(async (root) => {
     const targetDirectory = path.join(root, 'content/posts/frontend/javascript/javascript-001');
     await assert.rejects(
@@ -461,7 +466,7 @@ test('runBatch never replaces an empty target directory created after the final 
   });
 });
 
-test('runBatch fails closed when a category parent is swapped to a symlink after the final precheck', async () => {
+macOSTest('runBatch fails closed when a category parent is swapped to a symlink after the final precheck', async () => {
   await withTemporaryRoot(async (root) => {
     const outside = await mkdtemp(path.join(os.tmpdir(), 'ecool-outside-raced-parent-'));
     try {
@@ -594,7 +599,7 @@ test('runBatch reports a regular file at the target-directory path as TARGET_CON
   });
 });
 
-test('runBatch safely adopts an identical complete bundle after checkpoint persistence fails', async () => {
+macOSTest('runBatch safely adopts an identical complete bundle after checkpoint persistence fails', async () => {
   await withBatchRoot(async (root) => {
     const checkpointPath = path.join(root, '.omc/state/ecool-import.json');
     const bundledPath = path.join(root, 'recovery.webp');
@@ -634,7 +639,7 @@ test('runBatch safely adopts an identical complete bundle after checkpoint persi
   });
 });
 
-test('runBatch recovery rejects bundles with extra or changed target assets', async () => {
+macOSTest('runBatch recovery rejects bundles with extra or changed target assets', async () => {
   await withBatchRoot(async (root) => {
     const checkpointPath = path.join(root, '.omc/state/ecool-import.json');
     const bundledPath = path.join(root, 'different.webp');
@@ -670,7 +675,7 @@ test('runBatch recovery rejects bundles with extra or changed target assets', as
   });
 });
 
-test('runBatch merges concurrent checkpoint updates from separate batches', async () => {
+macOSTest('runBatch merges concurrent checkpoint updates from separate batches', async () => {
   await withBatchRoot(async (root) => {
     let releaseSelections;
     const selectionGate = new Promise((resolve) => { releaseSelections = resolve; });
@@ -697,7 +702,7 @@ test('runBatch merges concurrent checkpoint updates from separate batches', asyn
   });
 });
 
-test('runBatch records a checksum mismatch before it touches the browser', async () => {
+macOSTest('runBatch records a checksum mismatch before it touches the browser', async () => {
   await withBatchRoot(async (root) => {
     const catalog = [catalogEntry()];
     await runBatch({ tab: fakeTab(), root, catalog, start: 0, limit: 1 });
