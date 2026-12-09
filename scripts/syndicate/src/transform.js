@@ -7,6 +7,8 @@ const NON_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i;
 // 设计 §4.2：仅放行短代码展开后确实会出现的行内媒体标签；其余原始 HTML 报错。
 const ALLOWED_RAW_TAGS = new Set(['video', 'source']);
 
+export const isAnglePlaceholder = (value) => /^<[A-Z][\w-]*(?: [A-Z][\w-]*)+>$/.test(value);
+
 function fixMermaidEdgeLabels(text) {
   return text.replace(/```mermaid([^\r\n]*)\r?\n([\s\S]*?)```/g, (_, info, body) => {
     // [^|\r\n]：不允许跨行配对，避免节点标签里的孤立竖线与下一行边标签误配。
@@ -82,20 +84,17 @@ function absolutizeMediaSrc(text, pagePermalink) {
 // 遍历"非围栏代码块、非行内代码"的散文片段；白名单仅 video/source
 // （短代码展开产物），脚注 link/script 已在上面按精确资源剥离。
 function rejectNonWhitelistedHtml(text) {
-  for (const [i, fenced] of text.split(/(```[\s\S]*?```)/).entries()) {
-    if (i % 2 === 1) continue;
-    for (const [j, span] of fenced.split(/(`[^`\r\n]*`)/).entries()) {
-      if (j % 2 === 1) continue;
-      const tags = span.match(/<\/?([a-zA-Z][\w-]*)\b[^>]*>/g) ?? [];
-      for (const tag of tags) {
-        const name = tag.match(/^<\/?([a-zA-Z][\w-]*)/)[1].toLowerCase();
-        if (!ALLOWED_RAW_TAGS.has(name)) {
-          throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：仅放行 video/source，其余需人工确认）`);
-        }
-      }
-    }
-  }
-  return text;
+  return text.split(/(```[\s\S]*?```)/).map((fenced, index) => {
+    if (index % 2 === 1) return fenced;
+    return fenced.split(/(`[^`\r\n]*`)/).map((span, subIndex) => {
+      if (subIndex % 2 === 1) return span;
+      return span.replace(/<\/?([a-zA-Z][\w-]*)\b[^>]*>/g, (tag, name) => {
+        if (isAnglePlaceholder(tag)) return `&lt;${tag.slice(1, -1)}&gt;`;
+        if (ALLOWED_RAW_TAGS.has(name.toLowerCase())) return tag;
+        throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：仅放行 video/source，其余需人工确认）`);
+      });
+    }).join('');
+  }).join('');
 }
 
 // 短代码应已被 Hugo 展开；残留说明导出异常，宁可失败也不静默透传。

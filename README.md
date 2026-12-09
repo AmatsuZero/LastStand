@@ -23,7 +23,7 @@ LastStand/
 ├── public/               # Hugo 构建产物（`hugo` 命令生成）
 ├── scripts/
 │   ├── obsidian-vault/   # 知识库导出器与测试
-│   ├── syndicate/        # 对外发布工具（见「同步到掘金」）
+│   ├── syndicate/        # 掘金与知乎发布工具
 │   ├── ecool/            # ecool 站点文章导入器（macOS 本地工具）
 │   ├── ecool-experiences/# 经验栏目导入器
 │   └── ecool-topics/     # 专题栏目导入器
@@ -283,11 +283,11 @@ category = 'categories'
 
 ---
 
-## 📤 同步到掘金（syndicate）
+## 📤 同步到掘金和知乎（syndicate）
 
-把本站文章转发到[稀土掘金](https://juejin.cn)。工具在 `scripts/syndicate/`，**显式选入、默认 dry-run、不会自动全量发布**。设计文档见 `docs/plans/2026-12-09-external-publish-tool-design.md`。
+在 `scripts/syndicate/` 中逐篇选入、预览和发布本站文章。两平台都接受已发布的 Hugo 正文页，包括已发布的 `ugreen-notes`，并拦截草稿和栏目页。省略 `--platform` 默认为掘金。 [知乎接入设计](docs/superpowers/specs/2026-12-09-zhihu-syndicate-design.md)
 
-### 准备
+### 掘金准备
 
 ```bash
 # 依赖在根 workspace 统一安装
@@ -301,11 +301,11 @@ npm ci --ignore-scripts
 
 > 登录也可直接导入浏览器 Cookie：`./node_modules/.bin/juejin auth import --file <playwright-cookies.json>`。
 
-### 发布流程
+### 掘金发布流程
 
 所有命令从仓库根执行。
 
-**1. 选入文章**（只有选入的才会发，`content/posts/ugreen-notes/**` 内部笔记被硬性排除）：
+**1. 选入已发布的正文页**
 
 ```bash
 npm run syndicate -- select content/posts/ios-keyboard-webkit-microphone-boundary/index.md \
@@ -356,7 +356,7 @@ JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin draft create <草稿文件> --js
 npm run syndicate -- publish content/posts/ios-keyboard-webkit-microphone-boundary/index.md --yes
 ```
 
-> **注意**：`publish --yes` 会走到 `article publish`，**公开发布**。不带 `--yes` 则只 dry-run。首次发布前必须 `preview` 过，且摘要校验通过。
+`publish --yes` 会公开发布，`publish --update` 更新已登记的文章。省略两个标志时输出 dry-run。提交需要当前预览和有效摘要。
 
 ### 查询平台分类/标签
 
@@ -386,14 +386,14 @@ npm run syndicate -- status          # 联网核对（需登录），看已发/�
 npm run syndicate -- status --check  # 离线检查（CI 用），发现状态文件问题则非零退出
 ```
 
-CI 每次部署前自动跑 `npm test` 和 `status --check`，**不带凭证、不会真发**。
+CI 每次部署前执行 `npm test` 和两平台的离线 `status --check`。
 
 ### 掘金发布限制（实测，务必注意）
 
-1. **短时间连续发布会触发账号限流**：实测连续发布 3 篇时，第 3 篇被掘金 API 拒绝——「抱歉，您的账户目前受到限制，暂时无法发布文章」。遇到这个错误时**不要立刻重跑**（会加重限制），等几小时到一天再发；工具会把状态停在 `publishing`，恢复后重跑同一条命令会复用已落盘的 `draft_id`，不会重复建草稿。
+1. **短时间连续发布可能触发账号限流。** 实测连续发布 3 篇时，第 3 篇被掘金 API 拒绝，网页也出现了账户限制提示。CLI 收到明确限流时保留草稿及 `draft_id`，按平台提示恢复。
    - **这是账号级限制，不是 CLI 的问题**：实测网页端点「发布」同样报这句话。所以遇到后不要换途径重试，CLI 和网页都发不了，只能等。
    - **不要用 `--dry-run` 判断限制是否解除**：`juejin article publish --draft <id> --dry-run` 是只读、不触发真实发布接口，即使账号仍受限也返回 `ok: true`，会误导。唯一可靠的验证是真发。
-   - **若你在网页手动发布成功**：把文章 URL 里的 `article_id`（`https://juejin.cn/post/<id>` 中的数字）发回，由 `syndicate` 回写状态文件；否则工具侧会一直停在 `publishing`，重跑会再次尝试发布，造成重复。
+   - 公开提交超时会保留 `publishing` 或 `republishing` 状态。先到网页核对草稿和已发文章，再根据结果修正状态记录。CLI 会拦截这类结果未知的重复提交。
 2. **category/tags 必须是平台已存在的精确名称或 ID**，否则建草稿/发布被拒（实测「网络」不存在、「网络协议」才存在）。大小写也要注意：平台标签是 `Webkit` 不是 `WebKit`，CLI 大小写不敏感会让你误以为写对了。发布前用 `juejin tag search` / `category list` 核对。
 3. **掘金不渲染裸 HTML `<video>` 标签**（防 XSS 过滤），工具已降级为可点击链接；视频 URL 本身可访问不代表能内嵌。
 4. **mermaid 边标签 `|...|` 里的全角标点**（`：`/`、`/`，`）会让整块图不渲染，工具已自动替换为半角/空格。
@@ -401,10 +401,37 @@ CI 每次部署前自动跑 `npm test` 和 `status --check`，**不带凭证、�
 
 ### 已知边界
 
-- 第一版只做掘金，知乎/其他平台未接入
-- 不支持批量同步（避免误发），逐篇手动
-- 图片回源本站绝对 URL，未上传掘金 CDN
+- 发布和更新按篇确认
+- 掘金图片回源本站绝对 URL
 - nonce 回读与 `article publish` 幂等性在真发中已跑通首次发布，更新场景的 article_id 稳定性由回写+告警兜底，不依赖假设
+
+### 知乎发布流程
+
+在仓库根运行 `npm ci --ignore-scripts`。本地选入、预览和离线校验需要 Node 与 Hugo。远端操作需要支持 `--mcp` 的 macOS Safari WebDriver。CLI 启动自己的 Safari 会话，看到知乎登录页时，在该窗口扫码登录并把编辑页留在前台。命令会等待页面准备就绪。Safari 决定后续命令能否复用登录态。
+
+```bash
+article=content/posts/swift-on-android/index.md
+npm run syndicate -- select "$article" --platform zhihu
+npm run syndicate -- preview "$article" --platform zhihu
+npm run syndicate -- draft "$article" --platform zhihu
+npm run syndicate -- publish "$article" --platform zhihu --yes
+```
+
+预览 HTML 位于 `.cache/syndicate/zhihu/<id>/article.html`。Mermaid 在提交草稿时渲染成 PNG，PNG 和 JPG 站内图片会上传到知乎图床。站外图片可下载到对应 Hugo 资源目录后再选入。视频以样片链接展示，简单脚注转成知乎注释，复杂脚注保留为文末参考。草稿命令重新打开编辑页核对后会返回真实的草稿链接。
+
+```bash
+# 已在知乎手动发布或存草稿时，先核对并登记现有链接
+npm run syndicate -- adopt "$article" https://zhuanlan.zhihu.com/p/2114047854075565007 --platform zhihu
+
+# 原文修改后，在原知乎文章上更新
+npm run syndicate -- preview "$article" --platform zhihu
+npm run syndicate -- publish "$article" --platform zhihu --update
+
+npm run syndicate -- status --platform zhihu
+npm run syndicate -- status --platform zhihu --check
+```
+
+知乎状态保存在 `scripts/syndicate/state/zhihu/`，按篇提交到 Git。遇到风控提示，CLI 保留草稿和已有文章 ID。出现提交结果未知时，先回读远端，同一预览哈希回读匹配后补记发布结果。也可检查远端后使用 `adopt` 更新映射。确认远端手工改动再认领，可以把该版本作为下一次更新的基线。平台提示重试时间时按提示恢复。
 
 ---
 

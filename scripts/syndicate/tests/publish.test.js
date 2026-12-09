@@ -208,6 +208,27 @@ test('终态保护：已发布条目重入直接返回，不产生任何远端�
   assert.equal(result.article_id, 'a1');
 });
 
+test('掘金公开提交超时后保留原草稿，重跑先核对', async (t) => {
+  const dir = await tempDir(t);
+  const entry = createEntry({ id: 'synd-timeout', source: 'x' });
+  const client = fakeClient({ onPublish: () => { throw new Error('提交超时'); } });
+  await assert.rejects(publishEntry({ dir, entry, client }), /提交超时/);
+  const saved = await loadEntry(dir, entry.id);
+  assert.equal(saved.phase, 'publishing');
+  await assert.rejects(publishEntry({ dir, entry: saved, client }), /待核对/);
+  assert.equal(client.publishCalls, 1);
+});
+
+test('掘金明确限流后保留已保存的草稿', async (t) => {
+  const dir = await tempDir(t);
+  const entry = createEntry({ id: 'synd-limit', source: 'x' });
+  const client = fakeClient({ onPublish: () => { throw Object.assign(new Error('操作频繁'), { code: 'JUEJIN_RATE_LIMIT' }); } });
+  await assert.rejects(publishEntry({ dir, entry, client }), /操作频繁/);
+  const saved = await loadEntry(dir, entry.id);
+  assert.equal(saved.phase, 'drafted');
+  assert.equal(saved.draft_id, 'd-1');
+});
+
 test('force: true 可绕过终态保护（供 Task 6 更新链）', async (t) => {
   const dir = await tempDir(t);
   const entry = {

@@ -15,6 +15,8 @@ const ALLOWED_FLAGS = {
   preview: [],
   publish: ['--yes', '--update'],
   status: ['--check'],
+  draft: [],
+  adopt: [],
 };
 
 // 需要取值的标志（与布尔标志区分）。只有 select 的 overrides 标志取值。
@@ -37,8 +39,17 @@ export function parseCommandArgs(cmd, args = []) {
   const flags = [];
   const values = {};
   const positionals = [];
+  let platform;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    if (a === '--platform' && Object.hasOwn(ALLOWED_FLAGS, cmd)) {
+      if (platform) throw new CliError('重复指定 --platform');
+      platform = args[++i];
+      if (platform !== 'juejin' && platform !== 'zhihu') {
+        throw new CliError('平台必须是 juejin 或 zhihu');
+      }
+      continue;
+    }
     if (typeof a === 'string' && a.startsWith('--')) {
       if (!allowed.includes(a)) {
         const hint = allowed.length
@@ -59,9 +70,29 @@ export function parseCommandArgs(cmd, args = []) {
       positionals.push(a);
     }
   }
+  if ((cmd === 'draft' || cmd === 'adopt') && platform !== 'zhihu') {
+    throw new CliError(`${cmd} 用于知乎，请指定 --platform zhihu`);
+  }
+  if (platform === 'zhihu' && cmd === 'select') {
+    for (const flag of flags) {
+      if (flag !== '--title') throw new CliError(`知乎 select 不接受 ${flag}`);
+    }
+  }
+  const limit = cmd === 'status' ? 0 : cmd === 'adopt' ? 2 : 1;
+  if (positionals.length > limit) throw new CliError(`${cmd} 的位置参数过多`);
   const result = { flags, positionals };
   if (valueFlags.length) result.values = values;
+  if (platform) result.platform = platform;
   return result;
+}
+
+export function resolvePublishMode(flags) {
+  const yes = flags.includes('--yes');
+  const update = flags.includes('--update');
+  if (yes && update) throw new CliError('--update 与 --yes 互斥：更新用 --update，首次发布用 --yes');
+  if (yes) return 'publish';
+  if (update) return 'update';
+  return 'dry-run';
 }
 
 /** 把 select 的标志取值规范化为 entry.overrides（tags 拆成数组供 CLI join）。 */

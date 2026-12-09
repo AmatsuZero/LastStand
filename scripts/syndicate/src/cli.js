@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -9,7 +9,9 @@ import { exportArticles } from './export.js';
 import { transform } from './transform.js';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
-import { CliError, overridesFromFlags, parseCommandArgs, validateOverrides } from './args.js';
+import { CliError, overridesFromFlags, parseCommandArgs, resolvePublishMode, validateOverrides } from './args.js';
+import { parseZhihuId, runZhihuOperation, zhihuUrl } from './zhihu-publish.js';
+import { MERMAID_MODULE } from './zhihu-mermaid.js';
 
 const run = promisify(execFile);
 
@@ -17,14 +19,12 @@ const run = promisify(execFile);
 const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TOOL_DIR = path.dirname(SRC_DIR);
 const ROOT = path.resolve(TOOL_DIR, '../..');
-const STATE_DIR = path.join(TOOL_DIR, 'state/juejin');
 const CACHE_DIR = path.join(ROOT, '.cache/syndicate');
 const HUGO_OUT = path.join(CACHE_DIR, 'hugo-out');
-const EXCLUDE_PREFIX = 'content/posts/ugreen-notes/';
 
 const ID_RE = /^synd-[0-9a-f]{8}$/;
 const NONCE_RE = /^[0-9a-f]{16}$/;
-const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'published']);
+const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'published', 'updating', 'republishing']);
 const ENTRY_KEYS = [
   'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
   'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash', 'previous_article_id',
@@ -40,7 +40,31 @@ function normalizePath(arg) {
 
 const rel = (full) => path.relative(ROOT, full);
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
-const previewPath = (id) => path.join(CACHE_DIR, id, 'preview.json');
+const stateDirectory = (platform) => path.join(TOOL_DIR, 'state', platform);
+const previewDir = (platform, id) => path.join(platform === 'zhihu' ? path.join(CACHE_DIR, 'zhihu') : CACHE_DIR, id);
+const previewPath = (platform, id) => path.join(previewDir(platform, id), 'preview.json');
+
+async function withLock(name, job) {
+  const lockDir = path.join(CACHE_DIR, 'locks');
+  await mkdir(lockDir, { recursive: true });
+  const lockPath = path.join(lockDir, `${name}.lock`);
+  let handle;
+  try {
+    handle = await open(lockPath, 'wx');
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    throw new CliError(`操作已锁定，请检查 ${rel(lockPath)} 中记录的进程`);
+  }
+  try {
+    await handle.writeFile(`${process.pid}\n`);
+    return await job();
+  } finally {
+    await handle.close();
+    await unlink(lockPath);
+  }
+}
+
+const withSource = (platform, source, job) => withLock(`${platform}-${sha256(source)}`, job);
 
 // hugo list 输出是 CSV：title 里可能有逗号和双引号，必须按 CSV 规则解析，
 // 否则 permalink/kind 的列位会被带引号的标题挤偏。
@@ -98,30 +122,28 @@ async function hugoList(subcommand) {
   });
 }
 
-function assertNotExcluded(source) {
-  if (source.startsWith(EXCLUDE_PREFIX) || path.basename(source) === '_index.md') {
-    throw new CliError(`路径命中硬性排除列表（ugreen-notes/** 或 _index.md）: ${source}`);
-  }
+export function isPublishedArticle(hit) {
+  return hit?.kind === 'page' && hit.path.startsWith('content/') && path.basename(hit.path) !== '_index.md';
 }
 
-async function findEntry(source) {
-  for (const item of await listEntries(STATE_DIR)) {
+async function findEntry(source, platform) {
+  for (const item of await listEntries(stateDirectory(platform))) {
     if (item.entry?.source === source) return item;
   }
   return null;
 }
 
-async function requireSelected(source) {
-  const item = await findEntry(source);
+async function requireSelected(source, platform) {
+  const item = await findEntry(source, platform);
   if (!item?.entry) {
-    throw new CliError(`未选入: ${source}（先运行 npm run syndicate -- select ${source}）`);
+    throw new CliError(`未选入: ${source}（先运行 npm run syndicate -- select ${source} --platform ${platform}）`);
   }
   return item;
 }
 
-async function readPreview(id) {
+async function readPreview(platform, id) {
   try {
-    return JSON.parse(await readFile(previewPath(id), 'utf8'));
+    return JSON.parse(await readFile(previewPath(platform, id), 'utf8'));
   } catch {
     return null;
   }
@@ -129,21 +151,38 @@ async function readPreview(id) {
 
 // 导出 + 转换是 preview 与 --yes publish 共用的产物来源；两边都用它算 hash，
 // 从而保证「preview 过的正文」和「真正发出的正文」逐字一致。
-async function renderArticle(source, hit) {
-  const articles = await exportArticles({ root: ROOT, out: HUGO_OUT });
-  // 导出模板里 .Path 是 URL 路径（/posts/xxx），永远不等于 content 文件路径；
-  // 两边稳定的公共键是 permalink。
-  const article = articles.find((a) => a.permalink === hit?.permalink);
-  if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit?.permalink}）`);
-  return transform(article.rendered, {
-    pagePermalink: article.permalink,
-    backlink: { permalink: article.permalink, title: hit?.title || article.title },
+async function renderArticle(source, hit, platform, title) {
+  return withLock('hugo-export', async () => {
+    // 知乎读取 Hugo 产出的图片。独立输出目录确保移除的附件不会命中旧缓存。
+    const out = platform === 'zhihu' ? await mkdtemp(path.join(CACHE_DIR, 'hugo-zhihu-')) : HUGO_OUT;
+    try {
+      const articles = await exportArticles({ root: ROOT, out });
+      const article = articles.find((a) => a.permalink === hit.permalink);
+      if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit.permalink}）`);
+      if (platform === 'zhihu') {
+        const { prepareZhihuArticle } = await import('./zhihu-format.js');
+        return await prepareZhihuArticle(article.rendered, {
+          title: title || article.title, sourceTitle: article.title, permalink: article.permalink,
+          baseURL: article.baseURL, assetDir: out,
+        });
+      }
+      return transform(article.rendered, {
+        pagePermalink: article.permalink,
+        backlink: { permalink: article.permalink, title: hit.title || article.title },
+      });
+    } finally {
+      if (platform === 'zhihu') await rm(out, { recursive: true, force: true });
+    }
   });
+}
+
+function outputHash(article) {
+  return sha256(typeof article === 'string' ? article : JSON.stringify([MERMAID_MODULE, article]));
 }
 
 async function requirePublishedPage(source) {
   const hit = (await hugoList('published')).find((p) => p.path === source);
-  if (!hit || hit.kind !== 'page' || source.endsWith('_index.md')) {
+  if (!isPublishedArticle(hit)) {
     throw new CliError(`不是已发布的 page: ${source}`);
   }
   return hit;
@@ -151,12 +190,14 @@ async function requirePublishedPage(source) {
 
 // ---------------------------------------------------------------- select
 
-async function selectCommand(args) {
-  const { positionals, values } = parseCommandArgs('select', args);
+async function selectCommand({ positionals, values, platform }) {
   const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate select <path> [--brief ... --title ... --category ... --tags ... [--cover ...]]');
-  assertNotExcluded(source);
+  return withSource(platform, source, () => selectArticle(source, values, platform));
+}
 
+async function selectArticle(source, values, platform) {
+  const dir = stateDirectory(platform);
   const published = await hugoList('published');
   const hit = published.find((p) => p.path === source);
   if (!hit) {
@@ -174,8 +215,8 @@ async function selectCommand(args) {
     }
     throw new CliError(`无法选入 ${source}: ${reason}`);
   }
-  if (hit.kind !== 'page' || source.endsWith('_index.md')) {
-    throw new CliError(`无法选入 ${source}: 是 section 而不是 page`);
+  if (!isPublishedArticle(hit)) {
+    throw new CliError(`无法选入 ${source}: 不是已发布的正文页`);
   }
 
   // 设计 v4 §4.2：显式 overrides。Hugo title 作为默认值——导出模板只有正文，
@@ -183,13 +224,13 @@ async function selectCommand(args) {
   const defaults = hit.title ? { title: hit.title } : {};
   const provided = overridesFromFlags(values ?? {});
 
-  const existing = await findEntry(source);
+  const existing = await findEntry(source, platform);
   if (existing) {
     // 重复 select 允许补/改 overrides（例如先选入、后查到分类与标签 ID 再补），沿用原 ID。
     const merged = { ...defaults, ...existing.entry.overrides, ...provided };
     if (JSON.stringify(merged) !== JSON.stringify(existing.entry.overrides)) {
       existing.entry.overrides = merged;
-      await saveEntry(STATE_DIR, existing.entry);
+      await saveEntry(dir, existing.entry);
     }
     console.log(`已选入，沿用原 ID: ${existing.id}`);
     console.log(`  状态: ${rel(existing.file)}`);
@@ -199,31 +240,31 @@ async function selectCommand(args) {
 
   const id = makeId();
   const overrides = { ...defaults, ...provided };
-  await saveEntry(STATE_DIR, createEntry({ id, source: hit.path, overrides }));
+  await saveEntry(dir, createEntry({ id, source: hit.path, overrides }));
   console.log(`已选入: ${source}`);
   console.log(`  ID: ${id}`);
-  console.log(`  状态: ${rel(path.join(STATE_DIR, `${id}.json`))}`);
+  console.log(`  状态: ${rel(path.join(dir, `${id}.json`))}`);
   console.log(`  overrides: ${JSON.stringify(overrides)}`);
-  console.log('  提示: brief 需 50–100 字，category/tags 用 juejin category list / tag search 查询后再补。');
+  if (platform === 'juejin') console.log('  提示: brief 需 50–100 字，category/tags 用 juejin category list / tag search 查询后再补。');
   return 0;
 }
 
 // ---------------------------------------------------------------- preview
 
-async function previewCommand(args) {
-  const source = normalizePath(parseCommandArgs('preview', args).positionals[0]);
+async function previewCommand({ positionals, platform }) {
+  const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate preview <path>');
-  const item = await requireSelected(source);
-  assertNotExcluded(source);
+  const item = await requireSelected(source, platform);
   const hit = await requirePublishedPage(source);
 
-  const markdown = await renderArticle(source, hit);
-  const hash = sha256(markdown);
-  const outDir = path.join(CACHE_DIR, item.id);
+  const article = await renderArticle(source, hit, platform, item.entry.overrides?.title);
+  const hash = outputHash(article);
+  const outDir = previewDir(platform, item.id);
   await mkdir(outDir, { recursive: true });
-  const outFile = path.join(outDir, 'article.md');
-  await writeFile(outFile, markdown, 'utf8');
-  await writeFile(previewPath(item.id), JSON.stringify({
+  const outFile = path.join(outDir, platform === 'zhihu' ? 'article.html' : 'article.md');
+  const output = typeof article === 'string' ? article : (await import('./zhihu-format.js')).writeZhihuPreview(article);
+  await writeFile(outFile, output, 'utf8');
+  await writeFile(previewPath(platform, item.id), JSON.stringify({
     id: item.id,
     source,
     previewed_output_hash: hash,
@@ -232,42 +273,60 @@ async function previewCommand(args) {
 
   console.log(`预览产物: ${rel(outFile)}`);
   console.log(`previewed_output_hash: ${hash}`);
+  if (platform === 'zhihu') {
+    for (const warning of article.warnings) console.log(`  ${warning}`);
+  }
   console.log('preview 不改 Git 跟踪的状态文件，也不写远端。');
   return 0;
 }
 
 // ---------------------------------------------------------------- publish
 
-async function publishCommand(args) {
-  const { flags, positionals } = parseCommandArgs('publish', args);
-  const yes = flags.includes('--yes');
-  const update = flags.includes('--update');
-  if (update && yes) throw new CliError('--update 与 --yes 互斥：更新用 --update，首次发布用 --yes');
+async function publishCommand({ flags, positionals, platform }) {
+  const mode = resolvePublishMode(flags);
   const source = normalizePath(positionals[0]);
-  if (!source) throw new CliError('用法: syndicate publish <path> [--yes]');
-  const item = await requireSelected(source);
-  const entry = item.entry;
-  assertNotExcluded(source);
-  const hit = await requirePublishedPage(source);
-
-  const preview = await readPreview(item.id);
-
-  if (!yes) {
+  if (!source) throw new CliError('用法: syndicate publish <path> [--yes|--update]');
+  if (mode === 'dry-run') {
+    const { id, entry } = await requireSelected(source, platform);
+    await requirePublishedPage(source);
+    const preview = await readPreview(platform, id);
     console.log('dry-run（不写远端、不改状态文件）:');
-    console.log(`  文章: ${source}`);
+    console.log(`  文章: ${source}  平台: ${platform}`);
     console.log(`  ID: ${entry.id}  phase: ${entry.phase}`);
-    console.log(`  排除检查: 通过（page，非 ugreen-notes）`);
     console.log(`  预览门槛: ${preview ? `已 preview，hash=${preview.previewed_output_hash}` : '未 preview（--yes 前必须 preview）'}`);
     console.log(`  overrides: ${JSON.stringify(entry.overrides)}`);
-    const issues = validateOverrides(entry);
-    console.log(`  摘要校验: ${issues.length ? issues.join('；') : '通过（brief 50–100 字）'}`);
-    console.log(`  将执行: ${update ? 'draft update → article publish → 回写 article_id（更新）' : 'nonce 认领草稿 → 发布文章 → 落盘 article_id/url'}`);
-    console.log(`  加 ${update ? '--update' : '--yes'} 才真发；首次真发前请人工确认 preview 产物。`);
+    if (platform === 'juejin') {
+      const issues = validateOverrides(entry);
+      console.log(`  摘要校验: ${issues.length ? issues.join('；') : '通过（brief 50–100 字）'}`);
+    }
+    console.log('  确认预览后，首次发布用 --yes，更新用 --update。');
     return 0;
   }
+  return withLock(`${platform}-publish`, () => withSource(platform, source, () => (
+    platform === 'zhihu' ? submitZhihu(source, mode) : submitJuejin(source, mode === 'update')
+  )));
+}
 
+async function verifiedPreview(source, item, platform, hit) {
+  const preview = await readPreview(platform, item.id);
+  if (!preview?.previewed_output_hash || preview.id !== item.id || preview.source !== source) {
+    throw new CliError(`请先 preview 再提交: ${source}（npm run syndicate -- preview ${source} --platform ${platform}）`);
+  }
+  const article = await renderArticle(source, hit, platform, item.entry.overrides?.title);
+  const hash = outputHash(article);
+  if (preview.previewed_output_hash !== hash) throw new CliError('预览已过期，请重新 preview 后再提交');
+  return { article, hash };
+}
+
+async function submitJuejin(source, update) {
+  const item = await requireSelected(source, 'juejin');
+  const hit = await requirePublishedPage(source);
+  const entry = item.entry;
+  if (['publishing', 'republishing'].includes(entry.phase)) {
+    throw new CliError(`掘金公开提交结果待核对，请先检查草稿 ${entry.draft_id ?? '-'} 和已发文章`);
+  }
   if (update) {
-    if (entry.phase !== 'published' || !entry.article_id || !entry.draft_id) {
+    if (!['published', 'updating'].includes(entry.phase) || !entry.article_id || !entry.draft_id) {
       throw new CliError(`更新需要已发布的条目（当前 phase=${entry.phase}, article_id=${entry.article_id}, draft_id=${entry.draft_id}）`);
     }
   } else if (entry.phase === 'published' && entry.article_id) {
@@ -280,36 +339,67 @@ async function publishCommand(args) {
   if (overrideIssues.length) {
     throw new CliError(`真发前 override 校验失败: ${overrideIssues.join('；')}`);
   }
-  if (!preview?.previewed_output_hash) {
-    throw new CliError(`请先 preview 再${update ? '更新' : '发布'}: ${source}（npm run syndicate -- preview ${source}）`);
-  }
-
-  const markdown = await renderArticle(source, hit);
-  const currentHash = sha256(markdown);
-  if (preview.previewed_output_hash !== currentHash) {
-    throw new CliError(`预览已过期（preview=${preview.previewed_output_hash}, current=${currentHash}），请重新 preview 后再发布`);
-  }
-
-  // 设计 §6：output_hash 复用 preview 既有的 previewed_output_hash，真发时落盘。
-  // 不在 preview 阶段写 Git 跟踪的状态文件——那会触发 status --check 的
-  // "state/juejin 有未提交改动" 防重复创建检查。
-  entry.output_hash = preview.previewed_output_hash;
+  const { article: markdown, hash } = await verifiedPreview(source, item, 'juejin', hit);
+  if (!update) entry.output_hash = hash;
 
   const client = createJuejinClient({ cwd: ROOT });
-  const result = await publishEntry({ dir: STATE_DIR, entry, client, markdown, update });
+  const dir = stateDirectory('juejin');
+  const result = await publishEntry({ dir, entry, client, markdown, update, outputHash: hash });
   console.log(`${update ? '已更新' : '已发布'}: ${source}`);
   console.log(`  article_id: ${result.article_id}`);
   if (result.previous_article_id) {
     console.log(`  注意: article_id 从 ${result.previous_article_id} 变为 ${result.article_id}（已记入 previous_article_id）`);
   }
   console.log(`  url: ${result.url ?? '-'}`);
-  console.log(`  状态: ${rel(path.join(STATE_DIR, `${result.id}.json`))}`);
+  console.log(`  状态: ${rel(path.join(dir, `${result.id}.json`))}`);
   return 0;
+}
+
+async function withZhihuClient(job) {
+  const { createZhihuClient } = await import('./zhihu-browser.js');
+  const { renderMermaid } = await import('./zhihu-mermaid.js');
+  const client = createZhihuClient({ cwd: ROOT, renderMermaid });
+  try {
+    return await job(client);
+  } finally {
+    await client.close();
+  }
+}
+
+async function submitZhihu(source, action, remoteId) {
+  const item = await requireSelected(source, 'zhihu');
+  const hit = await requirePublishedPage(source);
+  const entry = item.entry;
+  if (action === 'publish' && entry.phase === 'published') {
+    console.log(`已发布，更新请用 --update。${entry.url}`);
+    return 0;
+  }
+  const dir = stateDirectory('zhihu');
+  const { article, hash } = action === 'adopt' ? {} : await verifiedPreview(source, item, 'zhihu', hit);
+  const result = await withZhihuClient((client) => runZhihuOperation({
+    dir, entry, client, article, action, sourceUrl: hit.permalink, previewHash: hash, remoteId,
+  }));
+  console.log(`知乎 ${result.phase === 'published' ? '已发布' : '草稿已保存'} ${result.url}`);
+  console.log(`  状态: ${rel(path.join(dir, `${result.id}.json`))}`);
+  return 0;
+}
+
+async function draftCommand({ positionals }) {
+  const source = normalizePath(positionals[0]);
+  if (!source) throw new CliError('用法: syndicate draft <path> --platform zhihu');
+  return withSource('zhihu', source, () => submitZhihu(source, 'draft'));
+}
+
+async function adoptCommand({ positionals }) {
+  const source = normalizePath(positionals[0]);
+  if (!source || !positionals[1]) throw new CliError('用法: syndicate adopt <path> <zhihu-url> --platform zhihu');
+  const id = parseZhihuId(positionals[1]);
+  return withLock('zhihu-publish', () => withSource('zhihu', source, () => submitZhihu(source, 'adopt', id)));
 }
 
 // ---------------------------------------------------------------- status
 
-function validateSchema(e) {
+function validateSchema(e, platform = 'juejin') {
   const errs = [];
   if (!e || typeof e !== 'object' || Array.isArray(e)) return ['条目不是对象'];
   for (const key of ENTRY_KEYS) if (!(key in e)) errs.push(`缺少字段 ${key}`);
@@ -317,7 +407,9 @@ function validateSchema(e) {
   if (e.version !== 1) errs.push(`version=${e.version}（应为 1）`);
   if (!ID_RE.test(e.id ?? '')) errs.push(`id 格式非法: ${e.id}`);
   if (typeof e.source !== 'string' || !e.source.startsWith('content/')) errs.push(`source 非法: ${e.source}`);
-  if (!PHASES.has(e.phase)) errs.push(`phase 非法: ${e.phase}`);
+  if (!PHASES.has(e.phase) || (['updating', 'republishing'].includes(e.phase) && (!e.article_id || !e.draft_id))) {
+    errs.push(`phase 非法: ${e.phase}`);
+  }
   if (e.nonce !== null && !(typeof e.nonce === 'string' && NONCE_RE.test(e.nonce))) errs.push('nonce 非法');
   for (const key of ['draft_id', 'article_id', 'url', 'output_hash', 'meta_hash',
     'pending_output_hash', 'remote_content_hash', 'previous_article_id']) {
@@ -326,12 +418,23 @@ function validateSchema(e) {
   for (const key of ['images', 'overrides']) {
     if (!e[key] || typeof e[key] !== 'object' || Array.isArray(e[key])) errs.push(`${key} 应为对象`);
   }
+  if (platform === 'zhihu') {
+    if (e.article_id !== null && e.article_id !== e.draft_id) errs.push('知乎文章与草稿 ID 应相同');
+    if (e.phase === 'published' && !e.article_id) errs.push('知乎已发布条目需要文章 ID');
+    if (e.url !== null) {
+      try {
+        if (parseZhihuId(e.url) !== (e.article_id ?? e.draft_id)) errs.push('知乎 URL 与记录的文章 ID 不匹配');
+      } catch (err) {
+        errs.push(err.message);
+      }
+    }
+  }
   return errs;
 }
 
 // 联网：列本地状态，再凭 nonce 到远端草稿回读核对。不写任何远端或本地状态。
-async function statusOnline() {
-  const items = await listEntries(STATE_DIR);
+async function statusOnline(platform) {
+  const items = await listEntries(stateDirectory(platform));
   if (!items.length) {
     console.log('状态文件为空：没有选入任何文章。');
     return 0;
@@ -344,6 +447,27 @@ async function statusOnline() {
     }
     const e = item.entry;
     console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.url ?? '-'}`);
+  }
+
+  if (platform === 'zhihu') {
+    const known = items.filter(({ entry }) => entry?.article_id || entry?.draft_id);
+    if (!known.length) return items.some(({ entry }) => !entry) ? 1 : 0;
+    return withZhihuClient(async (client) => {
+      let failures = items.filter(({ entry }) => !entry).length;
+      for (const { entry } of known) {
+        const id = entry.article_id ?? entry.draft_id;
+        try {
+          zhihuUrl(id);
+          const current = await client.inspect(id);
+          const drift = entry.remote_content_hash && current.fingerprint !== entry.remote_content_hash;
+          console.log(`  ${entry.id}: ${current.published ? '正式文章' : '草稿'} ${current.url}${drift ? '，与已记录的远端版本不同' : ''}`);
+        } catch (err) {
+          failures++;
+          console.error(`  ${entry.id}: 远端核对失败 ${err.message}`);
+        }
+      }
+      return failures ? 1 : 0;
+    });
   }
 
   const wanted = new Map();
@@ -380,9 +504,10 @@ async function statusOnline() {
 }
 
 // 离线：CI 用。只读 Git / Hugo / 状态文件，不调任何网络。
-async function statusCheck() {
+async function statusCheck(platform) {
   const problems = [];
-  const items = await listEntries(STATE_DIR);
+  const dir = stateDirectory(platform);
+  const items = await listEntries(dir);
   let published;
   let drafts;
   try {
@@ -392,6 +517,7 @@ async function statusCheck() {
     throw new CliError(`status --check 无法读取 Hugo 列表: ${err.message}（确认已安装 Hugo 且在仓库根目录可执行 hugo list published/drafts）`);
   }
   const sourceOwners = new Map();
+  const articleOwners = new Map();
 
   for (const item of items) {
     const label = rel(item.file);
@@ -400,20 +526,17 @@ async function statusCheck() {
       continue;
     }
     const e = item.entry;
-    for (const msg of validateSchema(e)) problems.push(`${label}: schema 非法: ${msg}`);
+    for (const msg of validateSchema(e, platform)) problems.push(`${label}: schema 非法: ${msg}`);
     if (e.id !== item.id) problems.push(`${label}: entry.id=${e.id} 与文件名 ${item.id}.json 不符`);
     if (!ID_RE.test(item.id)) problems.push(`${label}: 文件名不是合法 ID: ${item.id}`);
 
     if (typeof e.source !== 'string') continue;
-    if (e.source.startsWith(EXCLUDE_PREFIX) || path.basename(e.source) === '_index.md') {
-      problems.push(`${label}: 命中排除列表: ${e.source}`);
-    }
     const hit = published.get(e.source);
     if (!hit) {
       problems.push(drafts.has(e.source)
         ? `${label}: 已回退 draft: ${e.source}`
         : `${label}: 孤儿（source 不在已发布列表）: ${e.source}`);
-    } else if (hit.kind !== 'page') {
+    } else if (!isPublishedArticle(hit)) {
       problems.push(`${label}: source 指向 section: ${e.source}`);
     } else {
       // 设计 §8：转换报错是 status --check 的失败条件之一。
@@ -425,7 +548,9 @@ async function statusCheck() {
       } catch {
         problems.push(`${label}: 源文件不存在: ${e.source}`);
       }
-      const cached = await readFile(path.join(CACHE_DIR, e.id, 'article.md'), 'utf8').catch(() => null);
+      const cached = platform === 'juejin'
+        ? await readFile(path.join(previewDir(platform, e.id), 'article.md'), 'utf8').catch(() => null)
+        : null;
       if (cached) {
         try {
           transform(cached, { pagePermalink: hit.permalink });
@@ -436,6 +561,11 @@ async function statusCheck() {
     }
     if (!sourceOwners.has(e.source)) sourceOwners.set(e.source, []);
     sourceOwners.get(e.source).push(label);
+    const remoteId = e.article_id ?? e.draft_id;
+    if (platform === 'zhihu' && remoteId) {
+      if (articleOwners.has(remoteId)) problems.push(`${label}: 知乎文章 ${remoteId} 已绑定至 ${articleOwners.get(remoteId)}`);
+      else articleOwners.set(remoteId, label);
+    }
   }
 
   for (const [source, owners] of sourceOwners) {
@@ -443,13 +573,13 @@ async function statusCheck() {
   }
 
   try {
-    const { stdout } = await run('git', ['status', '--porcelain', '--', rel(STATE_DIR)], { cwd: ROOT });
-    if (stdout.trim()) problems.push(`state/juejin 有未提交改动（防多机重复创建）:\n${stdout.trim()}`);
+    const { stdout } = await run('git', ['status', '--porcelain', '--', rel(dir)], { cwd: ROOT });
+    if (stdout.trim()) problems.push(`state/${platform} 有未提交改动（防多机重复创建）:\n${stdout.trim()}`);
   } catch (err) {
     problems.push(`git status 检查失败: ${err.message}`);
   }
 
-  console.log(`status --check: 检查 ${items.length} 个状态文件`);
+  console.log(`status --check: ${platform} 检查 ${items.length} 个状态文件`);
   if (!problems.length) {
     console.log('✓ 全部通过');
     return 0;
@@ -467,13 +597,17 @@ export { parseCsvLine, normalizePath, validateSchema };
 
 async function main(argv) {
   const [cmd, ...args] = argv;
+  const options = parseCommandArgs(cmd, args);
+  options.platform ??= 'juejin';
   switch (cmd) {
-    case 'select': return selectCommand(args);
-    case 'preview': return previewCommand(args);
-    case 'publish': return publishCommand(args);
-    case 'status': return parseCommandArgs('status', args).flags.includes('--check') ? statusCheck() : statusOnline();
+    case 'select': return selectCommand(options);
+    case 'preview': return previewCommand(options);
+    case 'draft': return draftCommand(options);
+    case 'publish': return publishCommand(options);
+    case 'adopt': return adoptCommand(options);
+    case 'status': return options.flags.includes('--check') ? statusCheck(options.platform) : statusOnline(options.platform);
     default:
-      throw new CliError('用法: syndicate <select|preview|publish|status> [path] [--yes|--check]');
+      throw new CliError('用法: syndicate <select|preview|draft|publish|adopt|status> [path] [--platform juejin|zhihu]');
   }
 }
 

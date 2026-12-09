@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { transform } from '../src/transform.js';
 
+test('多词配置占位符作为文字显示，代码围栏保持源码', () => {
+  const source = '使用 <Project Access Token>。\n\n```text\n<Specs Token>\n```';
+  assert.equal(transform(source), '使用 &lt;Project Access Token&gt;。\n\n```text\n<Specs Token>\n```');
+});
+
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
 test('剥离 footnotes 的 link/script 资源引用', () => {

@@ -4,6 +4,26 @@ import {
   CliError, parseCommandArgs, overridesFromFlags, validateOverrides,
   BRIEF_MIN, BRIEF_MAX, SELECT_OVERRIDE_FLAGS,
 } from '../src/args.js';
+import * as args from '../src/args.js';
+
+test('platform routing preserves default argv and validates explicit Zhihu commands', () => {
+  assert.deepEqual(parseCommandArgs('draft', ['content/a.md', '--platform', 'zhihu']), {
+    platform: 'zhihu', flags: [], positionals: ['content/a.md'],
+  });
+  assert.deepEqual(parseCommandArgs('adopt', ['--platform', 'zhihu', 'content/a.md', 'https://zhuanlan.zhihu.com/p/12']).positionals,
+    ['content/a.md', 'https://zhuanlan.zhihu.com/p/12']);
+  assert.throws(() => parseCommandArgs('status', ['--platform', 'wrong']), /平台/);
+  assert.throws(() => parseCommandArgs('status', ['--platform', 'zhihu', '--platform', 'juejin']), /重复/);
+  assert.throws(() => parseCommandArgs('draft', ['content/a.md']), /知乎/);
+  assert.throws(() => parseCommandArgs('select', ['content/a.md', '--platform', 'zhihu', '--brief', 'B']), /--brief/);
+});
+
+test('explicit update enters the write path and requires its own confirmation flag', () => {
+  assert.equal(args.resolvePublishMode([]), 'dry-run');
+  assert.equal(args.resolvePublishMode(['--yes']), 'publish');
+  assert.equal(args.resolvePublishMode(['--update']), 'update');
+  assert.throws(() => args.resolvePublishMode(['--yes', '--update']), /互斥/);
+});
 
 test('parseCommandArgs：publish 只接受 --yes，位置参数照常解析', () => {
   assert.deepEqual(

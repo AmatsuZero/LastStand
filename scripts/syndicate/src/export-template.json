@@ -1,5 +1,5 @@
 {{- $.Scratch.Add "items" slice -}}
 {{- range site.RegularPages -}}
-  {{- $.Scratch.Add "items" (dict "path" .Path "permalink" .Permalink "title" .Title "rendered" (.RenderShortcodes | string)) -}}
+  {{- $.Scratch.Add "items" (dict "path" .Path "permalink" .Permalink "baseURL" .Site.BaseURL "title" .Title "rendered" (.RenderShortcodes | string)) -}}
 {{- end -}}
 {{- $.Scratch.Get "items" | jsonify -}}

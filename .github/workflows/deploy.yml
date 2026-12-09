@@ -40,6 +40,7 @@ jobs:
           npm ci --ignore-scripts
           npm test
           npm run syndicate -- status --check
+          npm run syndicate -- status --check --platform zhihu
 
       - name: Setup Python
         uses: actions/setup-python@v7

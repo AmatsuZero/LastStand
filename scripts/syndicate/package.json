@@ -9,12 +9,12 @@
     "syndicate": "node src/cli.js"
   },
   "dependencies": {
-    "@ganzhibin/juejin-cli": "0.2.8"
-  },
-  "devDependencies": {
+    "@ganzhibin/juejin-cli": "0.2.8",
     "remark-parse": "11.0.0",
     "remark-gfm": "4.0.0",
-    "remark-stringify": "11.0.0",
     "unified": "11.0.5"
+  },
+  "devDependencies": {
+    "remark-stringify": "11.0.0"
   }
 }

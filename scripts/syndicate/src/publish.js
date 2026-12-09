@@ -41,17 +41,13 @@ export function injectNonce(markdown, nonce) {
  * - 任何远端写之前，先把目标 phase 原子落盘；远端写成功后立即再落盘。
  * - create 非幂等：超时后服务端可能已建草稿。每次都先凭 nonce 远端核对，
  *   已有则认领、没有才创建，绝不盲重试。
- * - published 是终态：重入直接返回，不再产生任何远端写。force 仅供
- *   Task 6 的有意更新链绕过；本任务不实现更新链。
- * article publish 的幂等性 spike 未真发验证（§11），若 publish 已提交但
- * 落盘前崩溃，重跑会再次 publish —— 这是已知待真发前确认项，不在此掩盖。
- *
- * 设计 §6 的 pending_output_hash / remote_content_hash 本版保持 null：
- * 前者属于尚未实现的更新链（published → updating → republishing），
- * 后者依赖"图片上传 CDN 后替换再做正文回读"的漂移检测，二者均为 Phase-2。
- * 本版不据这两个字段宣称能检测远端更新。
+ * - published 是终态，显式更新复用原草稿。
+ * - publishing 或 republishing 表示公开提交结果待核对。
  */
-export async function publishEntry({ dir, entry, client, markdown = '', force = false, update = false } = {}) {
+export async function publishEntry({ dir, entry, client, markdown = '', force = false, update = false, outputHash } = {}) {
+  if (['publishing', 'republishing'].includes(entry.phase)) {
+    throw new Error(`掘金公开提交结果待核对，请先检查草稿 ${entry.draft_id ?? '-'} 和已发文章`);
+  }
   // 更新链：已发布文章改了原文后，走 draft update → article publish，
   // 复用既有 draft_id，绝不新建草稿（否则会重复发文）。
   // 发布后回写 article_id；若与旧值不同，记入 previous_article_id 供调用方告警
@@ -63,21 +59,34 @@ export async function publishEntry({ dir, entry, client, markdown = '', force = 
     const oldArticleId = entry.article_id;
     const oldMetaHash = entry.meta_hash;
     entry.meta_hash = sha256(JSON.stringify(entry.overrides ?? {}));
-    entry.pending_output_hash = entry.output_hash ?? null;
+    entry.pending_output_hash = outputHash ?? entry.output_hash ?? null;
     entry.phase = 'updating';
     await saveEntry(dir, entry);
 
-    await client.updateDraft(entry.draft_id, { ...entry.overrides, markdown });
-    entry.phase = 'republishing';
-    await saveEntry(dir, entry);
-
-    const { article_id, url } = await client.publish(entry.draft_id);
+    let result;
+    try {
+      await client.updateDraft(entry.draft_id, { ...entry.overrides, markdown });
+      entry.phase = 'republishing';
+      await saveEntry(dir, entry);
+      result = await client.publish(entry.draft_id);
+    } catch (error) {
+      if (error.code === 'JUEJIN_RATE_LIMIT') {
+        entry.phase = 'published';
+        entry.meta_hash = oldMetaHash;
+        entry.pending_output_hash = null;
+        await saveEntry(dir, entry);
+      }
+      throw error;
+    }
+    const { article_id, url } = result;
+    if (!article_id) throw new Error('掘金缺少文章 ID，公开提交结果待核对');
     if (article_id !== oldArticleId) {
       entry.previous_article_id = oldArticleId;
     }
     entry.article_id = article_id;
     if (url) entry.url = url;
     entry.phase = 'published';
+    entry.output_hash = entry.pending_output_hash;
     entry.pending_output_hash = null;
     await saveEntry(dir, entry);
     return entry;
@@ -126,7 +135,18 @@ export async function publishEntry({ dir, entry, client, markdown = '', force = 
   // 4. 发布：落盘 publishing → 远端写 → 落盘 published。
   entry.phase = 'publishing';
   await saveEntry(dir, entry);
-  const { article_id, url } = await client.publish(entry.draft_id);
+  let result;
+  try {
+    result = await client.publish(entry.draft_id);
+  } catch (error) {
+    if (error.code === 'JUEJIN_RATE_LIMIT') {
+      entry.phase = 'drafted';
+      await saveEntry(dir, entry);
+    }
+    throw error;
+  }
+  const { article_id, url } = result;
+  if (!article_id) throw new Error('掘金缺少文章 ID，公开提交结果待核对');
   entry.article_id = article_id;
   if (url) entry.url = url;
   entry.phase = 'published';
@@ -172,7 +192,12 @@ export function createJuejinClient({ cwd, bin = 'juejin', exec = run, timeout = 
         maxBuffer: 16 * 1024 * 1024,
       }));
     } catch (err) {
-      throw new Error(`${cmd} 执行失败: ${failureMessage(err.stderr) ?? err.message}`);
+      const detail = failureMessage(err.stderr) ?? err.message;
+      const failure = new Error(`${cmd} 执行失败: ${detail}`);
+      if (/\b(?:HTTP|status|code)[ :=]+429\b|rate.limit|账户.{0,10}受到限制|(?:操作|发布)(?:太|过于)?频繁/i.test(detail)) {
+        failure.code = 'JUEJIN_RATE_LIMIT';
+      }
+      throw failure;
     }
     let payload;
     try {

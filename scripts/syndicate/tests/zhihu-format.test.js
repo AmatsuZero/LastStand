@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { prepareZhihuArticle, writeZhihuPreview } from '../src/zhihu-format.js';
+
+async function fixture(t) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'zhihu-format-'));
+  t.after(() => import('node:fs/promises').then(({ rm }) => rm(dir, { recursive: true, force: true })));
+  await mkdir(path.join(dir, 'posts', 'demo'), { recursive: true });
+  await writeFile(path.join(dir, 'posts', 'demo', 'photo.png'), Buffer.from([1, 2, 3]));
+  return dir;
+}
+
+test('renders GFM tables, code, repeated footnotes, mermaid and local images deterministically', async (t) => {
+  const assetDir = await fixture(t);
+  const markdown = [
+    '| A | B |', '| - | - |', '| 1 | 2 |', '',
+    '```js', 'const x = 1;', '```', '',
+    'A[^note] and B[^note].', '', '[^note]: [source](https://example.com/source)', '',
+    '```mermaid', 'graph TD', '  A --> B', '```', '',
+    '![photo](photo.png)',
+  ].join('\n');
+  const article = await prepareZhihuArticle(markdown, {
+    title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir,
+  });
+
+  assert.equal(article.title, 'Demo');
+  assert.match(article.html, /原文发布于 LastStand/);
+  assert.match(article.html, /<table data-draft-node="block" data-draft-type="table" data-size="normal" data-row-style="normal"><tbody><tr><th>A<\/th>/);
+  assert.match(article.html, /<pre lang="js">const x = 1;/);
+  assert.equal((article.html.match(/data-numero="1"/g) ?? []).length, 2, 'two references share one stable native reference number');
+  assert.match(article.html, /data-text="source" data-url="https:\/\/example\.com\/source"/);
+  assert.match(article.html, /SYNDICATE_ASSET_1/);
+  assert.match(article.html, /SYNDICATE_ASSET_2/);
+  assert.deepEqual(article.assets.map(({ marker, kind }) => ({ marker, kind })), [
+    { marker: 'SYNDICATE_ASSET_1', kind: 'mermaid' },
+    { marker: 'SYNDICATE_ASSET_2', kind: 'image' },
+  ]);
+  assert.equal(article.assets[1].filename, 'photo.png');
+  assert.equal(article.assets[1].base64, Buffer.from([1, 2, 3]).toString('base64'));
+  assert.match(writeZhihuPreview(article), /data:image\/png;base64,AQID/);
+});
+
+test('uses current Hugo output bytes and rejects missing or escaping local assets', async (t) => {
+  const assetDir = await fixture(t);
+  const opts = { title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir };
+  const first = await prepareZhihuArticle('![photo](photo.png)', opts);
+  const sameOrigin = await prepareZhihuArticle('![photo](https://laststand.example/LastStand/posts/demo/photo.png)', opts);
+  assert.equal(sameOrigin.assets[0].base64, first.assets[0].base64, '同源绝对 URL 也必须读取本次 Hugo 构建产物');
+  await writeFile(path.join(assetDir, 'posts', 'demo', 'photo.png'), Buffer.from([4]));
+  const second = await prepareZhihuArticle('![photo](photo.png)', opts);
+  assert.notEqual(first.assets[0].base64, second.assets[0].base64);
+  await assert.rejects(() => prepareZhihuArticle('![bad](../secret.png)', opts), /不存在|越界/);
+  await assert.rejects(() => prepareZhihuArticle('![bad](%2e%2e%2fsecret.png)', opts), /不存在|越界/);
+});
+
+test('downgrades rendered video, supports only public HTTPS images, and rejects unsafe markup', async (t) => {
+  const assetDir = await fixture(t);
+  const opts = { title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir };
+  const article = await prepareZhihuArticle('<video src="clip.mp4"></video>', opts);
+  assert.match(article.html, /查看样片/);
+  assert.match(article.html, /https:\/\/laststand\.example\/LastStand\/posts\/demo\/clip\.mp4/);
+  await assert.rejects(() => prepareZhihuArticle('![bad](https://cdn.example/a.png)', opts), /不支持外部图片/);
+  await assert.rejects(() => prepareZhihuArticle('<script>alert(1)</script>', opts), /原始 HTML/);
+  await assert.rejects(() => prepareZhihuArticle('{{< video src="clip.mp4" >}}', opts), /短代码/);
+});
+
+test('preserves HTML and shortcodes in code literals while stripping only exact exported footnote assets', async (t) => {
+  const assetDir = await fixture(t);
+  const opts = { title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir };
+  const article = await prepareZhihuArticle('```html\n<script>alert(1)</script>\n{{< example >}}\n```\n\n<link rel="stylesheet" href="./footnotes.css">\n<script defer src="./footnotes.js"></script>', opts);
+  assert.match(article.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(article.html, /\{\{&lt; example &gt;\}\}/);
+  assert.doesNotMatch(article.html, /footnotes\.(css|js)/);
+  const placeholder = await prepareZhihuArticle('使用 <Project Access Token>。', opts);
+  assert.match(placeholder.html, /&lt;Project Access Token&gt;/);
+});

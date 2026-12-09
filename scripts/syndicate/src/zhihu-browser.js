@@ -1,0 +1,380 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { setTimeout as pause } from 'node:timers/promises';
+import { CliError } from './args.js';
+import { zhihuUrl } from './zhihu-publish.js';
+
+const ZHIHU = 'https://zhuanlan.zhihu.com';
+const RATE_LIMIT = /\b429\b|操作(?:过于|太)?频繁|发布(?:过于|太)?频繁|账号.{0,16}受限|账户.{0,16}受到限制|rate limit exceeded/i;
+const requestTimeout = 75_000;
+
+export function createSafariMcpTransport({ spawnProcess = spawn, timeout = requestTimeout } = {}) {
+  const child = spawnProcess('/usr/bin/safaridriver', ['--mcp'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const pending = new Map();
+  let sequence = 0;
+  let stopped;
+
+  function fail(error) {
+    stopped = error;
+    for (const { reject } of pending.values()) reject(error);
+  }
+
+  const lines = createInterface({ input: child.stdout });
+  lines.on('line', (line) => {
+    let message;
+    try { message = JSON.parse(line); } catch { return; }
+    const waiter = pending.get(message.id);
+    if (!waiter) return;
+    if (message.error) waiter.reject(new CliError(message.error.message ?? 'Safari MCP 调用失败'));
+    else waiter.resolve(message.result);
+  });
+  child.once('error', fail);
+  child.stdin.on('error', fail);
+  child.once('exit', (code) => fail(new CliError(`Safari MCP 已退出（${code ?? 'signal'}）`)));
+
+  const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+
+  return {
+    notify(method) {
+      if (stopped) throw stopped;
+      send({ method });
+    },
+    request(method, params = {}) {
+      if (stopped) return Promise.reject(stopped);
+      const id = ++sequence;
+      return new Promise((resolve, reject) => {
+        const done = (callback) => (value) => {
+          clearTimeout(timer);
+          pending.delete(id);
+          callback(value);
+        };
+        const timer = setTimeout(() => pending.get(id)?.reject(new CliError(`Safari MCP ${method} 超时`)), timeout);
+        pending.set(id, { resolve: done(resolve), reject: done(reject) });
+        try { send({ id, method, params }); } catch (error) { pending.get(id)?.reject(error); }
+      });
+    },
+    close() {
+      lines.close();
+      child.stdin.end();
+      child.kill();
+    },
+  };
+}
+
+function toolFailure(message) {
+  const detail = String(message ?? '未知错误').slice(0, 300);
+  const error = new CliError(detail);
+  if (RATE_LIMIT.test(detail)) error.code = 'ZHIHU_RATE_LIMIT';
+  return error;
+}
+
+function unwrapResult(result) {
+  if (result?.isError) throw toolFailure(result.content?.[0]?.text);
+  if (result?.structuredContent !== undefined) return result.structuredContent;
+  const text = result?.content?.find((item) => item.type === 'text')?.text;
+  if (text === undefined) return null;
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+// Run the same content projection in the editor, the public reader and the expected HTML.
+// DraftJS adds zero-width characters and the reader may wrap original links.
+function contentShape(root) {
+  const normalized = (value) => (value ?? '').replace(/[\s\u200b\u200c\u200d\ufeff]/g, '');
+  const clone = root.cloneNode(true);
+  const references = [...clone.querySelectorAll('sup[data-draft-type="reference"]')].map((node) => {
+    const ref = [node.dataset.numero, node.dataset.text, node.dataset.url ?? ''];
+    node.remove();
+    return ref;
+  });
+  const links = [...clone.querySelectorAll('a[href]')].flatMap((node) => {
+    const url = new URL(node.href, location.href);
+    if (url.hostname === 'zhida.zhihu.com' && url.searchParams.has('zhida_source')) return [];
+    const target = url.hostname === 'link.zhihu.com' ? url.searchParams.get('target') : null;
+    return [target ? new URL(target).href : url.href];
+  });
+  const images = [...root.querySelectorAll('img')].filter((node) => !node.closest('a') || node.classList.contains('origin_image'))
+    .map((node) => ({ url: node.currentSrc || node.getAttribute('src'), loaded: node.complete && node.naturalWidth > 0 }));
+  return {
+    text: normalized(clone.textContent?.replace(/SYNDICATE_ASSET_\d+/g, '')),
+    markers: (clone.textContent?.match(/SYNDICATE_ASSET_\d+/g) ?? []).length,
+    links,
+    references,
+    headings: [...clone.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((node) => normalized(node.textContent)),
+    tables: [...clone.querySelectorAll('table')].map((table) => [...table.rows].map((row) => [...row.cells].map((cell) => normalized(cell.textContent)))),
+    code: [...clone.querySelectorAll('pre')].filter((node) => !node.parentElement.closest('pre')).map((node) => normalized(node.textContent)),
+    images,
+  };
+}
+
+export function fingerprint(snapshot) {
+  const { images = [], ...shape } = snapshot.shape ?? {};
+  return createHash('sha256').update(JSON.stringify({ title: snapshot.title, ...shape,
+    images: images.map(({ url }) => url?.split('?')[0]),
+  })).digest('hex');
+}
+
+const EDITOR = '[contenteditable="true"][role="textbox"].public-DraftEditor-content';
+const TITLE = 'textarea[placeholder*="请输入标题"]';
+
+const readPage = `${contentShape.toString()}
+const editor = document.querySelector(${JSON.stringify(EDITOR)});
+const article = document.querySelector('article');
+const root = editor || article?.querySelector('.Post-RichTextContainer,.RichText') || article;
+const id = location.pathname.match(/^\\/p\\/(\\d+)(?:\\/edit)?\\/?$/)?.[1] ?? null;
+const title = document.querySelector(${JSON.stringify(TITLE)})?.value ?? article?.querySelector('h1')?.innerText ?? document.querySelector('h1')?.innerText ?? '';
+const text = document.body?.innerText ?? '';
+const buttons = [...document.querySelectorAll('button')].filter(button => button.getClientRects().length).map(button => button.innerText.trim());
+const notices = [...document.querySelectorAll('[role="alert"],[role="dialog"],.Toast,.Modal')].map(node => node.innerText.trim()).filter(Boolean);
+const expectedZhihu = location.origin === ${JSON.stringify(ZHIHU)};
+return {
+  url: location.origin + location.pathname, id, editor: expectedZhihu && !!editor, title,
+  visible: document.visibilityState === 'visible', login: location.hostname === 'www.zhihu.com' && location.pathname === '/signin',
+  published: !!(expectedZhihu && (article && id && !location.pathname.endsWith('/edit') || editor && buttons.includes('更新'))),
+  missing: expectedZhihu && /没有知识存在的荒原|内容已被删除|页面不存在/.test(document.title + '\\n' + text.slice(0, 300)),
+  saved: /·\\s*草稿/.test(text) && !/草稿保存中|图片上传中/.test(text.split('创作助手').at(-1)),
+  busy: buttons.includes('发布中...') || buttons.includes('更新中...'),
+  notices, shape: root ? contentShape(root) : null,
+};`;
+
+function pageError(page) {
+  const notice = (page?.notices ?? []).find((text) => RATE_LIMIT.test(text) || /发布失败|更新失败|草稿保存失败/.test(text));
+  if (notice) throw toolFailure(notice);
+}
+
+function projected(page, id, owned = page.editor) {
+  if (page.id !== id || !page.shape) throw new CliError(`知乎回读未找到文章 ${id}`);
+  const snapshot = { id, url: page.url, published: page.published, owned, title: page.title, links: page.shape.links, shape: page.shape };
+  return { ...snapshot, fingerprint: fingerprint(snapshot) };
+}
+
+function guardedEditor(id) {
+  const target = id ? zhihuUrl(id, false) : `${ZHIHU}/write`;
+  return `const editor = document.querySelector(${JSON.stringify(EDITOR)});
+const title = document.querySelector(${JSON.stringify(TITLE)});
+if (location.origin + location.pathname !== ${JSON.stringify(target)} || document.visibilityState !== 'visible' || !editor || !title) return false;`;
+}
+
+function setTitle(value) {
+  return `Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(title, ${JSON.stringify(value)});
+title.dispatchEvent(new Event('input', { bubbles: true }));`;
+}
+
+function pasteHtml(id, article) {
+  return `${guardedEditor(id)}
+if (title.value !== ${JSON.stringify(article.title)}) { ${setTitle(article.title)} }
+editor.focus();
+const leaves = [...editor.querySelectorAll('[data-text="true"]')].map(node => node.firstChild).filter(node => node?.nodeType === Node.TEXT_NODE);
+if (leaves.length) {
+  const range = document.createRange();
+  range.setStart(leaves[0], 0);
+  range.setEnd(leaves.at(-1), leaves.at(-1).textContent.length);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+}
+const html = ${JSON.stringify(article.html)};
+const transfer = new DataTransfer();
+transfer.setData('text/html', html);
+transfer.setData('text/plain', new DOMParser().parseFromString(html, 'text/html').body.textContent);
+const event = new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true });
+editor.dispatchEvent(event);
+return event.defaultPrevented;`;
+}
+
+function pasteImage(id, asset) {
+  return `${guardedEditor(id)}
+const marker = ${JSON.stringify(asset.marker)};
+const leaves = [...editor.querySelectorAll('[data-text="true"]')].filter(node => node.textContent.includes(marker));
+if (leaves.length !== 1) return false;
+const leaf = leaves[0].firstChild;
+const offset = leaf?.textContent.indexOf(marker) ?? -1;
+if (offset < 0 || leaf.nodeType !== Node.TEXT_NODE) return false;
+editor.focus();
+const range = document.createRange();
+range.setStart(leaf, offset);
+range.setEnd(leaf, offset + marker.length);
+getSelection().removeAllRanges();
+getSelection().addRange(range);
+if (!document.execCommand('delete') || editor.textContent.includes(marker)) return false;
+const file = new File([Uint8Array.from(atob(${JSON.stringify(asset.base64)}), c => c.charCodeAt(0))],
+  ${JSON.stringify(asset.filename)}, { type: ${JSON.stringify(asset.mime)} });
+const transfer = new DataTransfer();
+transfer.items.add(file);
+const event = new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true });
+editor.dispatchEvent(event);
+return event.defaultPrevented;`;
+}
+
+const hostedImage = ({ url, loaded }) => loaded && /^https:\/\/(?:[^/]+\.zhimg\.com|pic(?:-private)?\.zhihu\.com)\//.test(url ?? '');
+
+export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, timeout = 180_000,
+  interval = 900, notify = (message) => console.error(message) } = {}) {
+  let initialized;
+  let writer;
+  let reader;
+  const expected = new WeakMap();
+
+  async function tool(name, args = {}) {
+    initialized ??= (async () => {
+      const result = await transport.request('initialize', { protocolVersion: '2024-11-05', capabilities: {},
+        clientInfo: { name: 'laststand-syndicate', version: '0.1.0' } });
+      if (result?.protocolVersion !== '2024-11-05') throw new CliError('Safari MCP 协议版本不兼容');
+      await transport.notify('notifications/initialized');
+    })();
+    await initialized;
+    return unwrapResult(await transport.request('tools/call', { name, arguments: args }));
+  }
+
+  const evaluate = (expression) => tool('evaluate_javascript', { expression });
+  const page = () => evaluate(readPage);
+  const selectTab = (handle) => tool('switch_tab', { handle });
+
+  async function openTab(url) {
+    const result = await tool('create_tab', { url });
+    if (!result?.handle) throw new CliError('Safari MCP 未返回标签页 ID');
+    await selectTab(result.handle);
+    return result.handle;
+  }
+
+  async function closeTab(handle) {
+    await tool('close_tab', { handle });
+  }
+
+  async function waitFor(test, message, { duration = timeout, login = false, foreground = false } = {}) {
+    const end = Date.now() + duration;
+    let prompted = false;
+    do {
+      const value = await page();
+      if (value && typeof value === 'object') {
+        pageError(value);
+        if (test(value) && (!foreground || value.visible)) return value;
+        if (!prompted && (login && value.login || foreground && value.editor && !value.visible)) {
+          notify(value.login ? '请在 Safari 中登录知乎，命令会继续等待。' : '请将当前知乎编辑页切到 Safari 前台。');
+          prompted = true;
+        }
+      }
+      if (Date.now() < end) await pause(interval);
+    } while (Date.now() < end);
+    throw new CliError(message);
+  }
+
+  async function openEditor(id) {
+    if (writer) await closeTab(writer);
+    writer = await openTab(id ? zhihuUrl(id, false) : `${ZHIHU}/write`);
+    return waitFor((value) => value.editor && (id ? value.id === id : value.url === `${ZHIHU}/write`),
+      '知乎编辑页未就绪，请检查登录、文章归属和 Safari 前台状态', { login: true, foreground: true });
+  }
+
+  async function inspectPublic(id) {
+    if (reader) await closeTab(reader);
+    reader = await openTab(zhihuUrl(id));
+    const value = await waitFor((item) => item.missing || item.id === id && item.published && item.shape && item.title,
+      `知乎正式页未能回读 ${id}`, { duration: Math.min(timeout, 35_000) });
+    return value.missing ? null : projected(value, id, false);
+  }
+
+  async function matches(snapshot, article) {
+    if (!snapshot?.shape || snapshot.title !== article.title) return false;
+    if (!expected.has(article)) {
+      const shape = await evaluate(`${contentShape.toString()}
+return contentShape(new DOMParser().parseFromString(${JSON.stringify(article.html)}, 'text/html').body);`);
+      if (!shape) throw new CliError('无法核对知乎预览');
+      expected.set(article, shape);
+    }
+    const { images, markers, ...actual } = snapshot.shape;
+    const { images: direct, markers: _expectedMarkers, ...preview } = expected.get(article);
+    return markers === 0 && JSON.stringify(actual) === JSON.stringify(preview)
+      && images.length === direct.length + (article.assets?.length ?? 0) && images.every(hostedImage);
+  }
+
+  return {
+    async createDraft(title) {
+      let initial;
+      try { initial = await openEditor(); }
+      catch (error) { error.code ??= 'ZHIHU_BEFORE_CREATE'; throw error; }
+      if (initial.id || initial.title || initial.shape?.text) {
+        throw Object.assign(new CliError('知乎新建编辑页已有稿件，请先核对'), { code: 'ZHIHU_BEFORE_CREATE' });
+      }
+      const written = await evaluate(`${guardedEditor(null)}
+if (title.value || editor.innerText.trim()) return false;
+${setTitle(title)}
+return true;`);
+      if (!written) throw Object.assign(new CliError('知乎新建编辑页已变化'), { code: 'ZHIHU_BEFORE_CREATE' });
+      const assigned = await waitFor((value) => value.editor && value.id && value.title === title,
+        '知乎新建结果待核对，尚未取得草稿 ID');
+      return assigned.id;
+    },
+
+    async writeDraft(id, article, { update = false } = {}) {
+      const initial = await openEditor(id);
+      if (initial.published !== update) throw new CliError('知乎编辑页发布状态与操作不匹配');
+      if (!await evaluate(pasteHtml(id, article))) throw new CliError('知乎编辑器未接收正文');
+      let uploaded = 0;
+      for (const entry of article.assets ?? []) {
+        let asset = entry;
+        if (entry.kind === 'mermaid') {
+          if (!renderMermaid) throw new CliError('知乎 Mermaid 渲染器不可用');
+          try {
+            asset = { ...entry, mime: 'image/png', filename: `${entry.marker}.png`,
+              base64: await renderMermaid(entry.source, { openTab, evaluate, closeTab }) };
+          } finally {
+            await selectTab(writer);
+          }
+        }
+        await waitFor((value) => value.id === id && value.editor, '请切回知乎编辑页后再上传', { foreground: true });
+        if (!await evaluate(pasteImage(id, asset))) throw new CliError(`知乎未接收图片 ${entry.marker}`);
+        uploaded++;
+        await waitFor((value) => value.id === id && value.shape?.images?.filter(hostedImage).length >= uploaded,
+          `知乎图片 ${entry.marker} 上传未完成`);
+      }
+      const staged = await waitFor((value) => value.id === id && value.editor && value.saved && value.title === article.title,
+        '知乎尚未显示草稿已保存');
+      if (!await matches(projected(staged, id), article)) throw new CliError('知乎当前编辑稿与预览不一致');
+      const previousTab = writer;
+      const readbackTab = await openTab(zhihuUrl(id, false));
+      const restored = await waitFor((value) => value.id === id && value.editor && value.title === article.title && value.saved,
+        '知乎草稿重新打开后未完成回读');
+      const snapshot = projected(restored, id);
+      if (!await matches(snapshot, article)) throw new CliError('知乎草稿重新打开后与预览不一致');
+      writer = readbackTab;
+      await closeTab(previousTab);
+      await selectTab(writer);
+      return snapshot;
+    },
+
+    async publish(id, article, { update = false } = {}) {
+      if (!writer) await openEditor(id);
+      await selectTab(writer);
+      const current = await waitFor((value) => value.id === id && value.editor && value.saved && !value.busy,
+        '知乎编辑页尚未保存或提交仍在进行', { foreground: true });
+      if (current.published !== update || !await matches(projected(current, id), article)) {
+        throw new CliError('知乎提交前的编辑稿与预览不一致');
+      }
+      const label = update ? '更新' : '发布';
+      if (!await evaluate(`${guardedEditor(id)}
+const buttons = [...document.querySelectorAll('button')].filter(button => button.innerText.trim() === ${JSON.stringify(label)} && !button.disabled && button.getClientRects().length);
+if (buttons.length !== 1) return false;
+buttons[0].click();
+return true;`)) throw new CliError(`知乎${label}按钮未就绪`);
+      // shortcut: 未知结果留给状态机回读，同一次调用只触发一次公开提交。
+      await waitFor((value) => value.id === id && value.published && !value.editor && value.shape,
+        '知乎提交等待超时，请先回读正式页');
+      const verified = await inspectPublic(id);
+      if (!await matches(verified, article)) throw new CliError('知乎正式页与预览不一致，提交待核对');
+      return verified;
+    },
+
+    async inspect(id, { publicOnly = false } = {}) {
+      if (publicOnly) return inspectPublic(id);
+      const editor = await openEditor(id);
+      if (!editor.published) return projected(editor, id);
+      const published = await inspectPublic(id);
+      if (!published) throw new CliError('知乎已发布条目无法在正式页回读');
+      return { ...published, owned: true };
+    },
+    matches,
+    async close() {
+      await transport.close?.();
+    },
+  };
+}

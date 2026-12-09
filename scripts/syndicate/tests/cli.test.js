@@ -2,8 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCsvLine, normalizePath, validateSchema } from '../src/cli.js';
+import { isPublishedArticle, parseCsvLine, normalizePath, validateSchema } from '../src/cli.js';
 import { createEntry } from '../src/manifest.js';
+
+test('shared page eligibility accepts the published Ugreen bundle and rejects its section', () => {
+  const root = 'content/posts/ugreen-notes/';
+  assert.equal(isPublishedArticle({ path: `${root}gitlab-kmp-build/index.md`, kind: 'page' }), true);
+  assert.equal(isPublishedArticle({ path: `${root}_index.md`, kind: 'section' }), false);
+  assert.equal(isPublishedArticle(undefined), false);
+});
 
 test('parseCsvLine：引号内逗号与双引号不挤偏列位', () => {
   assert.deepEqual(
