@@ -1,0 +1,12 @@
+{
+  "name": "laststand-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.16.0" },
+  "workspaces": ["scripts/syndicate"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "syndicate": "npm run syndicate --workspace laststand-syndicate --"
+  }
+}
