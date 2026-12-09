@@ -22,3 +22,12 @@
     data-cf-beacon='{"token": "{{ . }}"}'></script>
 {{- end }}
 {{- end }}
+
+{{- if hugo.IsProduction }}
+{{- with .Site.Params.googleSiteVerification }}
+<meta name="google-site-verification" content="{{ . }}">
+{{- end }}
+{{- with .Site.Params.bingSiteVerification }}
+<meta name="msvalidate.01" content="{{ . }}">
+{{- end }}
+{{- end }}
