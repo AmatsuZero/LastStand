@@ -30,4 +30,7 @@
 {{- with .Site.Params.bingSiteVerification }}
 <meta name="msvalidate.01" content="{{ . }}">
 {{- end }}
+{{- with .Site.Params.baiduSiteVerification }}
+<meta name="baidu-site-verification" content="{{ . }}">
+{{- end }}
 {{- end }}
