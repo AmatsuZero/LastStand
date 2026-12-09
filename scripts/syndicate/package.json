@@ -1,0 +1,20 @@
+{
+  "name": "laststand-syndicate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.16.0" },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "syndicate": "node src/cli.mjs"
+  },
+  "dependencies": {
+    "@ganzhibin/juejin-cli": "0.2.8"
+  },
+  "devDependencies": {
+    "remark-parse": "11.0.0",
+    "remark-gfm": "4.0.0",
+    "remark-stringify": "11.0.0",
+    "unified": "11.0.5"
+  }
+}
