@@ -1,7 +1,7 @@
 ---
 title: "Swift Macro 实战：给 API 加上 App 版本约束"
 date: 2026-12-07T17:56:00+08:00
-lastmod: 2026-12-08T11:40:00+08:00
+lastmod: 2026-12-09T21:00:00+08:00
 draft: false
 description: "从散落的版本判断出发，用 Swift 宏约束函数和类，用构建插件检查调用点，并通过 SwiftPM 和 CocoaPods 接入 iOS 项目。"
 categories: ["绿联工作笔记"]
@@ -283,21 +283,70 @@ func showPaymentEntry() {}
 
 ## 构建期检查：宏看不到的调用点
 
-函数体宏只能看到被标注的声明。给类加上 `@AppAvailableClass` 之后，展开阶段手里没有整份 App 源码，无法知道谁在低版本上调用了它。这个缺口靠另一个工具补：`app-availability-check` 在构建时读取目标的 Swift 源文件、营销版本和 build，把诊断定位到调用行。
+函数体宏只能看到被标注的声明。给类加上 `@AppAvailableClass` 之后，展开阶段手里没有整份 App 源码，不知道谁会在低版本上调用它；函数也一样，`@AppAvailable` 只保护自己那一段函数体，拦不住别处直接调用。这个缺口靠另一个工具补：`app-availability-check` 在构建时读取目标的 Swift 源文件、营销版本和 build，把诊断定位到调用行。
+
+### 报错长什么样
+
+先看函数。设备分享在旧版本已经可用，只有新流程从 `1.13.0` 起启用，入口按版本分流之前长这样：
 
 ```swift
-@AppAvailableClass(min: "1.15.0")
-final class PaymentSession {
-    static func start() {}
+func openDeviceSharing() {
+    openNewSharingFlow()
 }
 
-func openPayment() {
-    guard PaymentSession.isAppAvailable else { return }
-    PaymentSession.start()
+@AppAvailable(min: "1.13.0")
+private func openNewSharingFlow() {
+    // 启动新版分享流程。
 }
 ```
 
-当目标版本低于 `1.15.0` 时，直接调用 `PaymentSession.start()` 会提示先查询 `PaymentSession.isAppAvailable`；这个 `guard` 同时也真的在运行时保护了入口。如果中间封装了一层函数，把满足原要求的 `@AppAvailable` 标在包装函数上，检查器会接着检查它的直接调用点。
+目标版本低于 `1.13.0` 时，调用行直接标红，报错里连改法一起给了：
+
+![Xcode 报错：openNewSharingFlow() 需要 App 版本不低于 1.13.0，建议在调用前查询 AppVersionRuntime.isAvailable(min:)，或给外层方法加 @AppAvailable](xcode-check-function-error.png)
+
+照提示在入口分流，红线消失。这个判断同时是运行时保护，低版本真的不会走进新流程：
+
+```swift
+func openDeviceSharing() {
+    if AppVersionRuntime.isAvailable(min: .init(1, 13, 0)) {
+        openNewSharingFlow()
+    } else {
+        openLegacySharingFlow()
+    }
+}
+```
+
+![Xcode 无报错：入口按版本分流后，低版本走原有分享流程，达到 1.13.0 才进入新流程](xcode-check-function-fixed.png)
+
+类的情况一样。静态调用没有实例化过程，藏在属性初始化表达式里的检查碰不到它：
+
+```swift
+@AppAvailableClass(min: "1.13.0")
+final class SharingSession {
+    static func start() {
+        // 启动新版分享会话。
+    }
+}
+
+func startSharingIfAvailable() {
+    SharingSession.start()
+}
+```
+
+![Xcode 报错：start() 需要 App 版本不低于 1.13.0，建议先查询 SharingSession.isAppAvailable](xcode-check-class-error.png)
+
+补上查询后通过。这个 `guard` 同样在运行时生效：
+
+```swift
+func startSharingIfAvailable() {
+    guard SharingSession.isAppAvailable else { return }
+    SharingSession.start()
+}
+```
+
+![Xcode 无报错：先查询 SharingSession.isAppAvailable，再调用 start()](xcode-check-class-fixed.png)
+
+如果中间封装了一层函数，把满足原要求的 `@AppAvailable` 标在包装函数上，检查器会接着检查它的直接调用点。
 
 版本和 build 达标后，纯版本约束的诊断自然消失，但动态开关仍要在运行时查询——检查器读的是构建期配置，不是用户手机里的开关。
 
@@ -305,26 +354,44 @@ func openPayment() {
 
 **识别能力**是一层语法分析。它能识别直接构造、按名称和参数标签定位的调用，以及简单的 `if` 和 `guard`。重载、类型别名、工厂方法、协议派发、跨模块调用和复杂的条件编译可能超出范围。所以它和宏是互补的两道网：宏负责运行时兜底，检查器负责把没人兜的地方提前暴露出来。
 
-## 装进工程：SwiftPM 与 CocoaPods
+### 它怎么跑起来：挂在构建阶段
 
-到这里，这个库有两个构建期产物：展开函数的宏插件，和扫描调用点的检查器。前者要编译器在构建时加载，后者要跟着 App 构建跑一次源码分析。SwiftPM 能直接表达这两层关系，CocoaPods 不能，得手工补。
+检查器不是编译器插件，没法像宏那样用 `-load-plugin-executable` 挂到编译参数上。它需要源码清单、营销版本和 build，只能在目标构建时执行一次，所以要由工程侧的一个构建阶段驱动。两家包管理器各有一套接法。
 
-### SwiftPM：插件跟随 Package 构建
+SwiftPM 用构建工具插件，`AppVersionKitAvailability` 就是这样声明的：
 
-`.macro` target 依赖 `SwiftCompilerPlugin`、`SwiftSyntaxMacros` 和解析器模块，消费方解析 Package 时会自动编译插件，不需要额外配置。
-
-检查器则是一个构建工具插件，按消费方类型分两种接法：
+```swift
+.target(name: "App", plugins: ["AppVersionKitAvailability"])
+```
 
 | 场景 | 配置 |
 | --- | --- |
 | Xcode 里的 App target | 在 **Build Phases → Run Build Tool Plug-ins** 选择 `AppVersionKitAvailability`。插件运行时读取当前 target 的 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION`。 |
 | 命令行 SwiftPM | 在消费目标的 `plugins` 中添加 `AppVersionKitAvailability`，并在消费包的 `Package.swift` 旁放一份 `AppVersionKit.json`，例如 `{"version":"1.15.0","build":"3"}`。修改 JSON 会触发增量检查。 |
 
-```swift
-.target(name: "App", plugins: ["AppVersionKitAvailability"])
+Xcode 这条路的好处是版本号直接来自工程设置，不用再维护一份 JSON；命令行没有 Xcode 的构建设置，才需要那个外部文件。
+
+CocoaPods 没有构建工具插件这个概念，改用一个 gem 代劳：
+
+```ruby
+# Gemfile
+gem 'cocoapods-appversionkit'
+
+# Podfile
+plugin 'cocoapods-appversionkit'
 ```
 
-Xcode 这条路的好处是版本号直接来自工程设置，不用再维护一份 JSON；命令行没有 Xcode 的构建设置，才需要那个外部文件。
+`pod install` 时，它为依赖了 AppVersionKit 的 App target 添加 `[CP-User] Check AppVersionKit availability` 阶段。
+
+这里有个时序限制值得单独说：`prepare_command` 发生在安装阶段，那时还没有当次构建的源码清单和版本设置，所以安装时只能生成阶段入口，不能直接跑检查。真正执行发生在 Xcode 构建时——该阶段调用 Pods 目录里的脚本，脚本读取当前 target 的 `SwiftFileList`、还原其中的路径转义，再执行随 Pod 分发的检查器。重新安装会复用已有阶段，不会重复添加。
+
+## 装进工程：打包与分发
+
+到这里，这个库有两个构建期产物：展开函数的宏插件，和扫描调用点的检查器。上一节说了检查器怎么被构建阶段调用，这一节说两者怎么随包分发：SwiftPM 能直接表达，CocoaPods 得手工补。
+
+### SwiftPM：宏插件跟随 Package 构建
+
+`.macro` target 依赖 `SwiftCompilerPlugin`、`SwiftSyntaxMacros` 和解析器模块，消费方解析 Package 时会自动编译插件，不需要额外配置。
 
 ### CocoaPods：源码并成一个模块
 
@@ -387,22 +454,6 @@ s.pod_target_xcconfig = {
 ```
 
 漏掉这一处，症状很有迷惑性：主工程能展开，业务 Pod 能 import，但一在方法上使用宏就报 `external macro implementation type ... could not be found`。排查时别只看 App 的编译设置，去 Pods 生成的 xcconfig 里确认业务 Pod 自己的 `OTHER_SWIFT_FLAGS`。
-
-### CocoaPods：生成调用点检查阶段
-
-检查器不是编译器插件，没法用编译参数挂上去，只能在构建阶段调用。这一层由一个小型 CocoaPods 插件代劳：
-
-```ruby
-# Gemfile
-gem 'cocoapods-appversionkit'
-
-# Podfile
-plugin 'cocoapods-appversionkit'
-```
-
-`pod install` 时，它会为依赖了这个库的 App target 添加一个 `[CP-User] Check AppVersionKit availability` 构建阶段。
-
-这里有个时序限制值得单独说：`prepare_command` 发生在安装阶段，那时还没有当次构建的源码清单和版本设置，所以安装时只能生成阶段入口，不能直接跑检查。真正执行发生在 Xcode 构建时——该阶段调用 Pods 目录里的脚本，脚本读取当前 target 的 `SwiftFileList`、还原其中的路径转义，再执行随 Pod 分发的检查器。重新安装会复用已有阶段，不会重复添加。
 
 公开仓提供 SwiftPM 源码、本地 Pod 打包脚本和消费样例。[完整接入步骤](https://github.com/AmatsuZero/AppVersionKit/tree/0.8.0#在构建时检查调用点)
 
