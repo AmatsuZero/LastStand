@@ -60,6 +60,10 @@ aliases: ["/posts/crash-collection-governance/"]
 - 适合已有成熟诊断体系、自建崩溃后端的团队；普通独立开发者用原生崩溃报告搭配 MetricKit 就足够。
 - 硬性限制：仅支持 iOS 27 真机，模拟器 / Catalyst / Apple Silicon Mac 运行的 iOS 应用都无法使用；扩展 Bundle ID 必须是主 App Bundle ID 的子标识；扩展进程生命周期极短，普通 `print` 不可靠，调试需依靠 `os_log` 在 Mac 端 Console.app 查看。扩展不能自动还原崩溃 App 内未持久化的业务对象状态，想记录崩溃前场景，必须在 App 正常运行阶段主动持久化面包屑。
 
+## 小结
+
+这次「崩溃量偏低」是一条完整链条：P0 的三处配置让异常根本到不了 SDK，P1 的 dSYM 与符号缺失让上报后读不出来，P2 的双跑配置让能读到的数据也用不上。修复顺序应当与此一致——先保证进 SDK，再补符号，最后补上下文。iOS 27 的 `CrashReportExtension` 解决的是「采集端可控」，它替代不了这条链路上任何一环。
+
 ## 名词补充
 
 - **NSSetUncaughtExceptionHandler**：设置进程级未捕获 Objective-C 异常处理器；多个 SDK 各自安装时会相互覆盖，正确做法是链式转发前一个 handler，而非直接替换。

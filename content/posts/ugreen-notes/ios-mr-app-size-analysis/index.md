@@ -198,6 +198,10 @@ analyze_app_size_mr:
 
 两类 job 应继承项目自己的 macOS Runner tags / preflight；build_app 要有兼容的 rules。即使 key 字面一致，GitLab 的 protected cache 隔离仍可能使双方读到不同 cache，应通过实际 job 日志确认。
 
+## 小结
+
+这套预检的价值是把包体积问题提前到合并前：复用 `build_app` 已构建的产物，一次分析约 80 秒，结论直接写进 MR 评论。但它回答的是静态构成与同比增量，回答不了运行时内存和 App Store 下载体积；Link Map 的 Top 条目目前还混着 dead-stripped 符号，目标分支 cache key 也未正确展开。这两处先修好，跨项目复制才谈得上。
+
 ## 名词补充
 
 - **APPAnalyze**：分析 iOS `.app` / IPA 的第三方工具，输出包大小、模块 / bundle 构成、未使用 / 重复 / 大资源与大符号等静态扫描结果。

@@ -130,6 +130,10 @@ UICKeyChainStore 372    UITextView-Placeholder 373  ZIPFoundation 374
 
 另外：`/opt/ugreen/ci` 要保持在 `main` 上，否则 03:30 的 launchd 会跑到旧脚本。
 
+## 小结
+
+失败与 tag、源码、依赖都无关。10 月 17 日开启的 explicit modules 缓存按内容寻址，而每日清理按单文件删掉超过 7 天的对象，留下「旧对象已删、新对象仍引用它」的半残缓存，下一次 archive 就死在 `PrecompileModule`。结论是 CAS 缓存正确性依赖对象完整性，「删旧对象只会 miss」的判断不成立；清理必须整份删除 `compilation_cache/项目id`，被按文件删过的项目还要在下一次 archive 前清掉。
+
 ## 名词补充
 
 - **Compilation Cache / Explicit Precompiled Modules**：Xcode 开启 explicit modules 后，系统及三方 framework 的 module 会被预编译成 `.pcm`/`.scan` 等产物并缓存，后续构建直接复用，省去重复解析头文件。其代价是缓存对象之间存在强引用关系。

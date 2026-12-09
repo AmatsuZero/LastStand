@@ -57,6 +57,10 @@ cc-switch 切供应商 → 跑 codex-restart（自动自愈 requires_openai_auth
 
 只杀 `unix://` managed daemon，不碰桌面版 `stdio://` app-server。新终端或 `source ~/.zshrc` 生效。
 
+## 小结
+
+切换 Codex 供应商只改 config 是不够的：请求实际由 managed daemon 发出，它只在启动时读一次配置，带客户端连接时还会忽略 SIGTERM。所以完整流程是三件事——修掉 `requires_openai_auth` 残留、用 SIGKILL 杀掉旧 daemon、再重新拉起。把它们收进 `codex-restart` 一条命令，切换才真正生效。
+
 ## 名词补充
 
 - **managed daemon（unix socket）**：Codex CLI 以常驻进程方式运行、通过本地 unix socket 通信的 app-server，避免每次命令冷启动；正因常驻，它只在启动时读一次配置，切换供应商必须重启它。

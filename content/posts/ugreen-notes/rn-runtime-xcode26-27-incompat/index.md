@@ -106,6 +106,10 @@ The sandbox is not in sync with the Podfile.lock
 
 以后看 overlay 变更，优先查 swiftlang/swift 的 cxx-interop PR，以及 Swift Evolution 里 get vs _read 的 ABI 说明；不要只看 Xcode Release Notes 的 New Features。
 
+## 小结
+
+这类失败补不了参数：Swift–C++ overlay 的属性访问从 getter 改成 read/borrow accessor，undefined symbol 已经写进预编译产物的 relocation，消费端的 `OTHER_SWIFT_FLAGS` 或 `BUILD_LIBRARY_FOR_DISTRIBUTION` 都改不了别人包里的东西。短期内按 Xcode 大版本分发两套预编译产物，比指望它兜住 ABI 变化更现实。
+
 ## 名词补充
 
 - **Swift–C++ 互通（Cxx interop）**：Swift 直接导入和使用 C++ 类型 / 模板的能力，依赖一套叫 Cxx overlay 的标准库映射。overlay 仍在快速演进，是 ABI 不稳定的重灾区。

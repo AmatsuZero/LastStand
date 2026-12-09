@@ -47,6 +47,10 @@ ImportError: Using SOCKS proxy, but the socksio package is not installed
 1. `brew upgrade hf` 会重建 venv，`socksio` 会丢失，需要用上面的命令重装。
 2. `/tmp/struct.py` 会影子标准库 `struct` 模块，从 `/tmp` 目录运行 Python 脚本会 `import ctypes` 失败，建议删除或移走。
 
+## 小结
+
+崩溃的成因不在 `hf` 或 `huggingface_hub`，而在 `~/.zshenv` 对所有 shell 无限导出的代理变量：httpx 走了 SOCKS，而 hf 的 venv 里没有 `socksio`。正确修法是把依赖装进该 venv 自己的 site-packages，不动共享的 `python@3.15`；代价是 `brew upgrade hf` 重建 venv 后要重装一次。
+
 ## 名词补充
 
 - **httpx / socksio**：`httpx` 是 Python 的异步 HTTP 客户端，原生支持 HTTP/1.1、HTTP/2 与代理；使用 SOCKS 代理时需额外的 `socksio` 包提供 SOCKS 协议实现，否则抛 `ImportError`。
