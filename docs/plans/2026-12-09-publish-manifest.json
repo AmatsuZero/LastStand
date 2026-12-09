@@ -1,0 +1,482 @@
+[
+  {
+    "group": "Cocos 3D 球场",
+    "slug": "cocostennis-part-five",
+    "path": "CocosTennis/part-five",
+    "title": "3D球场项目 (五)",
+    "description": "客户端拿到脚本之后怎么演：Native 推送 → DataManager 队列 → ScenePlayer 章节调度 → GameController 状态机 → 渲染层。",
+    "cjk": 6338,
+    "footnotes": 15,
+    "mermaid": 2,
+    "local_images": 0,
+    "notes": [
+      "站内相对互链需改写为站点绝对地址",
+      "mermaid 2 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "ElectronSwiftTRTCAddon",
+    "path": "ElectronSwiftTRTCAddon",
+    "title": "Electron 中使用 SwiftPM 构建跨平台 TRTC Native Addon",
+    "description": "用 SwiftPM 组织 Swift、C、C++ 与 Objective-C++ 混合工程，为 Electron 构建 TRTC Native Addon，适配层接 macOS 与 Windows。",
+    "cjk": 5839,
+    "footnotes": 0,
+    "mermaid": 6,
+    "local_images": 0,
+    "notes": [
+      "mermaid 6 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "wkwebview-instead-of-desktop-browser-automation",
+    "path": "wkwebview-instead-of-desktop-browser-automation",
+    "title": "我们是怎么在 iOS 上用 WKWebView 嗅探资源的？",
+    "description": "为了在 iPhone 上找到播放器用的资源，我们先测能否接管 WebView 请求。一份到站变空的 POST 说明了代价：只为找资源，需要接管请求吗？",
+    "cjk": 4477,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "ios-keyboard-webkit-microphone-boundary",
+    "path": "ios-keyboard-webkit-microphone-boundary",
+    "title": "iOS 语音输入法为什么要在键盘里放一个 WKWebView？",
+    "description": "从 Raycast 少掉的一次 App 切换说起：为什么第三方键盘很容易把字写进去，却很难拿到第一段声音？",
+    "cjk": 4338,
+    "footnotes": 29,
+    "mermaid": 4,
+    "local_images": 0,
+    "notes": [
+      "mermaid 4 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "OSC-Practice-Landing",
+    "path": "OSC-Practice-Landing",
+    "title": "腾讯体育 Vibe Coding 实践：基于 Claude Code 的团队 AI 工作流框架落地",
+    "description": "把团队上下文做成知识层，用 Claude Code 组织三条工作流：业务组件如何复用、知识如何注入，以及哪些边界刻意不碰。",
+    "cjk": 4075,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "ios-app-traffic-capture-postmortem",
+    "path": "ios-app-traffic-capture-postmortem",
+    "title": "「抓不到」不是一个结论：一次 iOS App 抓包排障复盘",
+    "description": "一次移动端抓包复盘。真正卡住过程的从来不是加密，而是采集通道的边界、损坏的自采数据，以及把局部观察当成全集的习惯。",
+    "cjk": 3869,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "gitlab-runner-nas-cache-migration-retrospective",
+    "path": "ugreen-notes/gitlab-runner-nas-cache-migration-retrospective",
+    "title": "两台 Mac 怎样共享构建缓存：一次 NAS 迁移的取舍",
+    "description": "一台 macOS Runner 的可用空间跌破 60 GB，定时维护都跑不起来了。我们用现有 NAS 分担长期留存，再用跨机实测决定哪些缓存值得共享。",
+    "cjk": 3253,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "Cocos 3D 球场",
+    "slug": "cocostennis-part-four",
+    "path": "CocosTennis/part-four",
+    "title": "3D球场项目 (四)",
+    "description": "把导演 Agent 推到线上：Kafka 事件流、tRPC-Go 服务、LLM 生成三段脚本，以及实时比分与模型延迟之间的取舍。",
+    "cjk": 3189,
+    "footnotes": 0,
+    "mermaid": 3,
+    "local_images": 0,
+    "notes": [
+      "站内相对互链需改写为站点绝对地址",
+      "mermaid 3 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "ios-mr-app-size-analysis",
+    "path": "ugreen-notes/ios-mr-app-size-analysis",
+    "title": "iOS MR 包体积分析实践：APPAnalyze、Link Map 与跨项目接入",
+    "description": "MR 包体积预检的搭建方式：复用 build_app 的无签名产物，APPAnalyze 扫 .app、Link Map 归因二进制，报告自动写进 MR 评论，增量按目标分支基线计算。",
+    "cjk": 3044,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "android-l2tp-ipsec-tunnelforge-postmortem",
+    "path": "android-l2tp-ipsec-tunnelforge-postmortem",
+    "title": "Android L2TP/IPsec 修复记",
+    "description": "Android 的系统设置没法新建 L2TP/IPsec 配置。我们找到开源客户端 TunnelForge，下载实测却卡在握手，于是 fork 源码排查，最终在真机跑通了双向流量。",
+    "cjk": 2889,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "ugreenhome-rn-ios-modularization",
+    "path": "ugreen-notes/ugreenhome-rn-ios-modularization",
+    "title": "UgreenHome RN iOS 组件化与调试能力重建（阶段总结）",
+    "description": "UgreenHome RN 依赖栈的阶段收口：清理重复入口、按单一职责拆组件、恢复原生符号与 Metro 调试，同时不破坏离线与发布链路。",
+    "cjk": 2788,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "gitlab-sast-arm64-runner",
+    "path": "ugreen-notes/gitlab-sast-arm64-runner",
+    "title": "GitLab SAST 在 ARM64 Runner 上的故障复盘",
+    "description": "Semgrep SAST 在 ARM64 Runner 上的完整复盘：AMD64 镜像经 Rosetta 转译崩溃、依赖下载反复超时、漏洞签名组件缺失，以及端到端验收的四个条件。",
+    "cjk": 2565,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "ugreenhome-shared-ci-sca",
+    "path": "ugreen-notes/ugreenhome-shared-ci-sca",
+    "title": "UgreenHome 共享库 CI：依赖安全扫描与内网构建复盘",
+    "description": "KMP 共享库的 SCA 落地：先在内网把 SBOM 完整导出来，再跑 Grype 比对漏洞库，结果写进内部 Wiki；含三条 pipeline 的验收对照。",
+    "cjk": 1821,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "rn-runtime-ios-publish",
+    "path": "ugreen-notes/rn-runtime-ios-publish",
+    "title": "rn-runtime-ios Runtime 发布与接入踩坑复盘",
+    "description": "RN Runtime 0.1.9.17 的发布复盘：依赖地址统一到内网域名、Lottie 内网修订版、tag 与 Podspec 校验、只保留 device slice 的取舍与真机验证。",
+    "cjk": 1705,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "crash-collection-governance",
+    "path": "ugreen-notes/crash-collection-governance",
+    "title": "Crash 收集治理：从吞异常到 iOS 27 CrashReportExtension",
+    "description": "崩溃日志送不到后台的三个断点：UHAvoidCrash 吞掉 NSException、dSYM 未上传、DEBUG_INFORMATION_FORMAT 配错；附 iOS 27 崩溃扩展位置。",
+    "cjk": 1485,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "uhplayersdk-tag-build-failure",
+    "path": "ugreen-notes/uhplayersdk-tag-build-failure",
+    "title": "UHPlayerSDK 打 tag 打包失败复盘",
+    "description": "UHPlayerSDK 打 tag 时在 PrecompileModule 阶段失败：每日缓存清理按文件年龄删掉仍被引用的 module 对象，破坏 CAS 缓存正确性；修复分三类。",
+    "cjk": 1463,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "ug-bin-resend-blfd",
+    "path": "ugreen-notes/ug-bin-resend-blfd",
+    "title": "UG *-bin 重发与 BLFD 踩坑总结",
+    "description": "开启 BLFD 后的 18 个 *-bin 组件重发：为什么必须开、tag 与 Specs 为何不可覆盖、Nexus 侧车校验怎么做，以及真机验证的收口口径。",
+    "cjk": 1426,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "gitlab-kmp-build",
+    "path": "ugreen-notes/gitlab-kmp-build",
+    "title": "GitLab 上 KMP 二进制的发布链路与踩坑",
+    "description": "KMP 共享库以 XCFramework 发布到 iOS 的完整链路：构建、二进制 Podspec、私有 Specs 与 Package Registry，以及版本不可覆盖、发布后必须远端回读。",
+    "cjk": 1287,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "rn-runtime-xcode26-27-incompat",
+    "path": "ugreen-notes/rn-runtime-xcode26-27-incompat",
+    "title": "RN Runtime：Xcode 26 ↔ 27 二进制不兼容的原因",
+    "description": "Xcode 26 与 27 编译的 RN Runtime 不能互换：Swift–C++ 互操作的方法描述符随 overlay ABI 变化，BLFD 也覆盖不到；结论是按工具链分别出包。",
+    "cjk": 915,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "network-proxy-gradle-troubleshooting",
+    "path": "ugreen-notes/network-proxy-gradle-troubleshooting",
+    "title": "网络 / 代理 / Gradle 问题修复记录",
+    "description": "代理环境下 Gradle 与 IDE 的三类故障：大 jar 下载慢、Gradle 守护进程不读 IDE 代理设置、内网域名漏配 no_proxy；修复落在 init.d 统一注入镜像。",
+    "cjk": 914,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "ugreenhome-ios-jenkins-lfs",
+    "path": "ugreen-notes/ugreenhome-ios-jenkins-lfs",
+    "title": "Jenkins iOS Agent 的 Git LFS Checkout 失败排查",
+    "description": "Jenkins iOS agent checkout LFS 内容失败：launchd 无 GUI 会话、keychain 解锁 -60008、smudge 拿不到临时令牌，附持久凭据配置。",
+    "cjk": 884,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "gitlab-macos-runner-hang",
+    "path": "ugreen-notes/gitlab-macos-runner-hang",
+    "title": "GitLab macOS Runner 构建成功后卡死 27 分钟排查",
+    "description": "构建 8 分钟、收尾清理卡 27 分钟：同机并发 3 的重 job 把 CPU 与 IO 打满，收尾清理被拖成假死；给出负载、concurrent 配置、builds 目录占用三个观察点。",
+    "cjk": 879,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 1
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "KMM",
+    "path": "KMM",
+    "title": "KMM 跨平台落地：从基础认知到 ovCompose iOS/鸿蒙实践",
+    "description": "从 KMM 基础到 ovCompose 在 iOS 与鸿蒙的落地：编译器级移植、混排与性能问题、平台能力补齐，以及可复验的踩坑记录。",
+    "cjk": 13500,
+    "footnotes": 9,
+    "mermaid": 8,
+    "local_images": 10,
+    "notes": [
+      "本地图片 10 张需上传换外链",
+      "短代码 relref 需 Hugo 导出展开",
+      "mermaid 8 张需平台支持或转图"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "Cocos 3D 球场",
+    "slug": "cocostennis-part-six",
+    "path": "CocosTennis/part-six",
+    "title": "3D球场项目 (六)：客户端工程化与优化",
+    "description": "功能跑通后真正的硬仗是工程化与性能：modulemap、lipo、A11 启动 crash、OpenAL 退出竞争，以及中端机 GPU/CPU 打满的优化路径。",
+    "cjk": 5934,
+    "footnotes": 16,
+    "mermaid": 0,
+    "local_images": 1,
+    "notes": [
+      "本地图片 1 张需上传换外链",
+      "站内相对互链需改写为站点绝对地址"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "绿联工作笔记",
+    "slug": "swift-macro-appversionkit",
+    "path": "ugreen-notes/swift-macro-appversionkit",
+    "title": "Swift Macro 实战：给 API 加上 App 版本约束",
+    "description": "从散落的版本判断出发，用 Swift 宏约束函数和类，用构建插件检查调用点，并通过 SwiftPM 和 CocoaPods 接入 iOS 项目。",
+    "cjk": 5786,
+    "footnotes": 5,
+    "mermaid": 0,
+    "local_images": 4,
+    "notes": [
+      "本地图片 4 张需上传换外链"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "swift-android-subtitle-sdk",
+    "path": "swift-android-subtitle-sdk",
+    "title": "用 Swift 写 Android 字幕 SDK：从旧包到可交付 AAR",
+    "description": "一个已经上线的 iOS 字幕库，怎么在不重写归并规则的前提下交叉编译到 Android、打成 Kotlin 能调用的 AAR，并在真机对上逐字节相同的字幕。",
+    "cjk": 4293,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 2,
+    "notes": [
+      "本地图片 2 张需上传换外链",
+      "短代码 ref/video 需 Hugo 导出展开",
+      "video 短代码需降级为链接"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "Cocos 3D 球场",
+    "slug": "cocostennis-part-one",
+    "path": "CocosTennis/part-one",
+    "title": "3D球场项目 (一)",
+    "description": "非版权赛事的直播形态一直停在图文气泡，观感很难留住人。我们决定用 3D 球场把比赛重演出来：从 PAG、Filament 到 SceneKit / Cocos 的选型与资产方案。",
+    "cjk": 4166,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 30,
+    "notes": [
+      "本地图片 30 张需上传换外链",
+      "短代码 youtube 需 Hugo 导出展开",
+      "youtube 短代码需降级为链接"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "PCHelper",
+    "path": "PCHelper",
+    "title": "PC 开播助手的比赛陪看改造：Electron + OBS Node 接入 TRTC",
+    "description": "在现成的 PC 开播助手上二次开发比赛陪看：Electron 与 OBS Node 接入 TRTC 推流、跨进程渲染，以及陪看能力的设计取舍。",
+    "cjk": 3579,
+    "footnotes": 0,
+    "mermaid": 2,
+    "local_images": 2,
+    "notes": [
+      "本地图片 2 张需上传换外链",
+      "mermaid 2 张需平台支持或转图"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "KMMAIReadPractice",
+    "path": "KMMAIReadPractice",
+    "title": "AIRead 实战拆解：KMM 语音播报 SDK 从 start 到双端播放链路",
+    "description": "AIRead 语音播报 SDK 的端到端拆解：仓库分层、构建与发布配置，以及 start 之后 WebSocket 数据如何驱动 iOS 与 Android 双端播放。",
+    "cjk": 3134,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 0,
+    "notes": [
+      "短代码 relref 需 Hugo 导出展开",
+      "mermaid 1 张需平台支持或转图"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "Cocos 3D 球场",
+    "slug": "cocostennis-part-two",
+    "path": "CocosTennis/part-two",
+    "title": "3D球场项目 (二)",
+    "description": "要在弹幕引擎里嵌一个 Cocos 场景，先得弄清引擎初始化与定制逻辑。本文拆解视频弹幕引擎的分层结构与 3D 场景的接入点。",
+    "cjk": 2546,
+    "footnotes": 0,
+    "mermaid": 1,
+    "local_images": 1,
+    "notes": [
+      "本地图片 1 张需上传换外链",
+      "站内相对互链需改写为站点绝对地址",
+      "短代码 details 需 Hugo 导出展开",
+      "mermaid 1 张需平台支持或转图",
+      "HTML 流程卡片（含 <code>）需转 Markdown 或 mermaid"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "独立工程复盘",
+    "slug": "swift-on-android",
+    "path": "swift-on-android",
+    "title": "Swift 在 Android 上的演进：从社区试探到正式 SDK",
+    "description": "Swift 从社区实践走到 Android 正式 SDK 经过哪几步，官方支持覆盖了什么、又明确没有覆盖什么，以及这对 SDK 开发者意味着什么。",
+    "cjk": 1997,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [
+      "短代码 ref 需 Hugo 导出展开"
+    ],
+    "batch": 2
+  },
+  {
+    "group": "Cocos 3D 球场",
+    "slug": "cocostennis-part-three",
+    "path": "CocosTennis/part-three",
+    "title": "3D球场项目 (三)",
+    "description": "3D 球场的驱动数据从哪来？Opta 事件流如何转成可播放脚本，以及用一次 LLM 调用跑通导演 Agent 的 demo 形态。",
+    "cjk": 921,
+    "footnotes": 0,
+    "mermaid": 0,
+    "local_images": 0,
+    "notes": [
+      "站内相对互链需改写为站点绝对地址",
+      "短代码 details 需 Hugo 导出展开"
+    ],
+    "batch": 2
+  }
+]
