@@ -164,3 +164,10 @@ test('5 篇候选的真实切片：仅 footnotes 资源与 <video> 为原始 HTM
   assert.doesNotMatch(transform(keyboard, { pagePermalink: base }), /footnotes\.(css|js)/);
   assert.match(transform(subtitle, { pagePermalink: base }), /<video src="https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/swift-android-subtitle-sdk\/captions\.mp4"/);
 });
+
+test('backlink：文首插入带标题的回链，无 permalink 时不插入', () => {
+  const base = 'https://amatsuzero.github.io/LastStand/posts/x/';
+  const out = transform('正文', { backlink: { permalink: base, title: '标题' } });
+  assert.match(out, /^> 本文首发于 \[标题\]\(https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/x\/\)\n\n正文/);
+  assert.equal(transform('正文', { backlink: {} }), '正文');
+});

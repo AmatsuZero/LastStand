@@ -93,6 +93,14 @@ function rejectUnknownShortcodes(text) {
   return text;
 }
 
+// 设计 §4.2：文首插回链，既导流也降低重复内容稀释原站 SEO。
+// title 可缺省；permalink 为 Hugo 给的绝对地址。
+function prependBacklink(text, { permalink, title } = {}) {
+  if (!permalink) return text;
+  const label = title ? `本文首发于 [${title}](${permalink})` : `本文首发于 ${permalink}`;
+  return `> ${label}\n\n${text.replace(/^\s*/, '')}`;
+}
+
 export function transform(markdown, opts = {}) {
   let out = stripFootnoteAssets(markdown);
   out = rejectUnknownShortcodes(out);
@@ -100,5 +108,6 @@ export function transform(markdown, opts = {}) {
   out = absolutizeMediaSrc(out, opts.pagePermalink);
   out = rejectNonWhitelistedHtml(out);
   out = fixMermaidEdgeLabels(out);
+  out = prependBacklink(out, opts.backlink);
   return out;
 }

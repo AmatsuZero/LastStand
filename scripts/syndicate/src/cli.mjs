@@ -135,7 +135,10 @@ async function renderArticle(source, hit) {
   // 两边稳定的公共键是 permalink。
   const article = articles.find((a) => a.permalink === hit?.permalink);
   if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit?.permalink}）`);
-  return transform(article.rendered, { pagePermalink: article.permalink });
+  return transform(article.rendered, {
+    pagePermalink: article.permalink,
+    backlink: { permalink: article.permalink, title: hit?.title || article.title },
+  });
 }
 
 async function requirePublishedPage(source) {
