@@ -1,4 +1,4 @@
-import { readFile, writeFile, rename, mkdir, open } from 'node:fs/promises';
+import { readFile, readdir, writeFile, rename, mkdir, open } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
@@ -41,4 +41,27 @@ export async function saveEntry(dir, entry) {
 
 export async function loadEntry(dir, id) {
   return JSON.parse(await readFile(entryPath(dir, id), 'utf8'));
+}
+
+// status 用：列出目录下所有 .json 状态文件。解析失败不抛出，而是随条目返回
+// error，让 status --check 能逐条报告 schema 非法而不是整体崩掉。
+export async function listEntries(dir) {
+  let names;
+  try {
+    names = await readdir(dir);
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+  const out = [];
+  for (const file of names.filter((n) => n.endsWith('.json')).sort()) {
+    const full = path.join(dir, file);
+    const id = file.slice(0, -'.json'.length);
+    try {
+      out.push({ id, file: full, entry: JSON.parse(await readFile(full, 'utf8')) });
+    } catch (err) {
+      out.push({ id, file: full, entry: null, error: err });
+    }
+  }
+  return out;
 }

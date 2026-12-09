@@ -1,0 +1,419 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+import { exportArticles } from './export.mjs';
+import { transform } from './transform.mjs';
+import { createEntry, listEntries, makeId, saveEntry } from './manifest.mjs';
+import { createJuejinClient, hasNonce, publishEntry } from './publish.mjs';
+
+const run = promisify(execFile);
+
+// 路径从模块位置推导：npm script 的 cwd 是 scripts/syndicate，hugo/状态文件却要落在仓库根。
+const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
+const TOOL_DIR = path.dirname(SRC_DIR);
+const ROOT = path.resolve(TOOL_DIR, '../..');
+const STATE_DIR = path.join(TOOL_DIR, 'state/juejin');
+const CACHE_DIR = path.join(ROOT, '.cache/syndicate');
+const HUGO_OUT = path.join(CACHE_DIR, 'hugo-out');
+const EXCLUDE_PREFIX = 'content/posts/ugreen-notes/';
+
+const ID_RE = /^synd-[0-9a-f]{8}$/;
+const NONCE_RE = /^[0-9a-f]{16}$/;
+const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'published']);
+const ENTRY_KEYS = [
+  'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
+  'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash',
+  'images', 'overrides',
+];
+
+class CliError extends Error {}
+
+function normalizePath(arg) {
+  if (!arg) return '';
+  let p = arg.trim().replace(/^\.\//, '');
+  if (path.isAbsolute(p)) p = path.relative(ROOT, p);
+  return p.split(path.sep).join('/');
+}
+
+const rel = (full) => path.relative(ROOT, full);
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+const previewPath = (id) => path.join(CACHE_DIR, id, 'preview.json');
+
+// hugo list 输出是 CSV：title 里可能有逗号和双引号，必须按 CSV 规则解析，
+// 否则 permalink/kind 的列位会被带引号的标题挤偏。
+function parseCsvLine(line) {
+  const fields = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else quoted = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      fields.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  fields.push(cur);
+  return fields;
+}
+
+async function hugoList(subcommand) {
+  const { stdout } = await run('hugo', ['list', subcommand], {
+    cwd: ROOT,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  const lines = stdout.split(/\r?\n/).filter(Boolean);
+  if (!lines.length) return [];
+  const header = parseCsvLine(lines.shift());
+  const col = (name) => {
+    const i = header.indexOf(name);
+    if (i < 0) throw new CliError(`hugo list ${subcommand} 输出缺少列 ${name}`);
+    return i;
+  };
+  const iPath = col('path');
+  const iPermalink = col('permalink');
+  const iKind = col('kind');
+  const iTitle = header.indexOf('title');
+  return lines.map((line) => {
+    const f = parseCsvLine(line);
+    return {
+      path: f[iPath],
+      permalink: f[iPermalink],
+      kind: f[iKind],
+      title: iTitle < 0 ? '' : (f[iTitle] ?? ''),
+    };
+  });
+}
+
+function assertNotExcluded(source) {
+  if (source.startsWith(EXCLUDE_PREFIX) || path.basename(source) === '_index.md') {
+    throw new CliError(`路径命中硬性排除列表（ugreen-notes/** 或 _index.md）: ${source}`);
+  }
+}
+
+async function findEntry(source) {
+  for (const item of await listEntries(STATE_DIR)) {
+    if (item.entry?.source === source) return item;
+  }
+  return null;
+}
+
+async function requireSelected(source) {
+  const item = await findEntry(source);
+  if (!item?.entry) {
+    throw new CliError(`未选入: ${source}（先运行 npm run syndicate -- select ${source}）`);
+  }
+  return item;
+}
+
+async function readPreview(id) {
+  try {
+    return JSON.parse(await readFile(previewPath(id), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// 导出 + 转换是 preview 与 --yes publish 共用的产物来源；两边都用它算 hash，
+// 从而保证「preview 过的正文」和「真正发出的正文」逐字一致。
+async function renderArticle(source, hit) {
+  const articles = await exportArticles({ root: ROOT, out: HUGO_OUT });
+  // 导出模板里 .Path 是 URL 路径（/posts/xxx），不是 content 文件路径；
+  // 两边稳定的公共键是 permalink。文件路径匹配仅作兼容 fallback。
+  const article = articles.find((a) => a.permalink === hit?.permalink)
+    ?? articles.find((a) => a.path === source);
+  if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit?.permalink}）`);
+  return transform(article.rendered, { pagePermalink: article.permalink });
+}
+
+async function requirePublishedPage(source) {
+  const hit = (await hugoList('published')).find((p) => p.path === source);
+  if (!hit || hit.kind !== 'page' || source.endsWith('_index.md')) {
+    throw new CliError(`不是已发布的 page: ${source}`);
+  }
+  return hit;
+}
+
+// ---------------------------------------------------------------- select
+
+async function selectCommand(args) {
+  const source = normalizePath(args[0]);
+  if (!source) throw new CliError('用法: syndicate select <path>');
+  assertNotExcluded(source);
+
+  const published = await hugoList('published');
+  const hit = published.find((p) => p.path === source);
+  if (!hit) {
+    let reason = '不在 hugo list published 中';
+    try {
+      await stat(path.join(ROOT, source));
+    } catch {
+      reason = '文件不存在';
+    }
+    if (reason === '不在 hugo list published 中') {
+      try {
+        const drafts = await hugoList('drafts');
+        if (drafts.some((d) => d.path === source)) reason = '文章当前是 draft（已回退）';
+      } catch { /* hugo 查询失败不掩盖主错误：保留“不在已发布列表” */ }
+    }
+    throw new CliError(`无法选入 ${source}: ${reason}`);
+  }
+  if (hit.kind !== 'page' || source.endsWith('_index.md')) {
+    throw new CliError(`无法选入 ${source}: 是 section 而不是 page`);
+  }
+
+  const existing = await findEntry(source);
+  if (existing) {
+    console.log(`已选入，沿用原 ID: ${existing.id}`);
+    console.log(`  状态: ${rel(existing.file)}`);
+    return 0;
+  }
+
+  const id = makeId();
+  await saveEntry(STATE_DIR, createEntry({ id, source: hit.path }));
+  console.log(`已选入: ${source}`);
+  console.log(`  ID: ${id}`);
+  console.log(`  状态: ${rel(path.join(STATE_DIR, `${id}.json`))}`);
+  return 0;
+}
+
+// ---------------------------------------------------------------- preview
+
+async function previewCommand(args) {
+  const source = normalizePath(args[0]);
+  if (!source) throw new CliError('用法: syndicate preview <path>');
+  const item = await requireSelected(source);
+  assertNotExcluded(source);
+  const hit = await requirePublishedPage(source);
+
+  const markdown = await renderArticle(source, hit);
+  const hash = sha256(markdown);
+  const outDir = path.join(CACHE_DIR, item.id);
+  await mkdir(outDir, { recursive: true });
+  const outFile = path.join(outDir, 'article.md');
+  await writeFile(outFile, markdown, 'utf8');
+  await writeFile(previewPath(item.id), JSON.stringify({
+    id: item.id,
+    source,
+    previewed_output_hash: hash,
+    previewed_at: new Date().toISOString(),
+  }, null, 2) + '\n', 'utf8');
+
+  console.log(`预览产物: ${rel(outFile)}`);
+  console.log(`previewed_output_hash: ${hash}`);
+  console.log('preview 不改 Git 跟踪的状态文件，也不写远端。');
+  return 0;
+}
+
+// ---------------------------------------------------------------- publish
+
+async function publishCommand(args) {
+  const yes = args.includes('--yes');
+  const source = normalizePath(args.find((a) => a !== '--yes' && !a.startsWith('--')));
+  if (!source) throw new CliError('用法: syndicate publish <path> [--yes]');
+  const item = await requireSelected(source);
+  const entry = item.entry;
+  assertNotExcluded(source);
+  const hit = await requirePublishedPage(source);
+
+  const preview = await readPreview(item.id);
+
+  if (!yes) {
+    console.log('dry-run（不写远端、不改状态文件）:');
+    console.log(`  文章: ${source}`);
+    console.log(`  ID: ${entry.id}  phase: ${entry.phase}`);
+    console.log(`  排除检查: 通过（page，非 ugreen-notes）`);
+    console.log(`  预览门槛: ${preview ? `已 preview，hash=${preview.previewed_output_hash}` : '未 preview（--yes 前必须 preview）'}`);
+    console.log(`  overrides: ${JSON.stringify(entry.overrides)}`);
+    if (!entry.overrides?.brief) console.log('  提示: overrides.brief 未设置，首次真发需要补齐');
+    console.log('  将执行: nonce 认领草稿 → 发布文章 → 落盘 article_id/url');
+    console.log('  加 --yes 才真正发布；首次真发前请人工确认 preview 产物。');
+    return 0;
+  }
+
+  if (entry.phase === 'published' && entry.article_id) {
+    console.log(`已发布（article_id=${entry.article_id}），终态保护：跳过。更新链第一版未实现。`);
+    return 0;
+  }
+  if (!preview?.previewed_output_hash) {
+    throw new CliError(`首次发布必须先 preview: ${source}（预览哈希存在 .cache/，不进 Git）`);
+  }
+
+  const markdown = await renderArticle(source, hit);
+  const currentHash = sha256(markdown);
+  if (preview.previewed_output_hash !== currentHash) {
+    throw new CliError(`预览已过期（preview=${preview.previewed_output_hash}, current=${currentHash}），请重新 preview 后再发布`);
+  }
+
+  const client = createJuejinClient({ cwd: ROOT });
+  const result = await publishEntry({ dir: STATE_DIR, entry, client, markdown });
+  console.log(`已发布: ${source}`);
+  console.log(`  article_id: ${result.article_id}`);
+  console.log(`  url: ${result.url ?? '-'}`);
+  console.log(`  状态: ${rel(path.join(STATE_DIR, `${result.id}.json`))}`);
+  return 0;
+}
+
+// ---------------------------------------------------------------- status
+
+function validateSchema(e) {
+  const errs = [];
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return ['条目不是对象'];
+  for (const key of ENTRY_KEYS) if (!(key in e)) errs.push(`缺少字段 ${key}`);
+  for (const key of Object.keys(e)) if (!ENTRY_KEYS.includes(key)) errs.push(`多余字段 ${key}`);
+  if (e.version !== 1) errs.push(`version=${e.version}（应为 1）`);
+  if (!ID_RE.test(e.id ?? '')) errs.push(`id 格式非法: ${e.id}`);
+  if (typeof e.source !== 'string' || !e.source.startsWith('content/')) errs.push(`source 非法: ${e.source}`);
+  if (!PHASES.has(e.phase)) errs.push(`phase 非法: ${e.phase}`);
+  if (e.nonce !== null && !(typeof e.nonce === 'string' && NONCE_RE.test(e.nonce))) errs.push('nonce 非法');
+  for (const key of ['draft_id', 'article_id', 'url', 'output_hash', 'meta_hash',
+    'pending_output_hash', 'remote_content_hash']) {
+    if (e[key] !== null && typeof e[key] !== 'string') errs.push(`${key} 应为 string 或 null`);
+  }
+  for (const key of ['images', 'overrides']) {
+    if (!e[key] || typeof e[key] !== 'object' || Array.isArray(e[key])) errs.push(`${key} 应为对象`);
+  }
+  return errs;
+}
+
+// 联网：列本地状态，再凭 nonce 到远端草稿回读核对。不写任何远端或本地状态。
+async function statusOnline() {
+  const items = await listEntries(STATE_DIR);
+  if (!items.length) {
+    console.log('状态文件为空：没有选入任何文章。');
+    return 0;
+  }
+  console.log('本地状态:');
+  for (const item of items) {
+    if (!item.entry) {
+      console.log(`  ✗ ${item.id}: 状态文件解析失败（${item.error.message}）`);
+      continue;
+    }
+    const e = item.entry;
+    console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.url ?? '-'}`);
+  }
+
+  const wanted = new Map();
+  for (const item of items) {
+    if (item.entry?.nonce) wanted.set(item.entry.nonce, item.entry.id);
+  }
+  try {
+    const client = createJuejinClient({ cwd: ROOT });
+    const drafts = await client.listDrafts();
+    const found = new Map();
+    for (const draft of drafts) {
+      if (wanted.size === 0) break;
+      const detail = await client.getDraft(draft.id);
+      if (!detail?.mark_content) continue;
+      for (const [nonce, id] of wanted) {
+        if (hasNonce(detail.mark_content, nonce)) {
+          found.set(id, draft.id);
+          wanted.delete(nonce);
+        }
+      }
+    }
+    console.log(`远端草稿核对: 共 ${drafts.length} 篇草稿`);
+    for (const item of items) {
+      if (!item.entry?.nonce) continue;
+      const id = item.entry.id;
+      console.log(`  ${id}: ${found.has(id) ? `远端草稿 ${found.get(id)}` : '远端无匹配草稿（可能已发布或尚未创建）'}`);
+    }
+  } catch (err) {
+    console.error(`远端核对失败（需本地凭证）: ${err.message}`);
+    return 1;
+  }
+  console.log('注: phase=published 的审核状态需到掘金网页核对，v1 不做文章回读。');
+  return 0;
+}
+
+// 离线：CI 用。只读 Git / Hugo / 状态文件，不调任何网络。
+async function statusCheck() {
+  const problems = [];
+  const items = await listEntries(STATE_DIR);
+  const published = new Map((await hugoList('published')).map((p) => [p.path, p]));
+  const drafts = new Set((await hugoList('drafts')).map((d) => d.path));
+  const sourceOwners = new Map();
+
+  for (const item of items) {
+    const label = rel(item.file);
+    if (!item.entry) {
+      problems.push(`${label}: JSON 解析失败（${item.error.message}）`);
+      continue;
+    }
+    const e = item.entry;
+    for (const msg of validateSchema(e)) problems.push(`${label}: schema 非法: ${msg}`);
+    if (e.id !== item.id) problems.push(`${label}: entry.id=${e.id} 与文件名 ${item.id}.json 不符`);
+    if (!ID_RE.test(item.id)) problems.push(`${label}: 文件名不是合法 ID: ${item.id}`);
+
+    if (typeof e.source !== 'string') continue;
+    if (e.source.startsWith(EXCLUDE_PREFIX) || path.basename(e.source) === '_index.md') {
+      problems.push(`${label}: 命中排除列表: ${e.source}`);
+    }
+    const hit = published.get(e.source);
+    if (!hit) {
+      problems.push(drafts.has(e.source)
+        ? `${label}: 已回退 draft: ${e.source}`
+        : `${label}: 孤儿（source 不在已发布列表）: ${e.source}`);
+    } else if (hit.kind !== 'page') {
+      problems.push(`${label}: source 指向 section: ${e.source}`);
+    }
+    if (!sourceOwners.has(e.source)) sourceOwners.set(e.source, []);
+    sourceOwners.get(e.source).push(label);
+  }
+
+  for (const [source, owners] of sourceOwners) {
+    if (owners.length > 1) problems.push(`重复 source: ${source}（${owners.join(', ')}）`);
+  }
+
+  try {
+    const { stdout } = await run('git', ['status', '--porcelain', '--', rel(STATE_DIR)], { cwd: ROOT });
+    if (stdout.trim()) problems.push(`state/juejin 有未提交改动（防多机重复创建）:\n${stdout.trim()}`);
+  } catch (err) {
+    problems.push(`git status 检查失败: ${err.message}`);
+  }
+
+  console.log(`status --check: 检查 ${items.length} 个状态文件`);
+  if (!problems.length) {
+    console.log('✓ 全部通过');
+    return 0;
+  }
+  for (const p of problems) console.error(`✗ ${p}`);
+  console.error(`status --check 失败: ${problems.length} 项问题`);
+  return 1;
+}
+
+// ---------------------------------------------------------------- dispatch
+
+async function main(argv) {
+  const [cmd, ...args] = argv;
+  switch (cmd) {
+    case 'select': return selectCommand(args);
+    case 'preview': return previewCommand(args);
+    case 'publish': return publishCommand(args);
+    case 'status': return args.includes('--check') ? statusCheck() : statusOnline();
+    default:
+      throw new CliError('用法: syndicate <select|preview|publish|status> [path] [--yes|--check]');
+  }
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (err) {
+  if (err instanceof CliError) console.error(`✗ ${err.message}`);
+  else console.error(err.stack ?? String(err));
+  process.exitCode = 1;
+}
