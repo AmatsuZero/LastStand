@@ -16,9 +16,17 @@ function fixMermaidEdgeLabels(text) {
 }
 
 // .RenderShortcodes 会把脚注的 <link>/<script> 保留成两行原始 HTML。
+// 只认这两条精确资源：link 配 footnotes.css、script 配 footnotes.js；
+// <script> 真实导出同一行带显式 </script>，要一并吃掉。
+const FOOTNOTE_ASSET = /^[ \t]*<(?:link\b[^>]*\bhref\s*=\s*["']?\.\/footnotes\.css["']?[^>]*>|script\b[^>]*\bsrc\s*=\s*["']?\.\/footnotes\.js["']?[^>]*>(?:<\/script>)?)[ \t]*$/gim;
+
 function stripFootnoteAssets(text) {
-  // <script> 可能在同一行带显式 </script>（真实导出就是这样），要一并吃掉。
-  return text.replace(/^\s*<(?:link|script)\b[^>]*>(?:<\/(?:link|script)>)?\s*$/gm, '');
+  // 按围栏代码块切分：捕获组让奇数下标是代码块，整段原样保留。
+  // 于是 ```html 示例里的 <link rel="preconnect"> 不会被误删。
+  return text
+    .split(/(```[\s\S]*?```)/)
+    .map((segment, i) => (i % 2 === 1 ? segment : segment.replace(FOOTNOTE_ASSET, '')))
+    .join('');
 }
 
 // 非图片 Page Bundle 附件走本站绝对 URL；图片留给 CLI 上传 CDN。
@@ -33,7 +41,8 @@ function absolutizeAttachments(text, pagePermalink) {
 
 // 短代码应已被 Hugo 展开；残留说明导出异常，宁可失败也不静默透传。
 function rejectUnknownShortcodes(text) {
-  const found = text.match(/\{\{<\s*([\w-]+)/g) || [];
+  // Hugo 两种短代码写法都要认：{{< name >}} 与 {{% name %}}。
+  const found = text.match(/\{\{[<%]\s*([\w-]+)/g) || [];
   if (found.length) throw new Error(`未知短代码: ${found.join(', ')}（实现时应对照白名单放行已知项）`);
   return text;
 }

@@ -75,6 +75,39 @@ test('图片相对链接保留给 CLI 上传，不被绝对化', () => {
   assert.match(out, /\]\(\.\/demo\.png\)/);
 });
 
-test('未知短代码报错', () => {
+test('未知短代码报错（< 与 % 两种形式）', () => {
   assert.throws(() => transform('{{< unknown-shortcode >}}'), /未知短代码/);
+  assert.throws(() => transform('{{% unknown-shortcode %}}'), /未知短代码/);
+  assert.throws(() => transform('{{% unknown-shortcode some="x" %}}'), /未知短代码/);
+});
+
+test('代码块内的 <link>/<script> 示例不被剥离（```html 的 preconnect）', () => {
+  const input = [
+    '正文前一段',
+    '',
+    '```html',
+    '<link rel="preconnect" href="https://fonts.example.com">',
+    '<script src="https://example.com/app.js"></script>',
+    '```',
+    '',
+    '<link rel="stylesheet" href="./footnotes.css">',
+    '<script defer src="./footnotes.js"></script>',
+    '',
+    '正文后一段',
+  ].join('\n');
+  const out = transform(input);
+  assert.match(out, /<link rel="preconnect" href="https:\/\/fonts\.example\.com">/);
+  assert.match(out, /<script src="https:\/\/example\.com\/app\.js"><\/script>/);
+  assert.equal(out.includes('footnotes.css'), false);
+  assert.equal(out.includes('footnotes.js'), false);
+  assert.match(out, /正文前一段/);
+  assert.match(out, /正文后一段/);
+});
+
+test('非脚注的裸 <link>/<script> 正文行原样保留', () => {
+  const input = '<link rel="canonical" href="https://example.com/post/">\n<script defer src="https://example.com/app.js"></script>\n\n正文';
+  const out = transform(input);
+  assert.match(out, /<link rel="canonical" href="https:\/\/example\.com\/post\/">/);
+  assert.match(out, /<script defer src="https:\/\/example\.com\/app\.js"><\/script>/);
+  assert.match(out, /正文/);
 });
