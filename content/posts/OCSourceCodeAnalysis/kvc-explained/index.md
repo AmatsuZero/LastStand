@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 Key-Value Coding / Foundation behavior with objc4 runtime support
 
-# Objective-C KVC：从字符串 key 到对象读写
-
 KVC 的核心价值是：把“访问某个属性或实例变量”抽象成 `valueForKey:`、`setValue:forKey:` 这样的字符串协议。 读完这一页，你应该能说清楚它解决什么问题、Foundation 大致怎样查找成员， 以及 objc4 runtime 在消息发送、元数据查询、ivar 直写和内存管理上提供了哪些支撑。
 
 适合第一次系统理解 KVC 标注 objc4 / Foundation 边界 含关键流程和注释代码

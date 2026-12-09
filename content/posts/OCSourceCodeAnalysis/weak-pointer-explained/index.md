@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 objc4 runtime zeroing weak SideTable weak_table_t
 
-# Objective-C weak 指针：作用与实现原理
-
 `__weak` 的核心价值是“引用对象但不拥有对象”：它不会增加引用计数；当对象开始销毁时，runtime 会把所有指向它的 weak 槽位自动写成 `nil`，避免野指针。这一页按 objc4 源码中的真实路径解释它如何登记、读取、搬迁和清零。
 
 <a id="role"></a>

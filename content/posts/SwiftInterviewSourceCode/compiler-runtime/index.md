@@ -7,8 +7,6 @@ categories = ['iOS开发']
 weight = 5
 +++
 
-# Swift 面试：编译流程、Runtime 与元数据源码解析
-
 Swift 面试里问编译流程和 Runtime，通常不是想听一串名词，而是想看你能不能把 **源码 -> AST -> SIL -> 优化 -> IRGen -> LLVM -> Runtime Metadata** 串起来。
 
 这篇文章按面试题展开，把答案落到 Swift 编译器源码里的 SILGen、SILOptimizer、IRGen、Metadata、Value Witness Table、Protocol Witness Table 和 HeapObject。

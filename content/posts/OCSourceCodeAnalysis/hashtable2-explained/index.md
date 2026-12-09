@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 objc4 runtime NXHashTable 集合结构
 
-# runtime/hashtable2.mm 作用与实现原理
-
 这个文件实现了旧 NeXT/Objective-C runtime 暴露的 `NXHashTable`：一个可存放任意指针或整数数据的哈希集合。它不保存 key-value 对；需要映射关系时，runtime 另用 `maptable.mm` 的 `NXMapTable`。
 
 ## 一遍读懂

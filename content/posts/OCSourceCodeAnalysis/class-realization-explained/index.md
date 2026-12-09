@@ -7,8 +7,6 @@ tags = ['Objective-C', 'Runtime', '源码分析']
 categories = ['iOS开发']
 +++
 
-# objc4 类加载、read_images 与类实现化
-
 本文解释 Objective-C runtime 从 dyld 通知镜像映射，到读取类、处理 future class、realize class、methodize class、附着 category 的主干流程。 重点源码来自 `runtime/objc-runtime-new.mm`、`objc-runtime-new.h`、`objc-os.mm`、`objc-class.mm` 及相关测试。
 
 [作用](#purpose) [核心结构](#structures) [关键流程](#flow) [测试视角](#tests)

@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 objc4 runtime NXMapTable 开放寻址哈希表 runtime/maptable.h
 
-# runtime/maptable.h 作用与实现原理
-
 `runtime/maptable.h` 定义了 Objective-C runtime 里旧 NeXT 风格的 `NXMapTable`：一个通用的 **key - value 指针映射表**。 它不拥有业务对象，只负责把指针或整数形式的 key 映射到指针或整数形式的 value， 并通过回调把“怎么 hash、怎么比较、释放时怎么处理”交给调用方决定。
 
 **存储模型**连续桶数组，每个桶是 `{key, value}`。

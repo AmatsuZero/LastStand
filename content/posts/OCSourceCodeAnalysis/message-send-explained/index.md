@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 objc4 runtime dispatch
 
-# Objective-C 消息发送：objc_msgSend 与慢速查找入口
-
 Objective-C 的方法调用本质上是一次以 `receiver` 和 `SEL` 为键的动态派发。 在 arm64 上，`objc_msgSend` 先用少量汇编完成 nil/tagged pointer 判断和方法缓存查找； 只有缓存未命中时，才进入 C++ 慢路径 `lookUpImpOrForward`，沿类层级查找、触发动态解析、填充缓存或进入消息转发。
 
 入口：runtime/Messengers.subproj/objc-msg-arm64.s 慢路径：runtime/objc-runtime-new.mm 缓存：runtime/objc-cache.mm 测试：test/msgSend.m

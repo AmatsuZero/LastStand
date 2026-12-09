@@ -7,11 +7,7 @@ tags = ['3D', 'Cocos', 'WebGPU', 'VAT', 'GPU Instancing', 'Shader', '性能优�
 categories = ['iOS 开发', '前端开发']
 weight = 6
 +++
-
-[3D球场项目 (五)](../part-five/) 把客户端的核心业务流
-讲完了：Native 推送 → DataManager 队列 → ScenePlayer 章节调度 → GameController 状态机
-→ Handler → 渲染层。功能闭环跑通之后，真正的硬仗是 **"工程化"和"性能"**——前者保证
-项目能稳定上线（编译跑通、退出不崩、Swift 调用顺手），后者保证在中低端机上画面流畅。
+[3D球场项目 (五)](../part-five/) 把客户端的核心业务流讲完了：Native 推送 → DataManager 队列 → ScenePlayer 章节调度 → GameController 状态机 → Handler → 渲染层。功能闭环跑通之后，真正的硬仗是 **"工程化"和"性能"**——前者保证项目能稳定上线（编译跑通、退出不崩、Swift 调用顺手），后者保证在中低端机上画面流畅。
 
 第一版上线时遇到了两类问题：
 
@@ -21,16 +17,11 @@ weight = 6
 - **性能**：中端 iPhone 在比赛回合渲染期间，GPU 和 CPU 都偶尔抖到 80%+，帧率掉到
   30 fps 出头。
 
-本篇按这两类拆成两部分，所有改动都遵循一条原则：**不动玩法，只把工程问题和帧时间
-解决掉**。
+本篇按这两类拆成两部分，所有改动都遵循一条原则：**不动玩法，只把工程问题和帧时间解决掉**。
 
 ## 架构改动一览
 
-[3D球场项目 (二)](../part-two/) 介绍过弹幕引擎的四层
-架构（腾讯视频 APP / MagicDanmakuiOS / MagicDanmaku / cocos-engine）。这一阶段
-**每一层都动了**——3D 球场不是单点改造，而是一次自上而下的纵贯。下面这张图是把
-PartTwo 那张原始架构图重画一遍，**改动的节点用蓝色**、**新增的节点用绿色**，
-没动的节点保持白色：
+[3D球场项目 (二)](../part-two/) 介绍过弹幕引擎的四层架构（腾讯视频 APP / MagicDanmakuiOS / MagicDanmaku / cocos-engine）。这一阶段 **每一层都动了**——3D 球场不是单点改造，而是一次自上而下的纵贯。下面这张图是把 PartTwo 那张原始架构图重画一遍，**改动的节点用蓝色**、**新增的节点用绿色**，没动的节点保持白色：
 
 <div class="arch-diagram arch-diff">
 
@@ -168,13 +159,11 @@ PartTwo 那张原始架构图重画一遍，**改动的节点用蓝色**、**新
 
 ---
 
-# 第一部分：工程化
+## 第一部分：工程化
 
-## 一、应用启动模板：自定义 settings 路径 + sceneRouter 启动判断
+### 一、应用启动模板：自定义 settings 路径 + sceneRouter 启动判断
 
-我们的 iOS 容器需要把 settings.json 放在 App 的私有目录（动态下发的资源都丢这），
-原始模板写死从主 bundle 读，所以模板要让一步：先问 Native 拿到自定义路径，没有就回退
-到默认路径。
+我们的 iOS 容器需要把 settings.json 放在 App 的私有目录（动态下发的资源都丢这），原始模板写死从主 bundle 读，所以模板要让一步：先问 Native 拿到自定义路径，没有就回退到默认路径。
 
 ```javascript
 // cocos-engine/templates/launcher/application.ejs:24
@@ -199,8 +188,7 @@ start () {
 }
 ```
 
-另一条线是 `isStartWithSceneRounter` 属性——这是 `CocosCreator` 对外暴露的一个 BOOL，
-告诉调用方"App 这次是不是以 scene-route 作为根场景启动的"。这个属性的实现演化挺典型：
+另一条线是 `isStartWithSceneRounter` 属性——这是 `CocosCreator` 对外暴露的一个 BOOL，告诉调用方"App 这次是不是以 scene-route 作为根场景启动的"。这个属性的实现演化挺典型：
 
 1. 一开始把这段逻辑写在引擎里：在 `CocosCreator init` 时去读 `src/settings.json`，
    用 KeyPath `launch.launchScene` 拿到主场景名，再判断 `lastPathComponent ==
@@ -216,16 +204,13 @@ start () {
 @property (nonatomic, assign) BOOL isStartWithSceneRounter;
 ```
 
-这种 "先写到引擎、再下放到容器" 的回退是个很值得记下的设计决策——**引擎不应感知业务
-配置**，越靠近内核的代码越要保持纯净。
+这种 "先写到引擎、再下放到容器" 的回退是个很值得记下的设计决策——**引擎不应感知业务配置**，越靠近内核的代码越要保持纯净。
 
 ---
 
-## 二、OpenAL 退出期资源竞争 crash 修复
+### 二、OpenAL 退出期资源竞争 crash 修复
 
-线上一段时间反馈过一类很稳定但很难复现的 crash：从 Cocos 场景退出回 iOS 原生的瞬间，
-Cocos 引擎正在析构、AudioPlayer 的 `~AudioPlayer()` 还在调 `alDeleteBuffers` /
-`alSourceStop` / `alGetSourcei`，但底层 `s_ALContext` 已经被释放——线程安全直接崩。
+线上一段时间反馈过一类很稳定但很难复现的 crash：从 Cocos 场景退出回 iOS 原生的瞬间， Cocos 引擎正在析构、AudioPlayer 的 `~AudioPlayer()` 还在调 `alDeleteBuffers` / `alSourceStop` / `alGetSourcei`，但底层 `s_ALContext` 已经被释放——线程安全直接崩。
 
 修复分两步走，是个标准的"先临时止血、后正式修"过程：
 
@@ -287,16 +272,13 @@ void AudioPlayer::destroy() {
 }
 ```
 
-修法的精髓是 **在 `~AudioEngineImpl()` 入口处把 `s_isEngineDestroying` 置 true**，
-之后整个析构链路上的 OpenAL 调用都被这个 atomic 守卫挡住。比一刀砍掉调用更稳，
-也不会泄漏正常路径下该释放的资源。
+修法的精髓是 **在 `~AudioEngineImpl()` 入口处把 `s_isEngineDestroying` 置 true**，之后整个析构链路上的 OpenAL 调用都被这个 atomic 守卫挡住。比一刀砍掉调用更稳，也不会泄漏正常路径下该释放的资源。
 
 ---
 
-## 三、Swift 友好的 OC 头文件标注 + 编译修复
+### 三、Swift 友好的 OC 头文件标注 + 编译修复
 
-iOS 容器层是 Swift 写的，引擎暴露的 OC 头一直没做 Swift Concurrency / 类型化集合 /
-可空性的标注，从 Swift 调过来体验不好。这一轮在 5 个文件加了一整套标注：
+iOS 容器层是 Swift 写的，引擎暴露的 OC 头一直没做 Swift Concurrency / 类型化集合 / 可空性的标注，从 Swift 调过来体验不好。这一轮在 5 个文件加了一整套标注：
 
 ```objc
 // cocos-engine/native/cocos/platform/ios/Headers/CocosCreator.h:18
@@ -328,19 +310,17 @@ typedef NS_ENUM(NSInteger, CocosTimerType) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *wholeMap;
 ```
 
-加完之后 Swift 调用方就能写 `@MainActor` 标注的代码、用类型化字典、对 `NS_ENUM` 做
-完整 switch、对 nullable 属性强制解包。**对画面无感，但对容器侧维护性提升非常显著**。
+加完之后 Swift 调用方就能写 `@MainActor` 标注的代码、用类型化字典、对 `NS_ENUM` 做完整 switch、对 nullable 属性强制解包。**对画面无感，但对容器侧维护性提升非常显著**。
 
 ---
 
-## 四、iOS 容器层的编译 / 构建修复：modulemap + lipo 架构
+### 四、iOS 容器层的编译 / 构建修复：modulemap + lipo 架构
 
 iOS 容器层这一阶段从老式 pod 升级到了**现代 framework**，过程踩了三个坑。
 
-### 4.1 开启 modulemap 支持
+#### 4.1 开启 modulemap 支持
 
-业务侧用 Swift `import MagicDanmakuiOS` 而不是 `#import <MagicDanmakuiOS/...>`，
-需要 podspec + 显式的 modulemap：
+业务侧用 Swift `import MagicDanmakuiOS` 而不是 `#import <MagicDanmakuiOS/...>`，需要 podspec + 显式的 modulemap：
 
 ```podspec
 # MagicDanmakuiOS.podspec:115（修订后）
@@ -380,20 +360,13 @@ framework module MagicDanmakuiOS {
 }
 ```
 
-值得注意：modulemap 里把所有需要的系统 framework 和 C 库都显式 `link` 了一遍——这样
-业务侧 podfile 引用 `MagicDanmakuiOS` 时，**不需要再手动加 OpenAL / sqlite3 这些
-依赖**，编译期 ld 会自动接上。
+值得注意：modulemap 里把所有需要的系统 framework 和 C 库都显式 `link` 了一遍——这样业务侧 podfile 引用 `MagicDanmakuiOS` 时，**不需要再手动加 OpenAL / sqlite3 这些依赖**，编译期 ld 会自动接上。
 
-紧接着的修复把 `CocosPlayer.h` / `CCNativeChannel.h` 等几个常用头文件
-从 `Classes/` 搬到 `Headers/`——modulemap 模式下 umbrella header 引用的所有头必须都
-在 public 路径下，否则报 "non-modular header inside framework module"。
+紧接着的修复把 `CocosPlayer.h` / `CCNativeChannel.h` 等几个常用头文件从 `Classes/` 搬到 `Headers/`——modulemap 模式下 umbrella header 引用的所有头必须都在 public 路径下，否则报 "non-modular header inside framework module"。
 
-### 4.2 `lipo` 架构冲突
+#### 4.2 `lipo` 架构冲突
 
-出 framework 之前要把模拟器（x86_64）和真机（arm64）的静态库 `lipo -create` 成胖
-二进制。旧脚本对两个 sdk 复用同一套构建产物路径，结果模拟器的 build 把真机的二进制
-覆盖了，`lipo` 合并时拿到两个 x86_64 的输入直接报 `same architectures`。修法是按
-sdk 分目录构建：
+出 framework 之前要把模拟器（x86_64）和真机（arm64）的静态库 `lipo -create` 成胖二进制。旧脚本对两个 sdk 复用同一套构建产物路径，结果模拟器的 build 把真机的二进制覆盖了，`lipo` 合并时拿到两个 x86_64 的输入直接报 `same architectures`。修法是按 sdk 分目录构建：
 
 ```bash
 # build_static.sh（节选）
@@ -415,18 +388,15 @@ xcodebuild -project "$PROJECT_PATH" -target cocos_engine \
 # arm64 后续再 cp + lipo -create -output
 ```
 
-### 4.3 A11 设备非法指令 crash
+#### 4.3 A11 设备非法指令 crash
 
-arm64 产物路径不一致导致 `lipo` 拿到的是旧缓存；A11 Bionic（iPhone X /
-8）启动 `EXC_BAD_INSTRUCTION`。后者根因非常隐蔽：
+arm64 产物路径不一致导致 `lipo` 拿到的是旧缓存；A11 Bionic（iPhone X / 8）启动 `EXC_BAD_INSTRUCTION`。后者根因非常隐蔽：
 
 > `libboost_container.a` 编译时未指定 `IPHONEOS_DEPLOYMENT_TARGET`，编译器生成了
 > ARMv8.3 的 **`ldaprb` 指令（FEAT_LRCPC）**，该指令在 A11 Bionic 及更早芯片上为
 > 非法指令，触发 SIGILL。
 
-修法两步走：① 所有 `xcodebuild` 调用统一加 `IPHONEOS_DEPLOYMENT_TARGET=12.0`，强制
-生成 ARMv8.0 兼容指令；② 构建前 `rm -rf` 清理 DerivedData，避免吃到旧的 ARMv8.3
-缓存。
+修法两步走：① 所有 `xcodebuild` 调用统一加 `IPHONEOS_DEPLOYMENT_TARGET=12.0`，强制生成 ARMv8.0 兼容指令；② 构建前 `rm -rf` 清理 DerivedData，避免吃到旧的 ARMv8.3 缓存。
 
 ```bash
 # build_static.sh（修订后）
@@ -436,16 +406,13 @@ xcodebuild ... \
     CONFIGURATION_BUILD_DIR="$SIM_BUILD_DIR"
 ```
 
-这一类问题只能在真机上复现、单元测试和模拟器都查不出来，是典型的"上线后用户日志里
-拼出来"的疑难杂症，写一笔下来作为后人参考。
+这一类问题只能在真机上复现、单元测试和模拟器都查不出来，是典型的"上线后用户日志里拼出来"的疑难杂症，写一笔下来作为后人参考。
 
 ---
 
-## 五、引擎子模块的滚动更新
+### 五、引擎子模块的滚动更新
 
-`MagicDanmakuiOS` 这一层把 `MagicDanmaku`（即我们的 cocos-engine 内部分支）挂作 git
-submodule，每次引擎侧出新提交，这边就跟一笔 "更新子模块" 的提交。这段范围内带过的
-关键升级：
+`MagicDanmakuiOS` 这一层把 `MagicDanmaku`（即我们的 cocos-engine 内部分支）挂作 git submodule，每次引擎侧出新提交，这边就跟一笔 "更新子模块" 的提交。这段范围内带过的关键升级：
 
 | 提交 | 引擎侧带过来的能力 |
 |---|---|
@@ -455,12 +422,9 @@ submodule，每次引擎侧出新提交，这边就跟一笔 "更新子模块" �
 | `c37f4f26` | setting path 路径修复 + DataManager 清理逻辑等业务侧零散更新 |
 | `34f9daa8` | 子模块滚动更新（与 `44ae7242` 一同支撑 Swift 友好标注上线） |
 
-每次更新子模块还顺带更新了 `MagicDanmakuiOS/Headers/*.h`（这层做的是 Headers 镜像）和
-`MagicDanmakuiOS/libs/libcocos_engine.a`（预编译的静态库，避免业务方再编一遍引擎）。
-比如 `44ae7242` 同时改了 5 个头文件 + 重新打包了 `libcocos_engine.a` 和
-`libboost_container.a`。
+每次更新子模块还顺带更新了 `MagicDanmakuiOS/Headers/*.h`（这层做的是 Headers 镜像）和 `MagicDanmakuiOS/libs/libcocos_engine.a`（预编译的静态库，避免业务方再编一遍引擎）。比如 `44ae7242` 同时改了 5 个头文件 + 重新打包了 `libcocos_engine.a` 和 `libboost_container.a`。
 
-### 5.1 MagicDanmaku 拆包与分阶段加载（`1fa6d079` → `17a0243c`）
+#### 5.1 MagicDanmaku 拆包与分阶段加载（`1fa6d079` → `17a0243c`）
 
 除了上面的引擎滚更，`MagicDanmaku` 业务层在这一段还做了一次关键的加载链路优化：
 
@@ -472,8 +436,7 @@ submodule，每次引擎侧出新提交，这边就跟一笔 "更新子模块" �
 
 **为什么要拆包？**
 
-单一大包的问题是：首屏阶段会被“非关键资源”拖住。观众、音频、次要资产即使不是首帧必需，
-也会跟核心资产一起进入同一轮资源解析与加载路径，导致用户必须等待“全量就绪”才能看到画面。
+单一大包的问题是：首屏阶段会被“非关键资源”拖住。观众、音频、次要资产即使不是首帧必需，也会跟核心资产一起进入同一轮资源解析与加载路径，导致用户必须等待“全量就绪”才能看到画面。
 
 **拆包为什么能加快？**
 
@@ -488,23 +451,17 @@ submodule，每次引擎侧出新提交，这边就跟一笔 "更新子模块" �
 
 ---
 
-# 第二部分：性能优化
+## 第二部分：性能优化
 
-第一部分修的是"项目能不能上线"，这一部分修的是"上线之后画面够不够流畅"。所有改动
-按"改资产"和"改代码"两类排开，加上一张总收益对照，共八节。
+第一部分修的是"项目能不能上线"，这一部分修的是"上线之后画面够不够流畅"。所有改动按"改资产"和"改代码"两类排开，加上一张总收益对照，共八节。
 
-## 六、VAT[^vat] + GPU Instancing[^gpu-instancing]：观众席
+### 六、VAT[^vat] + GPU Instancing[^gpu-instancing]：观众席
 
-观众一场球场要放 200 人左右。如果每个人都是 SkinnedMeshRenderer + 独立 Material，
-DrawCall[^drawcall] 直接爆——蒙皮动画走 CPU 计算关节矩阵、Material 不同还合不了批。
+观众一场球场要放 200 人左右。如果每个人都是 SkinnedMeshRenderer + 独立 Material， DrawCall[^drawcall] 直接爆——蒙皮动画走 CPU 计算关节矩阵、Material 不同还合不了批。
 
-VAT（Vertex Animation Texture）是把骨骼动画"烘焙"成两张纹理（位置图 + 法线图）、
-在顶点着色器里采样还原顶点位置的技术——它把"骨骼蒙皮 + 关节矩阵插值"换成一次纹理
-采样，代价是失去骨骼控制能力，但获得了 **GPU Instancing** 的资格：相同的 VAT 模型
-可以合批到一次 DrawCall。
+VAT（Vertex Animation Texture）是把骨骼动画"烘焙"成两张纹理（位置图 + 法线图）、在顶点着色器里采样还原顶点位置的技术——它把"骨骼蒙皮 + 关节矩阵插值"换成一次纹理采样，代价是失去骨骼控制能力，但获得了 **GPU Instancing** 的资格：相同的 VAT 模型可以合批到一次 DrawCall。
 
-我们把观众的呼吸 / 挥手动画离线烘焙成 VAT 纹理，运行时用
-`MeshRenderer + builtin-unlit` 渲染：
+我们把观众的呼吸 / 挥手动画离线烘焙成 VAT 纹理，运行时用 `MeshRenderer + builtin-unlit` 渲染：
 
 ```typescript
 // Audience/AudienceGenerator.ts:279
@@ -547,16 +504,13 @@ renderer.material = this.getOrCreateSharedMaterial(randomTexture, needDark);
 | 观众部分 DrawCall | ~200 | ~ 纹理种类数 (≤8) |
 | CPU 蒙皮计算 | 每人每帧一次 | 0 |
 
-观众动画因为都是循环动作（呼吸、左右晃），VAT 的"丢失骨骼控制"代价完全可以接受。
-**球员仍然走骨骼动画 + QSArmature 包装**——球员需要按服务端 Script 切换 hit /
-back_hand_hit / run / serve / victory 等动作，VAT 不适合这种动态切动画的场景。
+观众动画因为都是循环动作（呼吸、左右晃），VAT 的"丢失骨骼控制"代价完全可以接受。 **球员仍然走骨骼动画 + QSArmature 包装**——球员需要按服务端 Script 切换 hit / back_hand_hit / run / serve / victory 等动作，VAT 不适合这种动态切动画的场景。
 
 ---
 
-## 七、球场材质合并（`6e962ea0`）
+### 七、球场材质合并（`6e962ea0`）
 
-球场原本一个 `MeshRenderer` 挂 4 个材质槽[^material-slot]（边线、地面、网、装饰），即使只有一个
-mesh，每个材质就是一次 DrawCall：
+球场原本一个 `MeshRenderer` 挂 4 个材质槽[^material-slot]（边线、地面、网、装饰），即使只有一个 mesh，每个材质就是一次 DrawCall：
 
 ```diff
 - "_materials": [
@@ -570,19 +524,15 @@ mesh，每个材质就是一次 DrawCall：
 + ]
 ```
 
-合并方式是在 Blender[^dcc] 里把多套贴图打到一张 atlas[^atlas]，再合并材质槽。
-`court.glb`[^glb] 体积反而从 8.2 MB → 10.3 MB（顶点信息增加），但 `court.glb.meta` 行数
-从 4287 → 2950，**DrawCall 从 4 降到 1**。
+合并方式是在 Blender[^dcc] 里把多套贴图打到一张 atlas[^atlas]，再合并材质槽。 `court.glb`[^glb] 体积反而从 8.2 MB → 10.3 MB（顶点信息增加），但 `court.glb.meta` 行数从 4287 → 2950，**DrawCall 从 4 降到 1**。
 
-这是一个非常典型的"用空间换 DrawCall"的取舍——移动 GPU 上 DrawCall 是比内存更稀缺的
-资源，多 2 MB 顶点数据完全可以接受。
+这是一个非常典型的"用空间换 DrawCall"的取舍——移动 GPU 上 DrawCall 是比内存更稀缺的资源，多 2 MB 顶点数据完全可以接受。
 
 ---
 
-## 八、球员 / 球拍减面 + 纹理压缩
+### 八、球员 / 球拍减面 + 纹理压缩
 
-从仓库内容看，这一段目前只保留了**结果数据**（减面前后体积 / 三角数），没有提交 Blender 工程文件（`.blend`）或具体参数截图；
-但按这批数据，流程基本可以还原为一套 Blender 减面管线。
+从仓库内容看，这一段目前只保留了**结果数据**（减面前后体积 / 三角数），没有提交 Blender 工程文件（`.blend`）或具体参数截图；但按这批数据，流程基本可以还原为一套 Blender 减面管线。
 
 一个可复用的 Blender 流程：
 
@@ -617,15 +567,13 @@ GPU 纹理压缩在 8 张观众 / 球员贴图的 `.png.meta` 里加了一个开
 }
 ```
 
-iOS 上跑出来的是 ASTC[^astc]（4x4 / 6x6 看尺寸自适应），单张纹理显存占用从 RGBA8 的 4 MB
-降到 ~1 MB，**整体显存节省 50–75%**。
+iOS 上跑出来的是 ASTC[^astc]（4x4 / 6x6 看尺寸自适应），单张纹理显存占用从 RGBA8 的 4 MB 降到 ~1 MB，**整体显存节省 50–75%**。
 
 ---
 
-## 九、闲置降频 + 纹理分配监控
+### 九、闲置降频 + 纹理分配监控
 
-打开比赛但没数据可播（等服务端推送）的时候，画面其实只需要球员在底线 idle 站着，
-没必要跑 60 fps。`ScenePlayer` 进入 `WAITING_DATA` 状态时直接把帧率压到 30：
+打开比赛但没数据可播（等服务端推送）的时候，画面其实只需要球员在底线 idle 站着，没必要跑 60 fps。`ScenePlayer` 进入 `WAITING_DATA` 状态时直接把帧率压到 30：
 
 ```typescript
 // Model/ScenePlayer.ts（_changeState 内）
@@ -639,8 +587,7 @@ if (newState === ScenePlayerState.WAITING_DATA) {
 
 这一步 CPU 占用直接腰斩。
 
-同提交还引入了 `TextureAllocationMonitor`（603 行）——线上跑久了之后会偶发显存爆掉的
-问题，事后才能从崩溃栈猜原因，这个工具把"什么时候、什么尺寸、什么调用栈"全记下来：
+同提交还引入了 `TextureAllocationMonitor`（603 行）——线上跑久了之后会偶发显存爆掉的问题，事后才能从崩溃栈猜原因，这个工具把"什么时候、什么尺寸、什么调用栈"全记下来：
 
 ```typescript
 // utils/TextureAllocationMonitor.ts
@@ -656,11 +603,9 @@ export interface TextureMonitorConfig {
 
 ---
 
-## 十、球员名称纹理动态尺寸
+### 十、球员名称纹理动态尺寸
 
-球员名字是画在球场底线两侧的两个矩形 Zone 上（远端 / 近端各一个），用 Canvas 2D
-画完上传到 GPU。原本写死的 1024x256 既浪费又模糊（远端看起来糊、近端浪费像素），
-改成按"Zone 实际米数 × 分辨率参数"动态算，并卡在 [128, 1024] 之间：
+球员名字是画在球场底线两侧的两个矩形 Zone 上（远端 / 近端各一个），用 Canvas 2D 画完上传到 GPU。原本写死的 1024x256 既浪费又模糊（远端看起来糊、近端浪费像素），改成按"Zone 实际米数 × 分辨率参数"动态算，并卡在 [128, 1024] 之间：
 
 ```typescript
 // Game/PlayerInfoController.ts:135
@@ -687,23 +632,17 @@ texture.uploadData(canvas);   // 直接传到 GPU
 
 ---
 
-## 十一、球场边线：节点 → Shader
+### 十一、球场边线：节点 → Shader
 
-边线最早是用一堆细长 Plane 拼出来的——每条边线一个 Node + MeshRenderer。问题有两个：
-DrawCall 多（10+）、移动相机时远处的细线 **闪烁严重**（光栅化抖动）。具体表现是
-近处看一切正常，相机一推远，边线就开始"断点"——一段在、一段不在，相机轻微移动还会
-来回跳，视觉上像在"呼吸"。
+边线最早是用一堆细长 Plane 拼出来的——每条边线一个 Node + MeshRenderer。问题有两个： DrawCall 多（10+）、移动相机时远处的细线 **闪烁严重**（光栅化抖动）。具体表现是近处看一切正常，相机一推远，边线就开始"断点"——一段在、一段不在，相机轻微移动还会来回跳，视觉上像在"呼吸"。
 
 ![球场边线优化前后对比：上图是节点方案，远处边线出现破损 / 锯齿；下图是 shader 方案，从近端到远端都保持平直清晰](court-line-shader-comparison.png)
 
-上图就是优化前后的直观对比：上半部分是老方案，能看到中场以远的边线明显有断点和锯齿；
-下半部分是 shader 方案，从近端球员脚下到远端底线每一条线都平直连续。下面拆解为什么
-必须走 shader 路线。
+上图就是优化前后的直观对比：上半部分是老方案，能看到中场以远的边线明显有断点和锯齿；下半部分是 shader 方案，从近端球员脚下到远端底线每一条线都平直连续。下面拆解为什么必须走 shader 路线。
   
-### 为什么传统抗锯齿在这里效果不佳
+#### 为什么传统抗锯齿在这里效果不佳
 
-边线本质是球场平面上一条线宽 `lineWidth = 5cm` 的细长矩形。同一条 5cm 的线，投影到
-屏幕上能占多少像素，完全取决于相机离它有多远：
+边线本质是球场平面上一条线宽 `lineWidth = 5cm` 的细长矩形。同一条 5cm 的线，投影到屏幕上能占多少像素，完全取决于相机离它有多远：
 
 | 相机离边线 | 5cm 投影到屏幕上 | 视觉表现 |
 |---|---|---|
@@ -711,8 +650,7 @@ DrawCall 多（10+）、移动相机时远处的细线 **闪烁严重**（光栅
 | 中场（≈ 15 m） | ≈ 3 像素 | 边缘开始模糊，但还能稳定看到 |
 | 远端（≈ 50 m） | **≈ 0.3 像素** | 比一个像素还窄，采样点经常落不到 → 闪烁 |
 
-最后一行就是所有问题的根：当几何体本身比一个像素还小时，光栅化每帧采样到不到的概率
-都在变——这就是远处边线"呼吸"的物理来源。围绕这个根，几条常见路线各有死穴：
+最后一行就是所有问题的根：当几何体本身比一个像素还小时，光栅化每帧采样到不到的概率都在变——这就是远处边线"呼吸"的物理来源。围绕这个根，几条常见路线各有死穴：
 
 - **MSAA / FXAA[^fxaa]**：基于"像素覆盖率"或"颜色梯度"的硬件 / 屏幕空间抗锯齿。当线宽 < 1
   像素时，绝大多数像素的采样点根本没落在线上，输出要么"全是地面色"、要么"全是线色"，
@@ -725,20 +663,13 @@ DrawCall 多（10+）、移动相机时远处的细线 **闪烁严重**（光栅
 - **程序化 shader**：在 fragment shader[^fragment-shader] 里算"该像素到最近边线的距离"，灵活高效，
   唯一代价是抗锯齿要自己写——这正是我们最后选的路线。
 
-### 关键难点：shader 在世界空间，但锯齿是像素问题
+#### 关键难点：shader 在世界空间，但锯齿是像素问题
 
-shader 路线绕不开一个坎：**fragment shader 拿到的世界坐标单位是米，可锯齿是像素
-现象**。如果直接用 `lineWidth = 0.05m` 和"该像素到最近线的距离（米）"做比较，得到的
-判定边界是恒定的；但一个像素对应的世界距离会随相机距离剧变——近处约 0.1 m/像素、
-远处约 0.3 m/像素——边界恒定，过渡带的"像素宽度"就跟着剧变，远处直接退化成硬边，等价
-于没做抗锯齿。
+shader 路线绕不开一个坎：**fragment shader 拿到的世界坐标单位是米，可锯齿是像素现象**。如果直接用 `lineWidth = 0.05m` 和"该像素到最近线的距离（米）"做比较，得到的判定边界是恒定的；但一个像素对应的世界距离会随相机距离剧变——近处约 0.1 m/像素、远处约 0.3 m/像素——边界恒定，过渡带的"像素宽度"就跟着剧变，远处直接退化成硬边，等价于没做抗锯齿。
 
-解决思路是把判定边界做成 **"每像素自适应"**：近处过渡带窄、线条锐利；远处过渡带自动
-变宽，把"不到 1 像素的硬边"摊成"几个像素的渐变带"，视觉上自然就不闪了。
+解决思路是把判定边界做成 **"每像素自适应"**：近处过渡带窄、线条锐利；远处过渡带自动变宽，把"不到 1 像素的硬边"摊成"几个像素的渐变带"，视觉上自然就不闪了。
 
-实现这一点要靠 GLSL 的 `fwidth(x) = |dFdx(x)| + |dFdy(x)|`[^fwidth-fn]。它返回的是"该像素与水平/
-垂直相邻像素之间，`x` 的世界空间差量之和"——几何意义就是 **"一个像素覆盖多少米"**。
-画成图就是这样：
+实现这一点要靠 GLSL 的 `fwidth(x) = |dFdx(x)| + |dFdy(x)|`[^fwidth-fn]。它返回的是"该像素与水平/ 垂直相邻像素之间，`x` 的世界空间差量之和"——几何意义就是 **"一个像素覆盖多少米"**。画成图就是这样：
 
 ```
 屏幕空间相邻三像素             各自落在球场平面的世界坐标
@@ -749,14 +680,9 @@ shader 路线绕不开一个坎：**fragment shader 拿到的世界坐标单位�
 └─────┘                       fwidth(x) = dFdx + dFdy = 0.30 m / 像素
 ```
 
-也就是说：当前这一像素，水平方向跨了 0.10 m、垂直方向跨了 0.20 m，加起来 0.30 m——
-**它就是"这个像素覆盖多少米"的一个度量**。相机推近，相邻像素挨得紧，`fwidth` 自动变
-小（如 0.1 m/像素）；相机拉远，相邻像素拉开，`fwidth` 自动变大（如 0.3 m/像素）——
-正好就是我们需要的"自适应过渡带宽度"。
+也就是说：当前这一像素，水平方向跨了 0.10 m、垂直方向跨了 0.20 m，加起来 0.30 m—— **它就是"这个像素覆盖多少米"的一个度量**。相机推近，相邻像素挨得紧，`fwidth` 自动变小（如 0.1 m/像素）；相机拉远，相邻像素拉开，`fwidth` 自动变大（如 0.3 m/像素）—— 正好就是我们需要的"自适应过渡带宽度"。
 
-把这个值乘进 `smoothstep`[^smoothstep-fn] 的边界，就实现了"近处锐、远处糊但不闪"的自适应抗锯齿。最终
-方案就是 **删掉所有边线节点，把边线绘制塞进 fragment shader**：球场是一个大平面，
-shader 知道每条线的世界坐标，每个像素自己算"我离最近的边线多远"，再用 `smoothstep`
+把这个值乘进 `smoothstep`[^smoothstep-fn] 的边界，就实现了"近处锐、远处糊但不闪"的自适应抗锯齿。最终方案就是 **删掉所有边线节点，把边线绘制塞进 fragment shader**：球场是一个大平面， shader 知道每条线的世界坐标，每个像素自己算"我离最近的边线多远"，再用 `smoothstep`
 + `fwidth` 抗锯齿：
 
 ```glsl
@@ -795,22 +721,15 @@ vec4 frag () {
 }
 ```
 
-代码里的 `aa` 就是上一节推导的"一个像素对应多少米"，`smoothstep` 在
-`[halfWidth - aa*1.5, halfWidth + aa*1.5]` 这条以像素为单位、随相机距离自动伸缩的过渡
-带里做平滑——近处过渡带窄、线条锐利，远处过渡带宽、把亚像素硬边摊成几个像素的渐变带。
+代码里的 `aa` 就是上一节推导的"一个像素对应多少米"，`smoothstep` 在 `[halfWidth - aa*1.5, halfWidth + aa*1.5]` 这条以像素为单位、随相机距离自动伸缩的过渡带里做平滑——近处过渡带窄、线条锐利，远处过渡带宽、把亚像素硬边摊成几个像素的渐变带。
 
-效果对比也很直观：老方案下，相机推到中场以远，边线开始出现规律性的"断点"，相机轻微
-平移就会看到这些断点在屏幕上抖；切到 shader 方案后，从近端球员脚下到远端底线，每一条
-线都保持等宽、平直、不闪烁——同时 DrawCall 从 10+ 降到 1（整个球场地面就一个 mesh）。
+效果对比也很直观：老方案下，相机推到中场以远，边线开始出现规律性的"断点"，相机轻微平移就会看到这些断点在屏幕上抖；切到 shader 方案后，从近端球员脚下到远端底线，每一条线都保持等宽、平直、不闪烁——同时 DrawCall 从 10+ 降到 1（整个球场地面就一个 mesh）。
 
-这一节是这一系列优化里最 "shader 思维" 的一笔——它说明了一个朴素道理：**当一个东西
-本质上是平面上的几何信号，与其用 mesh 拼出来，不如让 fragment shader 自己算**。
-mesh 表达"这是什么形状"，shader 表达"这个像素离形状多近"——后者天然支持任意分辨率
-下的抗锯齿。
+这一节是这一系列优化里最 "shader 思维" 的一笔——它说明了一个朴素道理：**当一个东西本质上是平面上的几何信号，与其用 mesh 拼出来，不如让 fragment shader 自己算**。 mesh 表达"这是什么形状"，shader 表达"这个像素离形状多近"——后者天然支持任意分辨率下的抗锯齿。
 
 ---
 
-## 十二、击球点 / 飞行时间 / Update 降频 / Prefab 缓存
+### 十二、击球点 / 飞行时间 / Update 降频 / Prefab 缓存
 
 这个提交一次塞了四个不相关的优化，逐个简述：
 
@@ -850,13 +769,11 @@ mesh 表达"这是什么形状"，shader 表达"这个像素离形状多近"—�
    private _playerNodeCache: Map<string, Node> = new Map();
    ```
 
-四个改动放在一个提交里其实是个反模式（commit 应该单一职责），但它们的共同点是
-"从 profile 数据里挑出来的尖刺"——每个都是几毫秒、十几毫秒的级别，单独发 PR 不够分量，
-合在一起一波解决。
+四个改动放在一个提交里其实是个反模式（commit 应该单一职责），但它们的共同点是 "从 profile 数据里挑出来的尖刺"——每个都是几毫秒、十几毫秒的级别，单独发 PR 不够分量，合在一起一波解决。
 
 ---
 
-## 十三、性能优化收益对照
+### 十三、性能优化收益对照
 
 把本篇涉及的优化项放到一张表里：
 
@@ -875,31 +792,14 @@ mesh 表达"这是什么形状"，shader 表达"这个像素离形状多近"—�
 
 ---
 
-## 十四、收尾
+### 十四、收尾
 
-PartFive 把客户端核心业务讲完，PartSix 把工程化和性能两块都讲完——到这里 3D 球场
-项目客户端的工程闭环就真的完整了：
+PartFive 把客户端核心业务讲完，PartSix 把工程化和性能两块都讲完——到这里 3D 球场项目客户端的工程闭环就真的完整了：
 
 - **业务侧**保证"功能正确"——状态机、Script 调度、超时恢复、ACE / 双误兼容；
 - **工程化**保证"项目能上线"——modulemap、framework 打包、Swift 兼容、退出 crash 修复；
 - **优化侧**保证"性能可接受"——VAT、合材、减面、压缩、shader、降频、缓存。
 
-回看从 PartOne 到 PartSix 这一系列：（一）资产、（二）引擎、（三）Demo、（四）服务端、
-（五）客户端业务、（六）客户端工程化与优化——一个完整的 3D 实时直播系统的全栈工程实践。
+回看从 PartOne 到 PartSix 这一系列：（一）资产、（二）引擎、（三）Demo、（四）服务端、 （五）客户端业务、（六）客户端工程化与优化——一个完整的 3D 实时直播系统的全栈工程实践。
 
-[^vat]: VAT（Vertex Animation Texture）指把骨骼动画烘焙到纹理，运行时通过采样驱动顶点动画。
-[^gpu-instancing]: GPU Instancing 指同网格、同材质的多实例合批绘制，用一次提交渲染多个对象。
-[^drawcall]: DrawCall 指 CPU 向 GPU 提交一次绘制命令；移动端通常对 DrawCall 数量非常敏感。
-[^material-slot]: Material Slot（材质槽）是模型上的材质绑定位；一个 Mesh 挂多个槽通常对应多次绘制。
-[^dcc]: DCC（Digital Content Creation）是数字内容制作工具；本项目统一使用 Blender。
-[^atlas]: Atlas（图集）是把多张贴图拼成一张大图，以减少材质切换与 DrawCall。
-[^glb]: glb 是 glTF 的二进制封装格式，常用于运行时分发 3D 资产。
-[^fbx]: FBX 是常见 DCC 交换格式，常用于模型/骨骼/动画在制作链路中的传递。
-[^astc]: ASTC 是移动端常用纹理压缩格式，可显著降低显存与纹理带宽占用。
-[^fwidth-fn]: `fwidth(x)` 是 GLSL 内置导数函数，近似表示当前像素上 `x` 在屏幕空间的一阶变化量（可理解为“每像素对应多少单位变化”）。
-[^smoothstep-fn]: `smoothstep(edge0, edge1, x)` 会在区间 `[edge0, edge1]` 内做平滑插值（S 曲线），常用于抗锯齿和软边过渡。
-[^msaa]: MSAA（Multisample Anti-Aliasing）是多重采样抗锯齿，在光栅化阶段对几何边缘做多采样以减轻锯齿。
-[^fxaa]: FXAA（Fast Approximate Anti-Aliasing）是屏幕空间后处理抗锯齿，按颜色梯度快速平滑边缘，开销低于 MSAA。
-[^lod]: LOD（Level of Detail）是按距离切换模型精度的策略：近处高模、远处低模，用画质换性能。
-[^render-pass]: Pass（渲染通道）可理解为一次独立绘制流程；“多一个 Pass”通常意味着多一次全屏或局部绘制开销。
-[^fragment-shader]: fragment shader（片元着色器）在像素级执行，决定每个像素的最终颜色，常用于抗锯齿、光照与后处理效果。
+[^vat]: VAT（Vertex Animation Texture）指把骨骼动画烘焙到纹理，运行时通过采样驱动顶点动画。 [^gpu-instancing]: GPU Instancing 指同网格、同材质的多实例合批绘制，用一次提交渲染多个对象。 [^drawcall]: DrawCall 指 CPU 向 GPU 提交一次绘制命令；移动端通常对 DrawCall 数量非常敏感。 [^material-slot]: Material Slot（材质槽）是模型上的材质绑定位；一个 Mesh 挂多个槽通常对应多次绘制。 [^dcc]: DCC（Digital Content Creation）是数字内容制作工具；本项目统一使用 Blender。 [^atlas]: Atlas（图集）是把多张贴图拼成一张大图，以减少材质切换与 DrawCall。 [^glb]: glb 是 glTF 的二进制封装格式，常用于运行时分发 3D 资产。 [^fbx]: FBX 是常见 DCC 交换格式，常用于模型/骨骼/动画在制作链路中的传递。 [^astc]: ASTC 是移动端常用纹理压缩格式，可显著降低显存与纹理带宽占用。 [^fwidth-fn]: `fwidth(x)` 是 GLSL 内置导数函数，近似表示当前像素上 `x` 在屏幕空间的一阶变化量（可理解为“每像素对应多少单位变化”）。 [^smoothstep-fn]: `smoothstep(edge0, edge1, x)` 会在区间 `[edge0, edge1]` 内做平滑插值（S 曲线），常用于抗锯齿和软边过渡。 [^msaa]: MSAA（Multisample Anti-Aliasing）是多重采样抗锯齿，在光栅化阶段对几何边缘做多采样以减轻锯齿。 [^fxaa]: FXAA（Fast Approximate Anti-Aliasing）是屏幕空间后处理抗锯齿，按颜色梯度快速平滑边缘，开销低于 MSAA。 [^lod]: LOD（Level of Detail）是按距离切换模型精度的策略：近处高模、远处低模，用画质换性能。 [^render-pass]: Pass（渲染通道）可理解为一次独立绘制流程；“多一个 Pass”通常意味着多一次全屏或局部绘制开销。 [^fragment-shader]: fragment shader（片元着色器）在像素级执行，决定每个像素的最终颜色，常用于抗锯齿、光照与后处理效果。

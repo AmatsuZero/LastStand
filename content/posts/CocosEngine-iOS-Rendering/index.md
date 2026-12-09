@@ -6,8 +6,6 @@ tags = ['Cocos', 'Metal', '图形渲染', '渲染管线', 'iOS', '源码分析']
 categories = ['源码分析']
 +++
 
-# Cocos 引擎 iOS 渲染管线深度解析：从 CADisplayLink 到屏幕呈现
-
 ## 引言
 
 在移动端图形开发中，理解渲染管线的底层实现是走向高级工程师的必经之路。Cocos Creator 作为主流的跨平台游戏引擎，其 iOS Metal 后端的渲染实现采用了现代化的 FrameGraph 架构，结合脏状态追踪、资源池化等优化手段，是一份极佳的学习样本。
@@ -253,8 +251,6 @@ void FrameGraph::compile() {
 这是整个渲染链路中代码量最大、最复杂的阶段，由 [MTLCommandBuffer.mm](https://github.com/cocos/cocos-engine/blob/v3.8.0/native/cocos/renderer/gfx-metal/MTLCommandBuffer.mm)（约 60KB）承载。
 
 FrameGraph 执行的过程本质上是对 Metal API 的一层薄封装，按 DevicePass 的顺序依次编码：
-
-
 
 #### 4.1 创建 CommandBuffer
 

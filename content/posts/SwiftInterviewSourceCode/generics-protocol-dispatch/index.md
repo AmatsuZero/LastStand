@@ -7,8 +7,6 @@ categories = ['iOS开发']
 weight = 2
 +++
 
-# Swift 面试：泛型、协议与派发源码解析
-
 Swift 面试里，泛型和协议经常不是单独问语法，而是连着问：**Swift 中函数派发机制有哪几种？泛型是编译期还是运行期机制？协议调用为什么可能慢？`some` 和 `any` 为什么性能不同？Protocol Witness Table 到底是什么？**
 
 这篇文章按面试题展开，把答案落到 Swift 编译器里的 Generic Signature、Generic Specializer、SIL 调用指令、Protocol Witness Table、class vtable 和 Devirtualize 优化。

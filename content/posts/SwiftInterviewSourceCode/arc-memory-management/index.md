@@ -7,8 +7,6 @@ categories = ['iOS开发']
 weight = 1
 +++
 
-# Swift 面试：ARC 与内存管理源码解析
-
 Swift 面试里问 ARC，通常不是想听一句“自动引用计数”。真正要答清楚的是：**对象头里有什么、strong / weak / unowned 到底差在哪里、编译器什么时候插入或消除 retain/release、为什么闭包会循环引用**。
 
 这篇文章按面试题展开。先给可以直接回答的版本，再把结论落到 Swift 源码里的对象布局、引用计数状态机和 SIL ARC 优化。

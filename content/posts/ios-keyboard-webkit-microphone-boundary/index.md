@@ -70,7 +70,7 @@ WKWebView 平时用来显示网页，网页里也能开视频会议。会议页�
 
 不过这条路径也不是无条件可用。Raycast 的手册写明了两种例外：首次授权可能打开主 App；键盘内录音不可用时，仍会回退到主 App 的会话。[^ray-manual] 也就是说，WKWebView 是主路径，主 App 是兜底。
 
-那这段录音在键盘里到底由谁执行？持有 WKWebView 的扩展充当 WebKit 的 **UI Process**；**WebContent Process** 执行页面脚本和 DOM；**Network Process** 处理联网与缓存[^wk-intro]；**GPU Process** 可承担图形和部分媒体工作，系统媒体服务则管着受保护设备。
+那这段录音在键盘里到底由谁执行？持有 WKWebView 的扩展充当 WebKit 的 **UI Process**；**WebContent Process**执行页面脚本和 DOM；**Network Process**处理联网与缓存[^wk-intro]；**GPU Process** 可承担图形和部分媒体工作，系统媒体服务则管着受保护设备。
 
 ```mermaid
 flowchart TD

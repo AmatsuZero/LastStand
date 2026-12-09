@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 objc4 runtime internals
 
-# Tagged Pointer 对象
-
 Tagged Pointer 是一种“指针即对象”的表示法：对象没有堆内存，类信息和 payload 直接编码在指针位中。objc4 对它提供了创建、取 tag、取 payload、取类、消息发送、禁用和混淆等完整路径。
 
 **目录** [作用](#why) [实现原理](#layout) [核心宏、结构、函数](#symbols) [关键流程](#flows) [测试视角](#tests) [源码依据](#sources)

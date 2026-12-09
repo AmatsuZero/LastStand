@@ -9,8 +9,6 @@ categories = ['iOS开发']
 
 objc4 runtime 懒初始化 并发等待 fork safety
 
-# +initialize 懒初始化与并发状态机
-
 `+initialize` 是 Objective-C 运行时在类第一次被真正使用时触发的类级初始化钩子。 objc4 的实现重点不是“调用一个方法”，而是用每个类的递归初始化锁、元类上的状态位、线程本地的初始化列表和 fork 子进程保护规则，保证父类优先、单线程执行、并发可等待、重入不死锁。
 
 ## 目录

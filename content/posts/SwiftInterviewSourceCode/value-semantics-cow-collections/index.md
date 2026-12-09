@@ -7,8 +7,6 @@ categories = ['iOS开发']
 weight = 3
 +++
 
-# Swift 面试：值语义、COW 与集合源码解析
-
 Swift 的 `Array`、`String`、`Dictionary` 都表现为值类型，但它们不可能每次赋值都完整复制底层存储。面试官问值语义和 COW，真正想看的是你能不能说清楚：**值语义是语言语义，COW 是性能实现；集合表面是 struct，底层经常共享引用存储；写入前靠唯一性检查决定是否复制。**
 
 这篇文章从面试题出发，把结论落到 Swift 标准库源码里的 Array buffer、String guts、Dictionary storage 和 `isKnownUniquelyReferenced`。

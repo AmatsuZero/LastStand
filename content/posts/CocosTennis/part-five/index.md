@@ -7,11 +7,7 @@ tags = ['3D', 'Cocos', 'WebGPU', 'VAT', 'iOS', '原创']
 categories = ['iOS 开发', '前端开发']
 weight = 5
 +++
-
-[3D球场项目 (四)](../part-four/) 把服务端推到了线上：
-导演 Agent 把每个 Point 切成 `SERVE / RALLY / CONCLUSION` 三段，配齐了动作、机位、
-位置、比分、解说，按 `seq` 单调下发到客户端。本篇回到客户端，看 Cocos 这一侧拿到 Script
-之后，是怎么把它变成屏幕上一拍接一拍的比赛画面的。
+[3D球场项目 (四)](../part-four/) 把服务端推到了线上：导演 Agent 把每个 Point 切成 `SERVE / RALLY / CONCLUSION` 三段，配齐了动作、机位、位置、比分、解说，按 `seq` 单调下发到客户端。本篇回到客户端，看 Cocos 这一侧拿到 Script 之后，是怎么把它变成屏幕上一拍接一拍的比赛画面的。
 
 整个客户端改造分四层落地，本篇只讲和 3D 球场主干业务直接相关的内容：
 
@@ -22,12 +18,9 @@ weight = 5
 - **MagicDanmaku iOS 层**：场景加载回调的演化，以及 `CocosPlayer` 在调用链里的角色；
 - **业务层**：腾讯体育 App 的 SwiftUI[^swiftui] 视图把上面三层包成一个标准组件。
 
-每一层和业务流程脱钩的内容（性能优化、稳定性 / crash 修复、构建工程化）统一抽到了
-[3D球场项目 (六)：客户端工程化与优化](../part-six/)。
+每一层和业务流程脱钩的内容（性能优化、稳定性 / crash 修复、构建工程化）统一抽到了 [3D球场项目 (六)：客户端工程化与优化](../part-six/)。
 
-下面这张图先把四层的位置关系和数据流向摆出来，读者可以把它当作整篇文章的导航——
-**箭头是数据流方向**（服务端 Script 自顶向下灌进引擎、引擎事件自底向上回到 SwiftUI），
-每个节点旁标了对应章节：
+下面这张图先把四层的位置关系和数据流向摆出来，读者可以把它当作整篇文章的导航—— **箭头是数据流方向**（服务端 Script 自顶向下灌进引擎、引擎事件自底向上回到 SwiftUI），每个节点旁标了对应章节：
 
 <div class="arch-diagram arch-pf5">
 
@@ -112,9 +105,7 @@ weight = 5
   </div>
 </div>
 
-橙色节点是 **数据入口**——`Script JSON` 从服务端推下来，最终落到
-`DataManager.receiveRawData()`。紫色节点是 **事件回流**——比如场景加载成功 / 失败、
-`onRoundStart` / `onFirstFrameRendered` 等事件，由底层逐层冒泡回 SwiftUI 视图。
+橙色节点是 **数据入口**——`Script JSON` 从服务端推下来，最终落到 `DataManager.receiveRawData()`。紫色节点是 **事件回流**——比如场景加载成功 / 失败、 `onRoundStart` / `onFirstFrameRendered` 等事件，由底层逐层冒泡回 SwiftUI 视图。
 
 下面按这四层往下展开。
 
@@ -122,16 +113,9 @@ weight = 5
 
 ## 一、CocosEngine 层：场景加载架构
 
-我们使用的是基于官方 cocos-engine 的 3.8.3 的内部分支。这一阶段引擎侧的改造大致可以归成四组，本章
-只聚焦其中和 3D 球场主干业务直接相关的"场景加载架构"这一组——`loadScene` 这条线被
-升级成"传参 + 进度 + 即将加载 / 失败回调"的全流程能力，让 Native 容器能像 UIKit[^uikit]
-控制器那样精细管理 Cocos 场景。其余三组（应用启动模板、OpenAL 退出期 crash）属于稳定性 / 工程化范畴，统一放到
-[3D球场项目 (六)：客户端工程化与优化](../part-six/) 里。
+我们使用的是基于官方 cocos-engine 的 3.8.3 的内部分支。这一阶段引擎侧的改造大致可以归成四组，本章只聚焦其中和 3D 球场主干业务直接相关的"场景加载架构"这一组——`loadScene` 这条线被升级成"传参 + 进度 + 即将加载 / 失败回调"的全流程能力，让 Native 容器能像 UIKit[^uikit] 控制器那样精细管理 Cocos 场景。其余三组（应用启动模板、OpenAL 退出期 crash）属于稳定性 / 工程化范畴，统一放到 [3D球场项目 (六)：客户端工程化与优化](../part-six/) 里。
 
-第三章和第四章都讲过线上链路的几个动作：拉数据、加载 Cocos 场景、推 Script。
-最早 Native 容器调 `loadScene` 是 **fire-and-forget[^fire-and-forget]** 的一个方法，即异步发完不等待结果，只传一个场景名，啥时候加载完
-不知道，失败了也不知道，不能传任何业务参数。线上跑起来这个问题立刻暴露：
-进度条没法画、失败没法降级、复用同一个场景换不同 mid 还得自己想办法。
+第三章和第四章都讲过线上链路的几个动作：拉数据、加载 Cocos 场景、推 Script。最早 Native 容器调 `loadScene` 是 **fire-and-forget[^fire-and-forget]** 的一个方法，即异步发完不等待结果，只传一个场景名，啥时候加载完不知道，失败了也不知道，不能传任何业务参数。线上跑起来这个问题立刻暴露：进度条没法画、失败没法降级、复用同一个场景换不同 mid 还得自己想办法。
 
 这一阶段把 `loadScene` 的能力补齐：
 
@@ -163,13 +147,11 @@ public loadScene (sceneName, onProgressOrOnLaunched?, onLaunchedOrOnUnloaded?, o
 
 </details>
 
-用 TS 的方法重载一次扩展、保留旧签名向后兼容——业务侧不用改老代码，新代码可以多塞一个
-`(finished, total, item)` 回调出来画进度条。
+用 TS 的方法重载一次扩展、保留旧签名向后兼容——业务侧不用改老代码，新代码可以多塞一个 `(finished, total, item)` 回调出来画进度条。
 
 ### 1.2 iOS `CocosViewSceneDelegate`：四阶段代理回调
 
-光有进度还不够，**Native 容器要的是"willLoad / progress / didLoad / didFail"** 一整套
-生命周期。在 `CocosView.h` 里加了 `CocosViewSceneDelegate` 协议：
+光有进度还不够，**Native 容器要的是"willLoad / progress / didLoad / didFail"** 一整套生命周期。在 `CocosView.h` 里加了 `CocosViewSceneDelegate` 协议：
 
 <details>
 <summary>CocosView.h — CocosViewSceneDelegate 协议定义</summary>
@@ -208,14 +190,11 @@ public loadScene (sceneName, onProgressOrOnLaunched?, onLaunchedOrOnUnloaded?, o
 
 </details>
 
-容器侧只要 `cocosView.sceneDelegate = self`，就能在 SwiftUI / UIKit 这一侧拿到完整的
-"页面骨架 → 加载中 → 渲染就绪 → 错误兜底"四个时机。
+容器侧只要 `cocosView.sceneDelegate = self`，就能在 SwiftUI / UIKit 这一侧拿到完整的 "页面骨架 → 加载中 → 渲染就绪 → 错误兜底"四个时机。
 
 ### 1.3 加载场景的同时支持传参
 
-第四章介绍的 `mid`、`pointId`、`courtFlipped` 这些值都需要在场景启动时就告知客户端，
-原本只能在场景启动后再用 JsbBridge 异步发——慢半拍。`CocosLoadSceneConfig` 增加了
-`params` 字段：
+第四章介绍的 `mid`、`pointId`、`courtFlipped` 这些值都需要在场景启动时就告知客户端，原本只能在场景启动后再用 JsbBridge 异步发——慢半拍。`CocosLoadSceneConfig` 增加了 `params` 字段：
 
 ```objc
 // cocos-engine/native/cocos/platform/ios/Headers/CocosCreator.h:19
@@ -230,8 +209,7 @@ public loadScene (sceneName, onProgressOrOnLaunched?, onLaunchedOrOnUnloaded?, o
 @end
 ```
 
-底层把这个 dict 直接 JSON 序列化拼进 `SceneManager.load(sceneName, bundle, jsonString)`
-调用串里——也就是说 **params 是一条 ObjC → JS 的同步参数通道**，场景脚本第一帧就能拿到：
+底层把这个 dict 直接 JSON 序列化拼进 `SceneManager.load(sceneName, bundle, jsonString)` 调用串里——也就是说 **params 是一条 ObjC → JS 的同步参数通道**，场景脚本第一帧就能拿到：
 
 <details>
 <summary>CocosCreator.mm — loadScript 拼接</summary>
@@ -257,11 +235,7 @@ public loadScene (sceneName, onProgressOrOnLaunched?, onLaunchedOrOnUnloaded?, o
 
 ### 1.4 `JsbBridgeWrapper` 内存语义修复 
 
-`loadScene` 改完之后，业务侧出现了零星的 listener 多次触发 / 触发后 crash 的情况，
-根因是 `OnScriptEventListener`（一个 Objective-C block）在 `addScriptEventListener:` 里
-被当成可"按指针比较"的对象，但 ARC / MRR 下 block 拷贝后地址可能变化。修法是引入
-一个 `JsbScriptListenerHolder` 包装类，**同时持有原始指针（用作去重 key）和拷贝
-后的 callback（用作实际调用）**：
+`loadScene` 改完之后，业务侧出现了零星的 listener 多次触发 / 触发后 crash 的情况，根因是 `OnScriptEventListener`（一个 Objective-C block）在 `addScriptEventListener:` 里被当成可"按指针比较"的对象，但 ARC / MRR 下 block 拷贝后地址可能变化。修法是引入一个 `JsbScriptListenerHolder` 包装类，**同时持有原始指针（用作去重 key）和拷贝后的 callback（用作实际调用）**：
 
 <details>
 <summary>JsbBridgeWrapper.mm — JsbScriptListenerHolder 内存语义修复</summary>
@@ -302,9 +276,7 @@ public loadScene (sceneName, onProgressOrOnLaunched?, onLaunchedOrOnUnloaded?, o
 
 </details>
 
-两个细节值得单独点出来：① `original` 用 `assign` 不持有，只做去重比较；② `triggerEvent`
-里用拷贝的 snapshot 遍历——Cocos 业务很容易在收到事件后又调 `removeScriptEventListener`，
-不快照的话遍历中改数组直接 crash。
+两个细节值得单独点出来：① `original` 用 `assign` 不持有，只做去重比较；② `triggerEvent` 里用拷贝的 snapshot 遍历——Cocos 业务很容易在收到事件后又调 `removeScriptEventListener`，不快照的话遍历中改数组直接 crash。
 
 > **关于 `assign` 去重方案的局限**：这个写法能跑通的前提是调用方每次传入同一个
 > block 变量的地址不变。但在 ARC 下，同一个逻辑 block 被拷贝到堆之后地址会变，
@@ -323,14 +295,9 @@ public loadScene (sceneName, onProgressOrOnLaunched?, onLaunchedOrOnUnloaded?, o
 
 ## 二、MagicDanmaku 层：3D 球场核心业务
 
-3D 球场的大头都在这里，代码全部位于 `assets/tennis/resources/src/scripts/`。
-本章只讲业务逻辑——也就是 Native 推送的 Script 怎么一路驱动到屏幕上的球员动作；
-为了在中低端机上稳住 30 / 60 fps 做的一整轮性能优化（VAT、材质合并、减面、纹理压缩、
-shader 边线…）独立成篇放到
-[3D球场项目 (六)：客户端工程化与优化](../part-six/) 里。
+3D 球场的大头都在这里，代码全部位于 `assets/tennis/resources/src/scripts/`。本章只讲业务逻辑——也就是 Native 推送的 Script 怎么一路驱动到屏幕上的球员动作；为了在中低端机上稳住 30 / 60 fps 做的一整轮性能优化（VAT、材质合并、减面、纹理压缩、 shader 边线…）独立成篇放到 [3D球场项目 (六)：客户端工程化与优化](../part-six/) 里。
 
-整个客户端的数据流是一个 **单向漏斗**：原始 Script JSON → 队列编排 → 状态机 → Handler
-执行 → 渲染。下面是主图：
+整个客户端的数据流是一个 **单向漏斗**：原始 Script JSON → 队列编排 → 状态机 → Handler 执行 → 渲染。下面是主图：
 
 <div class="arch-diagram dataflow">
 
@@ -451,16 +418,13 @@ private async _onBundlesLoaded(): Promise<void> {
 
 </details>
 
-iOS 侧也配了分阶段埋点：`onFirstFrameRendered` 上报 `first_frame_time`，并同时上报
-`bundle_load_time`（`InMatchTop3DLiveView` 的 `loadTimeReport`），所以这次优化不是“体感变快”，
-而是能明确拆出“**首屏可见时间**”和“**全量资源就绪时间**”两条曲线。
+iOS 侧也配了分阶段埋点：`onFirstFrameRendered` 上报 `first_frame_time`，并同时上报 `bundle_load_time`（`InMatchTop3DLiveView` 的 `loadTimeReport`），所以这次优化不是“体感变快”，而是能明确拆出“**首屏可见时间**”和“**全量资源就绪时间**”两条曲线。
 
 按线上统计口径，拆包 + 分阶段加载把首屏加载从 **1.5s 降到 500ms**，约 **67%** 提升。
 
 ### 2.1 数据流：DataManager → ScenePlayer → GameController
 
-服务端按第四章的双段式投递推下来的 JSON，进 Cocos 之前先经过 Native 容器，再通过
-JSBridge 传给 `DataManager.receiveRawData()`。这里有四路输入，按优先级写：
+服务端按第四章的双段式投递推下来的 JSON，进 Cocos 之前先经过 Native 容器，再通过 JSBridge 传给 `DataManager.receiveRawData()`。这里有四路输入，按优先级写：
 
 <details>
 <summary>DataManager.ts — receiveRawData 四路输入</summary>
@@ -491,8 +455,7 @@ public receiveRawData(rawData: RawServerData): void {
 
 </details>
 
-四路输入最终统一塞进一个 **按 `seq` 升序的队列**——`ROUND` 项和 `COMMAND` 项混排。
-ScenePlayer 这一侧拿队列只看一件事：当前 `seq` 是否到了，到了就 `getNextItem()`。
+四路输入最终统一塞进一个 **按 `seq` 升序的队列**——`ROUND` 项和 `COMMAND` 项混排。 ScenePlayer 这一侧拿队列只看一件事：当前 `seq` 是否到了，到了就 `getNextItem()`。
 
 队列里的 `RoundData` 又是若干 `Chapter` 的容器（章节模型见第四章）：
 
@@ -544,11 +507,9 @@ private _playCurrentChapter(): void {
 
 </details>
 
-每一个 `_play*Chapter` 内部都做同一件事——构造 context，再 `gameController.changeState(...)`：
-**ScenePlayer 是"导演"，但它不直接动球员，全部转给 GameController 的状态机执行**。
+每一个 `_play*Chapter` 内部都做同一件事——构造 context，再 `gameController.changeState(...)`： **ScenePlayer 是"导演"，但它不直接动球员，全部转给 GameController 的状态机执行**。
 
-执行完一个状态后，GameController 会反向通过 `notifyStateEvent` 触发 ScenePlayer 的
-回调，回调里调下一个章节，形成闭环：
+执行完一个状态后，GameController 会反向通过 `notifyStateEvent` 触发 ScenePlayer 的回调，回调里调下一个章节，形成闭环：
 
 ```mermaid
 sequenceDiagram
@@ -699,8 +660,7 @@ State 全集和职责：
 
 ### 2.3 Handler：每一步的真正业务执行者
 
-`State.onEnter` 里几乎都在创建对应的 `Handler` 然后委托给它。Handler 里才会真的调
-`QSPlayerController` 让球员跑、调 `QSBallTraceController` 让球飞。
+`State.onEnter` 里几乎都在创建对应的 `Handler` 然后委托给它。Handler 里才会真的调 `QSPlayerController` 让球员跑、调 `QSBallTraceController` 让球飞。
 
 **ServeHandler**（发球流程）分四步执行，全部异步：
 
@@ -724,8 +684,7 @@ public startServe(server, receiver, context): void {
 
 </details>
 
-**RallyHandler**（多拍循环）干两件事：算下一个击球点的世界坐标，算球的飞行时间。
-其中击球点偏移用了一张超简单的查找表——根据"哪一边球场 × 正手/反手"四象限取值：
+**RallyHandler**（多拍循环）干两件事：算下一个击球点的世界坐标，算球的飞行时间。其中击球点偏移用了一张超简单的查找表——根据"哪一边球场 × 正手/反手"四象限取值：
 
 ```typescript
 // Game/Handlers/RallyHandler.ts:264
@@ -741,9 +700,7 @@ private _getHitPositionOffset(animationName: string, player: GamePlayerInfo): Ve
 }
 ```
 
-**球飞行时间** 是这套系统里最容易出 bug 的地方——画面要求"球到达 = 球员跑到位 +
-挥拍到 hit 关键帧"。差一点点就出现"球先到，球员还在跑"或"球员挥空拍球才慢悠悠飞过来"。
-线上版的算式是：
+**球飞行时间** 是这套系统里最容易出 bug 的地方——画面要求"球到达 = 球员跑到位 + 挥拍到 hit 关键帧"。差一点点就出现"球先到，球员还在跑"或"球员挥空拍球才慢悠悠飞过来"。线上版的算式是：
 
 ```
 球飞行时间 = 球员移动时间(moveTime) + 最小等待(0.05s) + 击球关键帧时间(hitKeyframeTime)
@@ -781,10 +738,7 @@ public calculateBallFlightTime(receiver, receivePosition, animationName): {...} 
 
 **(a) ACE / 双误的兼容判断**
 
-第四章里"发球分直接结束"是 HOLD STRATEGY 控制的——服务端押后 IN_PROGRESS、等
-PointConfirmed 一把推 COMPLETED。客户端拿到的是一个**只有 `SERVE` 章节、没有
-`CONCLUSION`** 的 Round。如果按"必须有 CONCLUSION 才算完整"这条规则判断，整个回合永远
-进不了完成态。修法是把"完整"改成三层降级：
+第四章里"发球分直接结束"是 HOLD STRATEGY 控制的——服务端押后 IN_PROGRESS、等 PointConfirmed 一把推 COMPLETED。客户端拿到的是一个**只有 `SERVE` 章节、没有 `CONCLUSION`** 的 Round。如果按"必须有 CONCLUSION 才算完整"这条规则判断，整个回合永远进不了完成态。修法是把"完整"改成三层降级：
 
 ```typescript
 // Model/RoundData.ts:112
@@ -816,9 +770,7 @@ if (_data.isConclusion) {  // 发球直接结束
 
 **(b) RALLY_LOOP 占位章节的退出**
 
-`newScripts` 推下来时回合还没收尾，客户端用 `RALLY_LOOP` 让球员先来回拉着别停，
-等到 `scriptCompletions` 把 `RALLY` + `CONCLUSION` 推下来再替换占位章节、播完结尾。
-DataManager 的 UPSERT[^upsert] 是统一入口：
+`newScripts` 推下来时回合还没收尾，客户端用 `RALLY_LOOP` 让球员先来回拉着别停，等到 `scriptCompletions` 把 `RALLY` + `CONCLUSION` 推下来再替换占位章节、播完结尾。 DataManager 的 UPSERT[^upsert] 是统一入口：
 
 <details>
 <summary>DataManager.ts — _upsertRound UPSERT 入口</summary>
@@ -857,13 +809,11 @@ private _upsertRound(pointId, sequence, ts, seq, isLooping): void {
 
 </details>
 
-`END_MATCH` / `PAUSE` 这两个全局指令进队列时还要顺带 **强制退出所有正在循环的回合**
-——比赛已经结束了还在 RALLY_LOOP 的话，画面会一直拉个不停（`Model/DataManager.ts:867`）。
+`END_MATCH` / `PAUSE` 这两个全局指令进队列时还要顺带 **强制退出所有正在循环的回合** ——比赛已经结束了还在 RALLY_LOOP 的话，画面会一直拉个不停（`Model/DataManager.ts:867`）。
 
 **(c) 回合超时恢复**
 
-直播链路偶尔会丢包或服务端临时卡住，结果就是某个回合一直拿不到 `CONCLUSION`，画面
-卡在 RALLY_LOOP。线上版用了一套"前向检测 + 后向恢复"：
+直播链路偶尔会丢包或服务端临时卡住，结果就是某个回合一直拿不到 `CONCLUSION`，画面卡在 RALLY_LOOP。线上版用了一套"前向检测 + 后向恢复"：
 
 <details>
 <summary>ScenePlayer.ts — 回合超时恢复</summary>
@@ -898,31 +848,21 @@ private _handleQueueUpdated(queueLength: number): void {
 
 </details>
 
-设计上有两个细节要注意：① 超时阈值是 120s，Tennis 一个 Point 的时长极端值都到不了
-这个量级；② 恢复时 **不补中间**，直接跳到队列里最新那回合——丢几个回合换稳定，比同步
-等服务端补强百倍。
+设计上有两个细节要注意：① 超时阈值是 120s，Tennis 一个 Point 的时长极端值都到不了这个量级；② 恢复时 **不补中间**，直接跳到队列里最新那回合——丢几个回合换稳定，比同步等服务端补强百倍。
 
-业务逻辑就讲到这里。这一层另一半内容——为了在中低端机上稳住帧率做的资产 + 代码两侧的
-优化（VAT、合材、减面、shader 边线、降频缓存…）抽到了
-[3D球场项目 (六)：客户端工程化与优化](../part-six/)
-里讲。
+业务逻辑就讲到这里。这一层另一半内容——为了在中低端机上稳住帧率做的资产 + 代码两侧的优化（VAT、合材、减面、shader 边线、降频缓存…）抽到了 [3D球场项目 (六)：客户端工程化与优化](../part-six/) 里讲。
 
 ---
 
 ## 三、MagicDanmaku iOS 层
 
-`MagicDanmakuiOS` 是把 §一 的 cocos-engine（`CocosView` / `CocosCreator` /
-`JsbBridgeWrapper` 等头文件）+ 业务侧需要的弹幕 / CC 通道，封装成一个 **CocoaPods
-framework** 对接 §四 业务层用。
+`MagicDanmakuiOS` 是把 §一 的 cocos-engine（`CocosView` / `CocosCreator` / `JsbBridgeWrapper` 等头文件）+ 业务侧需要的弹幕 / CC 通道，封装成一个 **CocoaPods framework** 对接 §四 业务层用。
 
-延续前面的取舍，本章只聚焦两件事——**场景加载回调怎么从引擎传到业务侧**、
-**`CocosPlayer` 在调用链里的角色**；其余工程化内容（modulemap、framework 打包、
-lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到了第六章。
+延续前面的取舍，本章只聚焦两件事——**场景加载回调怎么从引擎传到业务侧**、 **`CocosPlayer` 在调用链里的角色**；其余工程化内容（modulemap、framework 打包、 lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到了第六章。
 
 ### 3.1 场景加载回调演化：从 Notification[^notification] 到 SceneDelegate[^scene-delegate] 再回退
 
-`CocosPlayer` 是 `MagicDanmakuiOS` 这个 pod 里直接对外的播放器封装。围绕"场景加载完成"
-这个回调，这一轮迭代经历了"改代理 → 回滚 → 上抛"：
+`CocosPlayer` 是 `MagicDanmakuiOS` 这个 pod 里直接对外的播放器封装。围绕"场景加载完成" 这个回调，这一轮迭代经历了"改代理 → 回滚 → 上抛"：
 
 1. **第一阶段（改代理）**：从 NSNotification 切到 `CocosViewSceneDelegate` 代理——点对点、
    生命周期跟 view 走、四阶段回调更结构化；
@@ -932,15 +872,11 @@ lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到�
    "场景就绪"上抛到 §四 业务层 `QS3DCourtViewController` 自己实现
    `CocosViewSceneDelegate` 来收。
 
-工程教训：**当一个抽象同时服务多个上游消费者，往哪一层放回调要看消费者本身**。
-`MagicDanmakuiOS` 既要服务 iOS 业务层（腾讯体育 App，纯 Swift），又要服务 KMM[^kmm]
-那条线（多平台），就不适合把 OC 协议写死在里面——下放到具体业务消费者反而更灵活。
+工程教训：**当一个抽象同时服务多个上游消费者，往哪一层放回调要看消费者本身**。 `MagicDanmakuiOS` 既要服务 iOS 业务层（腾讯体育 App，纯 Swift），又要服务 KMM[^kmm] 那条线（多平台），就不适合把 OC 协议写死在里面——下放到具体业务消费者反而更灵活。
 
 ### 3.2 业务承接：`CocosPlayer` 的角色
 
-整套 iOS 层最关键的对外类是 `CocosPlayer`——它在调用链里夹在业务层
-`QS3DCourtViewController`（§四）和 cocos-engine（§一）之间，把弹幕场景需要的"播放
-控制、消息通道、热更新、tick 信号量"等都一并打包：
+整套 iOS 层最关键的对外类是 `CocosPlayer`——它在调用链里夹在业务层 `QS3DCourtViewController`（§四）和 cocos-engine（§一）之间，把弹幕场景需要的"播放控制、消息通道、热更新、tick 信号量"等都一并打包：
 
 ```objc
 // MagicDanmakuiOS/Classes/CocosPlayer.m:36（实例字段精简）
@@ -954,8 +890,7 @@ lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到�
 @end
 ```
 
-§3.1 提到的那次回滚把"等场景就绪再 flush 命令"那套机制撤掉之后，`CocosPlayer`
-里的初始化序列变成**最直白的"创建 view → 立刻发命令"**：
+§3.1 提到的那次回滚把"等场景就绪再 flush 命令"那套机制撤掉之后，`CocosPlayer` 里的初始化序列变成**最直白的"创建 view → 立刻发命令"**：
 
 <details>
 <summary>CocosPlayer.m — configCocosView 初始化序列</summary>
@@ -979,15 +914,9 @@ lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到�
 
 </details>
 
-三个 `send*` 调用合起来给 §二 的 JS 业务代码提供完整的 "时间同步 + 日志通道 + 资源包
-指纹" 上下文。回滚后的版本不再做"等就绪再 flush"——`createWithRenderView` 一返回就同步
-发，靠 §一 §1.3 介绍的 `SceneManager.load(name, bundle, jsonString)` 机制以及引擎
-内部消息队列保证早发的消息不会丢。复杂度从 iOS 容器层下沉到了引擎层。
+三个 `send*` 调用合起来给 §二 的 JS 业务代码提供完整的 "时间同步 + 日志通道 + 资源包指纹" 上下文。回滚后的版本不再做"等就绪再 flush"——`createWithRenderView` 一返回就同步发，靠 §一 §1.3 介绍的 `SceneManager.load(name, bundle, jsonString)` 机制以及引擎内部消息队列保证早发的消息不会丢。复杂度从 iOS 容器层下沉到了引擎层。
 
-从 §四 业务层的角度看，**`CocosPlayer` 这条路径主要是给老的弹幕场景用的**——网球
-3D 球场链路 `QS3DCourtViewController` 直接面向 cocos-engine 的 `CocosCreator` /
-`CocosView` / `JsbBridgeWrapper`，并不经 `CocosPlayer`。两条路径并存，这也是
-`MagicDanmakuiOS` 在 modulemap 里把 `CocosPlayer` 和裸引擎符号都对外导出的原因。
+从 §四 业务层的角度看，**`CocosPlayer` 这条路径主要是给老的弹幕场景用的**——网球 3D 球场链路 `QS3DCourtViewController` 直接面向 cocos-engine 的 `CocosCreator` / `CocosView` / `JsbBridgeWrapper`，并不经 `CocosPlayer`。两条路径并存，这也是 `MagicDanmakuiOS` 在 modulemap 里把 `CocosPlayer` 和裸引擎符号都对外导出的原因。
 
 ### 3.3 待补的子题
 
@@ -1008,8 +937,7 @@ lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到�
 
 ## 四、业务层
 
-业务层是腾讯体育 App 内的"3D 球场页面"——它把 §一 的 Cocos 容器、§二 的 Script 渲染、
-§三 的 iOS 桥接全部包成一个标准的 SwiftUI 视图，扔到比赛页就能用。代码组织在两个目录：
+业务层是腾讯体育 App 内的"3D 球场页面"——它把 §一 的 Cocos 容器、§二 的 Script 渲染、 §三 的 iOS 桥接全部包成一个标准的 SwiftUI 视图，扔到比赛页就能用。代码组织在两个目录：
 
 - `Classes/Cocos/`：Cocos 容器 ViewController（`QS3DCourtViewController` +
   `MagicDanmakuViewController`），是 §三 iOS 层的具体落地；
@@ -1062,14 +990,11 @@ lipo 架构冲突、A11 设备 crash、引擎子模块滚动更新）都搬到�
   </div>
 </div>
 
-整套架构的核心是 **Broker[^broker] 模式**：`QS3DCourtEventBroker` 作为 SwiftUI 视图层和
-UIKit ViewController 的中介，**双向解耦**——上层视图只跟 Broker 打交道，
-ViewController 也只把 delegate 指向 Broker，谁都不直接依赖谁。
+整套架构的核心是 **Broker[^broker] 模式**：`QS3DCourtEventBroker` 作为 SwiftUI 视图层和 UIKit ViewController 的中介，**双向解耦**——上层视图只跟 Broker 打交道， ViewController 也只把 delegate 指向 Broker，谁都不直接依赖谁。
 
 ### 4.2 SwiftUI 容器：UIViewControllerRepresentable[^uiviewcontrollerrepresentable]
 
-`QS3DCourtSwiftUIView` 是一个标准的 `UIViewControllerRepresentable`，把 §三 的
-`QS3DCourtViewController` 包成 SwiftUI 视图：
+`QS3DCourtSwiftUIView` 是一个标准的 `UIViewControllerRepresentable`，把 §三 的 `QS3DCourtViewController` 包成 SwiftUI 视图：
 
 <details>
 <summary>QS3DCourtSwiftUIView.swift — UIViewControllerRepresentable</summary>
@@ -1131,8 +1056,7 @@ public func bind(to viewController: QS3DCourtViewController) {
 
 ### 4.3 顶层视图：`InMatchTop3DLiveView`
 
-`InMatchTop3DLiveView` 把 Cocos View、悬浮控件、比分牌、解说滚条按 SwiftUI 的方式
-拼装起来，并通过 `.onReceive` 订阅 Broker 的事件流：
+`InMatchTop3DLiveView` 把 Cocos View、悬浮控件、比分牌、解说滚条按 SwiftUI 的方式拼装起来，并通过 `.onReceive` 订阅 Broker 的事件流：
 
 <details>
 <summary>InMatchTop3DLiveView.swift — body 视图拼装</summary>
@@ -1163,8 +1087,7 @@ var body: some View {
 
 </details>
 
-事件分发用的是 **rawValue 转枚举 + switch** 的写法，事件名集合就是 §二 客户端往上推的
-那一套：
+事件分发用的是 **rawValue 转枚举 + switch** 的写法，事件名集合就是 §二 客户端往上推的那一套：
 
 <details>
 <summary>InMatchTop3DLiveView.swift — handleCourtEvent 事件分发</summary>
@@ -1189,8 +1112,7 @@ private func handleCourtEvent(_ event: QS3DCourtEventBroker.CocosEvent) {
 
 </details>
 
-`CocosListenableEvent` 这个 String 枚举本身就是上下游的契约（PartFour 服务端 → §二
-客户端 → 业务层 SwiftUI），所有事件名都集中在这里：
+`CocosListenableEvent` 这个 String 枚举本身就是上下游的契约（PartFour 服务端 → §二客户端 → 业务层 SwiftUI），所有事件名都集中在这里：
 
 <details>
 <summary>TennisMatchUtils.swift — CocosListenableEvent 枚举</summary>
@@ -1225,8 +1147,7 @@ func addAllCocosListenableEvents() {
 
 ### 4.4 Broker 事件中枢：用 Combine 把 delegate 拉平成 Publisher[^publisher]
 
-`QS3DCourtEventBroker` 同时实现 `QS3DCourtViewControllerDelegate` 和
-`ObservableObject`——往上是 SwiftUI 友好的 `Publisher`，往下是传统的 OC delegate：
+`QS3DCourtEventBroker` 同时实现 `QS3DCourtViewControllerDelegate` 和 `ObservableObject`——往上是 SwiftUI 友好的 `Publisher`，往下是传统的 OC delegate：
 
 <details>
 <summary>QS3DCourtEventBroker.swift — CocosEvent 定义</summary>
@@ -1253,8 +1174,7 @@ class QS3DCourtEventBroker: NSObject, ObservableObject, QS3DCourtViewControllerD
 
 </details>
 
-订阅端的 helper 把"按事件名筛选 + 在指定线程派发"封装得很简洁，三个重载分别接 `String`
-/ `CourtEventType` / `CocosListenableEvent`：
+订阅端的 helper 把"按事件名筛选 + 在指定线程派发"封装得很简洁，三个重载分别接 `String` / `CourtEventType` / `CocosListenableEvent`：
 
 <details>
 <summary>QS3DCourtEventBroker.swift — onEvent 订阅 helper</summary>
@@ -1306,16 +1226,11 @@ func dispatch(event: CourtEventType, param: [AnyHashable: Any]? = nil) {
 
 </details>
 
-注意 `onScriptMessage`——它就是 §二 §2.1.1 那个 `DataManager.receiveRawData` 的入口：
-当客户端因为长链断开而调 `onCurrentRoundNotCompleted` 时，业务层会去后端拉补偿数据，
-拉到后通过 `dispatch(event: .onScriptMessage, param: 序列化后的脚本)` 灌回 Cocos，
-形成 §二 §2.1.4 (c) 描述的"队列更新 → 跳到最新一回合"闭环。
+注意 `onScriptMessage`——它就是 §二 §2.1.1 那个 `DataManager.receiveRawData` 的入口：当客户端因为长链断开而调 `onCurrentRoundNotCompleted` 时，业务层会去后端拉补偿数据，拉到后通过 `dispatch(event: .onScriptMessage, param: 序列化后的脚本)` 灌回 Cocos，形成 §二 §2.1.4 (c) 描述的"队列更新 → 跳到最新一回合"闭环。
 
 ### 4.5 悬浮控件：UIKit `hitTest`[^hit-test] 实现点击穿透
 
-球场上的"静音 / 切音色 / 恢复机位"三个按钮叠在 Cocos View 之上，但用户点空白处时
-**不应该被业务层拦截**——拖动球场视角是 Cocos 自己处理的。这个 "按钮拦截 + 空白穿透"
-用 UIKit 的 `hitTest` 实现得最干净：
+球场上的"静音 / 切音色 / 恢复机位"三个按钮叠在 Cocos View 之上，但用户点空白处时 **不应该被业务层拦截**——拖动球场视角是 Cocos 自己处理的。这个 "按钮拦截 + 空白穿透" 用 UIKit 的 `hitTest` 实现得最干净：
 
 <details>
 <summary>CourtContainerControlOverlay.swift — hitTest 穿透</summary>
@@ -1365,9 +1280,7 @@ override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
 
 ### 4.6 Cocos 容器 VC：`QS3DCourtViewController`
 
-§三 我们留了 TODO，这一节正好讲清楚。`QS3DCourtViewController` 是个标准的
-`UIViewController`，构造器接受 §一 §1.3 提到的 `sceneName / resHubKey /
-mainBundleName / bundleNameOrPath / params`：
+§三 我们留了 TODO，这一节正好讲清楚。`QS3DCourtViewController` 是个标准的 `UIViewController`，构造器接受 §一 §1.3 提到的 `sceneName / resHubKey / mainBundleName / bundleNameOrPath / params`：
 
 <details>
 <summary>QS3DCourtViewController.swift — init 构造器</summary>
@@ -1425,8 +1338,7 @@ override func viewDidLoad() {
 
 </details>
 
-真正调引擎是 `loadScene`，**`extParams` 在这里被规整成 String key 的 dict 传给
-`CocosLoadSceneConfig`**——回扣到 §一 §1.3 的 ObjC → JS 参数通道：
+真正调引擎是 `loadScene`，**`extParams` 在这里被规整成 String key 的 dict 传给 `CocosLoadSceneConfig`**——回扣到 §一 §1.3 的 ObjC → JS 参数通道：
 
 <details>
 <summary>QS3DCourtViewController.swift — loadScene</summary>
@@ -1465,8 +1377,7 @@ private func loadScene(_ path: String?, isRemote: Bool) {
 
 </details>
 
-`CocosViewSceneDelegate` 四个回调都在 `QS3DCourtViewController` extension 里收口
-（§一 §1.2）：
+`CocosViewSceneDelegate` 四个回调都在 `QS3DCourtViewController` extension 里收口 （§一 §1.2）：
 
 <details>
 <summary>QS3DCourtViewController.swift — CocosViewSceneDelegate 回调</summary>
@@ -1505,8 +1416,7 @@ extension QS3DCourtViewController: CocosViewSceneDelegate {
 
 </details>
 
-JSBridge 订阅和派发的关键代码——**JSB 回调始终在主线程执行，所以用 `weak self +
-MainActor.assumeIsolated` 安全访问 isolated 状态，再转给 delegate**：
+JSBridge 订阅和派发的关键代码——**JSB 回调始终在主线程执行，所以用 `weak self + MainActor.assumeIsolated` 安全访问 isolated 状态，再转给 delegate**：
 
 <details>
 <summary>QS3DCourtViewController.swift — addCocosEventListener + dispatchEvent</summary>
@@ -1545,8 +1455,7 @@ MainActor.assumeIsolated` 安全访问 isolated 状态，再转给 delegate**：
 
 </details>
 
-清理流程是 **解 listener → pause → close**，三步必须按这个顺序——pause 在 close 前是
-为了让定时器先停下、避免渲染指令打到已释放的 view 上：
+清理流程是 **解 listener → pause → close**，三步必须按这个顺序——pause 在 close 前是为了让定时器先停下、避免渲染指令打到已释放的 view 上：
 
 <details>
 <summary>QS3DCourtViewController.swift — cleanUp 清理流程</summary>
@@ -1628,21 +1537,18 @@ sequenceDiagram
 
 ### 4.8 `MagicDanmakuViewController`：弹幕场景的特化
 
-`MagicDanmakuViewController` 是 `QS3DCourtViewController` 的子类，专门给"弹幕 + 3D
-球场"场景用。它在父类基础上额外：
+`MagicDanmakuViewController` 是 `QS3DCourtViewController` 的子类，专门给"弹幕 + 3D 球场"场景用。它在父类基础上额外：
 
 1. 把 view / contentView 背景设成透明（弹幕场景下面要透 video）；
 2. 注册 `CCNativeChannel` 的三个回调（`errorReport` / `clickConsumeResult` /
    `canvasClipOptimalRequest`）；
 3. 进出页面时把 `playerEventType` 切成 resume / pause，让 Cocos 业务脚本知道播放器状态。
 
-它**不在网球 3D 球场链路里**，只是同一套 Cocos 容器的另一种使用形态。本系列前几篇讲的
-都是网球链路（用 `QS3DCourtViewController` 直接接），这里点一下名留个索引就够。
+它**不在网球 3D 球场链路里**，只是同一套 Cocos 容器的另一种使用形态。本系列前几篇讲的都是网球链路（用 `QS3DCourtViewController` 直接接），这里点一下名留个索引就够。
 
 ### 4.9 业务层小结
 
-业务层这一层做的事情，可以浓缩成一句话：**用 SwiftUI 的方式把一个 UIKit
-ViewController 包装好 + 用 Combine 把 OC delegate 拉平成 Publisher**。
+业务层这一层做的事情，可以浓缩成一句话：**用 SwiftUI 的方式把一个 UIKit ViewController 包装好 + 用 Combine 把 OC delegate 拉平成 Publisher**。
 
 值得记一笔的设计决策：
 
@@ -1677,24 +1583,6 @@ PartFive 走完了客户端"功能正确"这一半：
 - **业务层** 用 SwiftUI + Combine + Broker 模式把 UIKit ViewController 抹平成
   SwiftUI 友好的组件，事件流双向解耦。
 
-另一半——"性能可接受 + 工程化稳定"——所有改动都在
-[3D球场项目 (六)：客户端工程化与优化](../part-six/)
-里：modulemap / framework 打包、A11 设备 crash 修复、OpenAL 退出期保护、Swift
-友好标注、VAT、合材、减面、shader 边线……两篇合起来，3D 球场客户端的工程闭环才算
-完整。
+另一半——"性能可接受 + 工程化稳定"——所有改动都在 [3D球场项目 (六)：客户端工程化与优化](../part-six/) 里：modulemap / framework 打包、A11 设备 crash 修复、OpenAL 退出期保护、Swift 友好标注、VAT、合材、减面、shader 边线……两篇合起来，3D 球场客户端的工程闭环才算完整。
 
-[^delegate]: Delegate（委托）是 iOS 常见回调模式：被委托方通过协议把事件回传给持有方。
-[^jsbridge]: JSBridge 是 Native 与 JavaScript 的消息桥，负责跨语言传事件/参数。
-[^swiftui]: SwiftUI 是 Apple 的声明式 UI 框架，通过状态驱动视图刷新。
-[^uikit]: UIKit 是 iOS 传统界面框架，以 UIViewController 生命周期和事件分发为核心。
-[^fire-and-forget]: fire-and-forget 指“发起后不等待结果”的调用方式，调用方不阻塞也不追踪回执。
-[^upsert]: UPSERT 指“存在则更新，不存在则插入”的写入策略。
-[^notification]: NSNotification 是 iOS 的广播通知机制，适合多订阅者事件分发。
-[^scene-delegate]: SceneDelegate 在本文语境是 `CocosViewSceneDelegate`，用于场景加载四阶段回调。
-[^kmm]: KMM（Kotlin Multiplatform Mobile）用于跨平台共享业务代码（如 iOS + Android）。
-[^combine]: Combine 是 Apple 的响应式编程框架，提供 Publisher/Subscriber 数据流。
-[^broker]: Broker（中介）模式由中间层转发消息，降低上下游直接耦合。
-[^uiviewcontrollerrepresentable]: `UIViewControllerRepresentable` 是 SwiftUI 与 UIKit 的桥接协议，用于在 SwiftUI 中承载 UIViewController。
-[^environmentobject]: `@EnvironmentObject` 是 SwiftUI 的依赖注入方式，可在视图树中共享对象。
-[^publisher]: Publisher 是 Combine 的数据发布端，订阅方可响应异步事件流。
-[^hit-test]: `hitTest(_:with:)` 用于决定触摸事件命中哪个视图，可实现“空白穿透、控件可点”。
+[^delegate]: Delegate（委托）是 iOS 常见回调模式：被委托方通过协议把事件回传给持有方。 [^jsbridge]: JSBridge 是 Native 与 JavaScript 的消息桥，负责跨语言传事件/参数。 [^swiftui]: SwiftUI 是 Apple 的声明式 UI 框架，通过状态驱动视图刷新。 [^uikit]: UIKit 是 iOS 传统界面框架，以 UIViewController 生命周期和事件分发为核心。 [^fire-and-forget]: fire-and-forget 指“发起后不等待结果”的调用方式，调用方不阻塞也不追踪回执。 [^upsert]: UPSERT 指“存在则更新，不存在则插入”的写入策略。 [^notification]: NSNotification 是 iOS 的广播通知机制，适合多订阅者事件分发。 [^scene-delegate]: SceneDelegate 在本文语境是 `CocosViewSceneDelegate`，用于场景加载四阶段回调。 [^kmm]: KMM（Kotlin Multiplatform Mobile）用于跨平台共享业务代码（如 iOS + Android）。 [^combine]: Combine 是 Apple 的响应式编程框架，提供 Publisher/Subscriber 数据流。 [^broker]: Broker（中介）模式由中间层转发消息，降低上下游直接耦合。 [^uiviewcontrollerrepresentable]: `UIViewControllerRepresentable` 是 SwiftUI 与 UIKit 的桥接协议，用于在 SwiftUI 中承载 UIViewController。 [^environmentobject]: `@EnvironmentObject` 是 SwiftUI 的依赖注入方式，可在视图树中共享对象。 [^publisher]: Publisher 是 Combine 的数据发布端，订阅方可响应异步事件流。 [^hit-test]: `hitTest(_:with:)` 用于决定触摸事件命中哪个视图，可实现“空白穿透、控件可点”。

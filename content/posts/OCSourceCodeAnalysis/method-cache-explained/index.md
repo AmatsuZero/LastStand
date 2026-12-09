@@ -7,8 +7,6 @@ tags = ['Objective-C', 'Runtime', '源码分析']
 categories = ['iOS开发']
 +++
 
-# objc4 方法缓存 cache_t / bucket_t 技术讲解
-
 本文基于当前仓库中的 `runtime/objc-cache.mm`、 `runtime/objc-runtime-new.h`、`runtime/objc-runtime-new.mm` 以及 cache flush 相关测试，说明 Objective-C runtime 如何把一次慢速方法查找变成后续的快速 `objc_msgSend` cache hit。
 
 ## 一、方法缓存的作用

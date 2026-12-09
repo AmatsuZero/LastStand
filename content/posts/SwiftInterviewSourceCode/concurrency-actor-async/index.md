@@ -7,8 +7,6 @@ categories = ['iOS开发']
 weight = 4
 +++
 
-# Swift 面试：并发、async/await 与 Actor 源码解析
-
 Swift Concurrency 面试经常从 `async/await` 问起，但真正的重点是：**Task 是结构化并发的执行单元，await 是显式暂停点，Actor 通过隔离和串行执行器保护状态，Sendable 则约束跨并发边界传递的数据。**
 
 这篇文章按面试题展开，把结论落到 Swift 标准库和编译器源码里的 Actor、GlobalActor、MainActor、AsyncLet、TaskGroup、Sendable 和 ActorIsolation。
