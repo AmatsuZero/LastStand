@@ -23,7 +23,10 @@ LastStand/
 ├── public/               # Hugo 构建产物（`hugo` 命令生成）
 ├── scripts/
 │   ├── obsidian-vault/   # 知识库导出器与测试
-│   └── syndicate/        # 对外发布工具（见「同步到掘金」）
+│   ├── syndicate/        # 对外发布工具（见「同步到掘金」）
+│   ├── ecool/            # ecool 站点文章导入器（macOS 本地工具）
+│   ├── ecool-experiences/# 经验栏目导入器
+│   └── ecool-topics/     # 专题栏目导入器
 ├── package.json          # npm workspace 根（统一管理 Node 工具依赖）
 ├── package-lock.json     # 统一锁文件
 ├── .nvmrc                # Node 版本（22）
@@ -47,6 +50,19 @@ hugo new content posts/MyArticle/index.md
 ```
 
 文章默认 `draft = true`，发布前请改为 `false`。
+
+### Node 工具（npm workspace）
+
+`scripts/` 下的 Node 工具统一由根 `package.json` 的 workspace 管理，共享 `package-lock.json` 与提升后的 `node_modules/`；新增工具只需在 `workspaces` 加一个子包目录（子包只声明自身依赖，`type: module` 用 `.js` 后缀）：
+
+```bash
+npm ci --ignore-scripts   # 安装所有 workspace 依赖
+npm test                  # 跑全部 workspace 测试
+```
+
+CI 的 Syndicate checks 步骤只做离线检查（装依赖 + 测试 + `status --check`），**不发文章、不带凭证**。
+
+> **平台限制**：`scripts/ecool/importer.js` 用 macOS 专属的 `renameatx_np`（`RENAME_EXCL | RENAME_NOFOLLOW_ANY`）做防竞态的原子目录提交，Linux 无等价 API。依赖这条路径的 9 个测试在非 macOS 上会自动跳过；其余测试照跑。该导入器是 macOS 本地工具（依赖浏览器 CDP 会话），无需在 Linux 上做跨平台改造。
 
 ---
 
