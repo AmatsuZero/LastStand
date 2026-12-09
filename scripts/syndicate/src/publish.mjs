@@ -1,0 +1,137 @@
+import { saveEntry } from './manifest.mjs';
+import { randomBytes } from 'node:crypto';
+import { writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import os from 'node:os';
+import path from 'node:path';
+
+const run = promisify(execFile);
+const NONCE_KEY = 'nonce=';
+
+function newNonce() {
+  return randomBytes(8).toString('hex');
+}
+
+// 设计 v4 §5：「正文可回读，可嵌标记核对」。nonce 载体用 HTML 注释，
+// 随正文一起发给 createDraft，重跑时从 draft 的 mark_content 回读认领。
+// HTML 注释能否原样留在掘金 mark_content 尚未真发验证（§11），
+// 因此单独隔离成函数：真发前若标记被吞，只改这里，不动状态机。
+export function injectNonce(markdown, nonce) {
+  return `<!-- syndicate:${NONCE_KEY}${nonce} -->\n\n${markdown ?? ''}`;
+}
+
+export function hasNonce(markdown, nonce) {
+  return typeof markdown === 'string' && markdown.includes(`${NONCE_KEY}${nonce}`);
+}
+
+/**
+ * 首次发布状态机：selected → creating → drafted → publishing → published。
+ *
+ * 不变量（设计 v4 §7）：
+ * - 任何远端写之前，先把目标 phase 原子落盘；远端写成功后立即再落盘。
+ * - create 非幂等：超时后服务端可能已建草稿。每次都先凭 nonce 远端核对，
+ *   已有则认领、没有才创建，绝不盲重试。
+ *
+ * 范围：本任务只覆盖首次发布。更新链
+ * （published → updating → republishing → published）留待 Task 6。
+ * article publish 的幂等性 spike 未真发验证（§11），若 publish 已提交但
+ * 落盘前崩溃，重跑会再次 publish —— 这是已知待真发前确认项，不在此掩盖。
+ */
+export async function publishEntry({ dir, entry, client, markdown = '' }) {
+  // 1. 写前落盘：nonce + phase=creating。崩溃后凭磁盘上的 nonce 恢复。
+  if (!entry.nonce) entry.nonce = newNonce();
+  entry.phase = 'creating';
+  await saveEntry(dir, entry);
+
+  // 2. 远端核对（凭 nonce）：认领已有草稿，或创建带 nonce 标记的新草稿。
+  const drafts = await client.listDrafts();
+  const existing = drafts.find((d) => hasNonce(d.mark_content, entry.nonce));
+  if (existing) {
+    entry.draft_id = existing.id;
+  } else {
+    // entry.overrides 承载 title/brief/category/tags 等元数据（CLI 必填项）。
+    const { draft_id } = await client.createDraft({
+      ...entry.overrides,
+      // 必须放在展开之后：overrides 不能覆盖带 nonce 的正文，否则重跑无法认领草稿。
+      markdown: injectNonce(markdown, entry.nonce),
+    });
+    entry.draft_id = draft_id;
+  }
+
+  // 3. 远端写后立即原子落盘。
+  entry.phase = 'drafted';
+  await saveEntry(dir, entry);
+
+  // 4. 发布：落盘 publishing → 远端写 → 落盘 published。
+  entry.phase = 'publishing';
+  await saveEntry(dir, entry);
+  const { article_id, url } = await client.publish(entry.draft_id);
+  entry.article_id = article_id;
+  if (url) entry.url = url;
+  entry.phase = 'published';
+  await saveEntry(dir, entry);
+
+  return entry;
+}
+
+// 真实 client：薄封装 @ganzhibin/juejin-cli 的 --json 输出
+// （成功 { ok: true, data } / 失败 { ok: false, error }），接口与 fakeClient 一致。
+// 未接凭证、未真发验证（§11）：首次真发前需确认 HTML 注释形式的 nonce
+// 能随 mark_content 回读，否则只需调整上面的 injectNonce。
+export function createJuejinClient({ cwd, bin = 'juejin' } = {}) {
+  async function call(args) {
+    let stdout;
+    let stderr;
+    try {
+      ({ stdout, stderr } = await run(bin, [...args, '--json'], {
+        cwd,
+        maxBuffer: 16 * 1024 * 1024,
+      }));
+    } catch (err) {
+      throw new Error(`juejin ${args.join(' ')} 执行失败: ${err.stderr || err.message}`);
+    }
+    let payload;
+    try {
+      payload = JSON.parse(stdout);
+    } catch {
+      throw new Error(`juejin ${args.join(' ')} 输出非 JSON: ${stderr || stdout}`);
+    }
+    if (payload.ok !== true) {
+      throw new Error(`juejin ${args.join(' ')} 失败: ${payload.error?.message ?? stderr}`);
+    }
+    return payload.data;
+  }
+
+  return {
+    async listDrafts() {
+      const items = [];
+      for (let page = 1; ; page++) {
+        const data = await call(['draft', 'list', '--page', String(page), '--limit', '100']);
+        items.push(...(data.items ?? []));
+        if (!data.has_more) break;
+      }
+      return items;
+    },
+    async createDraft({ markdown, title, brief, category, tags }) {
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'syndicate-draft-'));
+      const file = path.join(dir, 'draft.md');
+      try {
+        await writeFile(file, markdown, 'utf8');
+        const args = ['draft', 'create', file];
+        if (title) args.push('--title', title);
+        if (brief) args.push('--brief', brief);
+        if (category) args.push('--category', category);
+        if (tags?.length) args.push('--tags', tags.join(','));
+        const data = await call(args);
+        return { draft_id: data.draft_id ?? data.id };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    async publish(draftId) {
+      const data = await call(['article', 'publish', '--draft', draftId]);
+      return { article_id: data.article_id, url: data.url };
+    },
+  };
+}
