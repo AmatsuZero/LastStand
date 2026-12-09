@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { normalizeMarkdown, renderMarkdown } from './markdown.mjs';
+import { normalizeMarkdown, renderMarkdown } from './markdown.js';
 
 test('renders article blocks without editor chrome or extra trailing blank lines', () => {
   const blocks = [

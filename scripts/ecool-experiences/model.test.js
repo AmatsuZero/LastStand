@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inferCompanyName, normalizeRound, parseQuestionList, questionAnchor } from './model.mjs';
+import { inferCompanyName, normalizeRound, parseQuestionList, questionAnchor } from './model.js';
 
 test('parses production round payloads and prefers selectedTitle for public questions', () => {
   const round = normalizeRound({

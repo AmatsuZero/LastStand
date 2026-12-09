@@ -9,14 +9,14 @@ import {
   archiveCurrentImages,
   extractCurrentArticle,
   selectEntry,
-} from './browser-extractor.mjs';
+} from './browser-extractor.js';
 import {
   CATEGORY_CONFIG,
   articleRelativePath,
   buildFrontmatter,
   slugify,
-} from './model.mjs';
-import { renderMarkdown } from './markdown.mjs';
+} from './model.js';
+import { renderMarkdown } from './markdown.js';
 
 const SOURCE_URL = 'https://fe.ecool.fun/knowledge-learn';
 const CHECKPOINT_RELATIVE_PATH = '.omc/state/ecool-import.json';

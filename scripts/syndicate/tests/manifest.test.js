@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, stat, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { makeId, createEntry, saveEntry, loadEntry } from '../src/manifest.mjs';
+import { makeId, createEntry, saveEntry, loadEntry } from '../src/manifest.js';
 
 // 本机 Node v26 的 TestContext 没有 tempDir()，用 mkdtemp + t.after 代替。
 async function tempDir(t) {

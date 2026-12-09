@@ -5,11 +5,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
-import { exportArticles } from './export.mjs';
-import { transform } from './transform.mjs';
-import { createEntry, listEntries, makeId, saveEntry } from './manifest.mjs';
-import { createJuejinClient, hasNonce, publishEntry } from './publish.mjs';
-import { CliError, overridesFromFlags, parseCommandArgs, validateOverrides } from './args.mjs';
+import { exportArticles } from './export.js';
+import { transform } from './transform.js';
+import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
+import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
+import { CliError, overridesFromFlags, parseCommandArgs, validateOverrides } from './args.js';
 
 const run = promisify(execFile);
 

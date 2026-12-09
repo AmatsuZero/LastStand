@@ -8,7 +8,7 @@ import {
   runBatch,
   writeArticleAtomically,
   writeSectionIndexes,
-} from './importer.mjs';
+} from './importer.js';
 
 const SOURCE_URL = 'https://fe.ecool.fun/knowledge-learn';
 

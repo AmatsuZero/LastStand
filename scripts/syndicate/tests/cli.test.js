@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCsvLine, normalizePath, validateSchema } from '../src/cli.mjs';
-import { createEntry } from '../src/manifest.mjs';
+import { parseCsvLine, normalizePath, validateSchema } from '../src/cli.js';
+import { createEntry } from '../src/manifest.js';
 
 test('parseCsvLine：引号内逗号与双引号不挤偏列位', () => {
   assert.deepEqual(

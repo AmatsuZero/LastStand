@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { importExperiences } from './importer.mjs';
-import { renderRoundArticle } from './render.mjs';
+import { importExperiences } from './importer.js';
+import { renderRoundArticle } from './render.js';
 
 async function temporary(run) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'ecool-experiences-'));

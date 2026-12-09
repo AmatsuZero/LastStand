@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBrowserApi } from './browser-api.mjs';
+import { createBrowserApi } from './browser-api.js';
 
 function fakeTab(responses, observed) {
   return {

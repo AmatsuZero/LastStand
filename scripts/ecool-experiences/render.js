@@ -1,11 +1,11 @@
-import { normalizeMarkdown } from '../ecool/markdown.mjs';
+import { normalizeMarkdown } from '../ecool/markdown.js';
 import {
   experienceSlug,
   questionAnchor,
   roundSlug,
   SOURCE_LIST_URL,
   sourceTopicUrl,
-} from './model.mjs';
+} from './model.js';
 
 const BASE_CONTENT_PATH = '/posts/frontend/interview-experiences';
 

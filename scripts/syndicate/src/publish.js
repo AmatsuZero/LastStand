@@ -1,4 +1,4 @@
-import { saveEntry } from './manifest.mjs';
+import { saveEntry } from './manifest.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';

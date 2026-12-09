@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-import { extractArticleDocument } from './browser-extractor.mjs';
-import { renderMarkdown } from './markdown.mjs';
+import { extractArticleDocument } from './browser-extractor.js';
+import { renderMarkdown } from './markdown.js';
 
 async function extractLive(tab) {
   const rawArticle = await tab.playwright.evaluate(extractArticleDocument);

@@ -8,4 +8,4 @@
 
 父页和每轮页面使用 Hugo `relref` 连接。即使两轮都叫“技术面试”，也会通过 `roundOrder` 和稳定的 `roundId` 分开，页面内提供上一轮、下一轮和返回父面经导航。
 
-入口是 `import.mjs` 导出的 `runExperienceImport({ tab, root })`。`tab` 必须来自浏览器连接，并且当前页面必须属于 `fe.ecool.fun`；接口调用通过同源浏览器会话完成，不读取或导出 Cookie。抓取 checkpoint 和接口缓存写入 `.omc/state/`（该目录已被 Git 忽略），用于中断后续跑。
+入口是 `import.js` 导出的 `runExperienceImport({ tab, root })`。`tab` 必须来自浏览器连接，并且当前页面必须属于 `fe.ecool.fun`；接口调用通过同源浏览器会话完成，不读取或导出 Cookie。抓取 checkpoint 和接口缓存写入 `.omc/state/`（该目录已被 Git 忽略），用于中断后续跑。

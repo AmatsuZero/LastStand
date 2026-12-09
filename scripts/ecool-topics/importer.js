@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { normalizeExercise } from './model.mjs';
-import { renderTagArticle } from './render.mjs';
+import { normalizeExercise } from './model.js';
+import { renderTagArticle } from './render.js';
 
 const STATE = '.omc/state/ecool-topics.json';
 const CACHE = '.omc/state/ecool-topics-cache';

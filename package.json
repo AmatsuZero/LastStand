@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.16.0" },
-  "workspaces": ["scripts/syndicate"],
+  "workspaces": [
+    "scripts/syndicate",
+    "scripts/ecool",
+    "scripts/ecool-experiences",
+    "scripts/ecool-topics"
+  ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "syndicate": "npm run syndicate --workspace laststand-syndicate --"

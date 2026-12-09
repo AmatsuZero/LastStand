@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CliError, parseCommandArgs, overridesFromFlags, validateOverrides,
   BRIEF_MIN, BRIEF_MAX, SELECT_OVERRIDE_FLAGS,
-} from '../src/args.mjs';
+} from '../src/args.js';
 
 test('parseCommandArgs：publish 只接受 --yes，位置参数照常解析', () => {
   assert.deepEqual(

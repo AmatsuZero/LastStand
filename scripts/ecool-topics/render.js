@@ -1,5 +1,5 @@
-import { normalizeMarkdown } from '../ecool/markdown.mjs';
-import { SOURCE_URL } from './model.mjs';
+import { normalizeMarkdown } from '../ecool/markdown.js';
+import { SOURCE_URL } from './model.js';
 
 function toml(value) { return String(value).replaceAll('\\', '\\\\').replaceAll('"', '\\"'); }
 function escapeDangerousRawHtml(markdown) {

@@ -7,7 +7,7 @@ import {
   buildFrontmatter,
   slugify,
   validateCatalog,
-} from './model.mjs';
+} from './model.js';
 
 const sample = {
   category: 'JavaScript',

@@ -1,4 +1,4 @@
-import { exerciseKey, normalizeExercise, normalizeTag, SOURCE_URL } from './model.mjs';
+import { exerciseKey, normalizeExercise, normalizeTag, SOURCE_URL } from './model.js';
 
 const DEFAULT_ENDPOINTS = Object.freeze({
   tags: '/api/tag/list?vid=9&exerciseCate=0',

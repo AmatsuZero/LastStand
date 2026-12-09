@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { experienceSlug, inferCompanyName, roundSlug } from './model.mjs';
-import { renderExperienceIndex, renderRootIndex, renderRoundArticle } from './render.mjs';
+import { experienceSlug, inferCompanyName, roundSlug } from './model.js';
+import { renderExperienceIndex, renderRootIndex, renderRoundArticle } from './render.js';
 
 const STATE = '.omc/state/ecool-experiences.json';
 const EXPERIENCE_CACHE = '.omc/state/ecool-experiences-cache';

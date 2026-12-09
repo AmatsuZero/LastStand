@@ -4,13 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { CATEGORY_CONFIG } from './model.mjs';
+import { CATEGORY_CONFIG } from './model.js';
 import {
   archiveCurrentImages,
   extractCurrentArticle,
   readCatalog,
   selectEntry,
-} from './browser-extractor.mjs';
+} from './browser-extractor.js';
 
 const SOURCE_URL = 'https://fe.ecool.fun/knowledge-learn';
 

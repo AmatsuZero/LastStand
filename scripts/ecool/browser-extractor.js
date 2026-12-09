@@ -1,7 +1,7 @@
 import { copyFile, mkdir, open, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { validateCatalog } from './model.mjs';
+import { validateCatalog } from './model.js';
 
 const TREE_SELECTOR = '.ant-tree-node-content-wrapper';
 const SOURCE_URL = 'https://fe.ecool.fun/knowledge-learn';

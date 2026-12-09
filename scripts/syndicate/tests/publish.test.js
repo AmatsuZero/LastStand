@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createEntry, loadEntry } from '../src/manifest.mjs';
-import { publishEntry, injectNonce, hasNonce, createJuejinClient } from '../src/publish.mjs';
+import { createEntry, loadEntry } from '../src/manifest.js';
+import { publishEntry, injectNonce, hasNonce, createJuejinClient } from '../src/publish.js';
 
 // 本机 Node v26 的 TestContext 没有 tempDir()，用 mkdtemp + t.after 代替。
 async function tempDir(t) {
@@ -332,7 +332,7 @@ test('update 模式：复用既有 draft_id，走 draft update → publish，不
   entry.article_id = 'a1';
   entry.url = 'https://juejin.cn/post/a1';
   entry.output_hash = 'old-hash';
-  await (await import('../src/manifest.mjs')).saveEntry(dir, entry);
+  await (await import('../src/manifest.js')).saveEntry(dir, entry);
   const client = fakeClient();
   const out = await publishEntry({ dir, entry, client, markdown: '新正文', update: true });
   assert.equal(client.createCalls, 0, '更新不应新建草稿');
@@ -349,7 +349,7 @@ test('update 模式：article_id 变化时记入 previous_article_id，供调用
   entry.phase = 'published';
   entry.draft_id = 'd-existing';
   entry.article_id = 'a1';
-  await (await import('../src/manifest.mjs')).saveEntry(dir, entry);
+  await (await import('../src/manifest.js')).saveEntry(dir, entry);
   const client = fakeClient({ onPublish: () => {} });
   // 改写 publish 返回值模拟 article_id 变化
   client.publish = async () => ({ article_id: 'a2', url: 'https://juejin.cn/post/a2' });

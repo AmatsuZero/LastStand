@@ -3,7 +3,7 @@ import {
   normalizeExperience,
   normalizeExperienceDetail,
   SOURCE_LIST_URL,
-} from './model.mjs';
+} from './model.js';
 
 const DEFAULT_ENDPOINTS = Object.freeze({
   companies: '/api/interviewExperience/companyList?platform=pc&os=pc&vid=9',

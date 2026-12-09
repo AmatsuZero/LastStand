@@ -5,8 +5,8 @@
   "type": "module",
   "engines": { "node": ">=22.16.0" },
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
-    "syndicate": "node src/cli.mjs"
+    "test": "node --test tests/*.test.js",
+    "syndicate": "node src/cli.js"
   },
   "dependencies": {
     "@ganzhibin/juejin-cli": "0.2.8"

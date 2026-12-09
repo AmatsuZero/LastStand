@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildExportCommand, exportArticles } from '../src/export.mjs';
+import { buildExportCommand, exportArticles } from '../src/export.js';
 
 // 构造最小目录，让 exportArticles 的 copyFile / 清理都真实发生；
 // 只把外部 hugo 进程替换为 stub，以确定性地断言参数与清理行为。

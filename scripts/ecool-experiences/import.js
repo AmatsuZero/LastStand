@@ -1,11 +1,11 @@
-import { createBrowserApi } from './browser-api.mjs';
-import { importExperiences } from './importer.mjs';
+import { createBrowserApi } from './browser-api.js';
+import { importExperiences } from './importer.js';
 
 /**
  * Run from the repository's browser-connected JavaScript session:
  *
  *   const { runExperienceImport } = await import(
- *     'file:///absolute/path/scripts/ecool-experiences/import.mjs'
+ *     'file:///absolute/path/scripts/ecool-experiences/import.js'
  *   );
  *   await runExperienceImport({ tab, root: '/absolute/path/to/repository' });
  */
