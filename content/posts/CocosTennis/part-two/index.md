@@ -2,7 +2,8 @@
 date = '2026-05-30T10:00:00+08:00'
 draft = false
 title = '3D球场项目 (二)'
-tags = ['Cocos', 'Cocos Creator', 'C++']
+description = "要在弹幕引擎里嵌一个 Cocos 场景，先得弄清引擎初始化与定制逻辑。本文拆解视频弹幕引擎的分层结构与 3D 场景的接入点。"
+tags = ['Cocos', 'Cocos Creator', 'C++', '原创']
 categories = ['iOS 开发', '前端开发']
 weight = 2
 +++

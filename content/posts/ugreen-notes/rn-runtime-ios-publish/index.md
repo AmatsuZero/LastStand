@@ -1,10 +1,12 @@
 ---
 title: "rn-runtime-ios Runtime 发布与接入踩坑复盘"
+description: "RN Runtime 0.1.9.17 的发布复盘：依赖地址统一到内网域名、Lottie 内网修订版、tag 与 Podspec 校验、只保留 device slice 的取舍与真机验证。"
 date: 2026-10-07T23:28:30+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "ReactNative", "CocoaPods", "Specs", "GitLabCI"]
+tags: ["iOS", "ReactNative", "CocoaPods", "Specs", "GitLabCI", "原创"]
 aliases: ["/posts/rn-runtime-ios-publish/"]
 ---
+Runtime 换版本时，最先出问题的往往不是代码，而是依赖地址与发布产物。这次发布把依赖、Podspec、tag 与真机验证串成了一条链。
 
 ## 最终结果
 

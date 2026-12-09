@@ -1,10 +1,12 @@
 +++
 date = '2026-06-01T12:00:21+08:00'
 draft = false
-title = 'PCHelper'
-tags = ['Electron', 'Typescript', 'OBS', 'NodeJS']
+title = 'PC 开播助手的比赛陪看改造：Electron + OBS Node 接入 TRTC'
+description = "在现成的 PC 开播助手上二次开发比赛陪看：Electron 与 OBS Node 接入 TRTC 推流、跨进程渲染，以及陪看能力的设计取舍。"
+tags = ['Electron', 'Typescript', 'OBS', 'NodeJS', '原创']
 categories = ['前端开发']
 +++
+主播在 PC 上开播，屏幕更大、机位更自由，但陪看直播此前只支持移动端。这个项目在现成的 PC 开播助手上二次开发，把比赛陪看补齐。
 
 ## 背景介绍
 

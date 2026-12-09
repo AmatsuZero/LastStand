@@ -1,10 +1,12 @@
 ---
 title: "GitLab SAST 在 ARM64 Runner 上的故障复盘"
+description: "Semgrep SAST 在 ARM64 Runner 上的完整复盘：AMD64 镜像经 Rosetta 转译崩溃、依赖下载反复超时、漏洞签名组件缺失，以及端到端验收的四个条件。"
 date: 2026-10-16T15:32:18+08:00
-tags: ["GitLab", "SAST", "Semgrep", "CI/CD", "ARM64", "安全扫描"]
+tags: ["GitLab", "SAST", "Semgrep", "CI/CD", "ARM64", "安全扫描", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/gitlab-sast-arm64-runner/"]
 ---
+把 Semgrep SAST 接到 iOS 工程的 CI 之后，扫描 job 一直跑不通。日志里那句「可能内存不足」把方向带偏了很久，真正的原因是架构。
 
 ## 背景与目标
 
@@ -26,11 +28,11 @@ aliases: ["/posts/gitlab-sast-arm64-runner/"]
 
 ## 现象与根因
 
-最初 job 报错：semgrep scan did not complete successfully / engine was killed / <code>rosetta error: could not find free space for allocation size ...</code>。Semgrep 的通用建议是加内存、降并发。但真正有区分度的证据是 Rosetta 的异常分配错误——当时扫描程序运行在 ARM64 宿主上，却要执行 AMD64 二进制，走了转译路径。
+最初 job 报错：semgrep scan did not complete successfully / engine was killed / `rosetta error: could not find free space for allocation size ...`。Semgrep 的通用建议是加内存、降并发。但真正有区分度的证据是 Rosetta 的异常分配错误——当时扫描程序运行在 ARM64 宿主上，却要执行 AMD64 二进制，走了转译路径。
 
 所以**根因是跨架构执行链路失败，而不是普通 OOM**。不能仅凭 engine was killed 断言内存不足，也不能把 allocation 里的 free space 理解成磁盘空间不足。对照验证：同一批输入在原生 ARM64 分析器 + 引擎上，2 CPU / 1536 MiB 限制下 exit=0、OOMKilled=false，产生稳定一致的 111 条发现。
 
-<pre class="mermaid">
+```mermaid
 flowchart TD
   subgraph bad[修复前]
     A1[Mac Studio ARM64] --> A2[Linux ARM64 Docker]
@@ -45,7 +47,7 @@ flowchart TD
     B4 --> B5[gl-sast-report.json 上传]
     B5 --> Y[GitLab 解析成功]
   end
-</pre>
+```
 
 ## 修复路线
 
@@ -63,7 +65,7 @@ flowchart TD
 3. **构建成功不等于保留官方功能**：把编译后的 Go 分析器误当完整入口。修复是明确 /analyzer 与 /analyzer-binary 职责、增加追踪保护；防护是改造时同步审查 Dockerfile、入口脚本、后处理、功能变量与报告契约。
 4. **本地成功，CI 却退出 78**：CI 实例下发了本地没有的可选签名追踪标记。修复是确认后只在目标 job 排除该标记；防护是尽早安排真实 Runner 探针，覆盖实例变量与模板行为。
 5. **保护脚本对功能标记格式判断不足**：逗号格式通过，换行 / 等号 / 分号会漏判。修复改为检测完整功能名字面包含并补充边界用例；防护是有上游语义时优先保持一致。
-6. **Bash 替换语法可能在 sh 中失败**：<code>${变量//文本/}</code> 在 POSIX shell 下报 Bad substitution。修复用 POSIX printf + sed 并在 /bin/sh 下验证；防护是 CI 前置脚本明确 shell 契约。
+6. **Bash 替换语法可能在 sh 中失败**：`${变量//文本/}` 在 POSIX shell 下报 Bad substitution。修复用 POSIX printf + sed 并在 /bin/sh 下验证；防护是 CI 前置脚本明确 shell 契约。
 7. **精简镜像缺 Git，非 root 缺可写 HOME**：扫描器提示找不到 Git，或建日志目录 PermissionError。修复是用含 Git 的完整运行时镜像、本地非 root 设 HOME=/tmp；防护是验收实际运行时依赖与权限。
 8. **ENTRYPOINT / CMD 混淆，旧报告误判**：无 ENTRYPOINT 时多传 run 导致调用错误；旧 SARIF / JSON 残留。修复是按默认 /analyzer run 执行、验收前删已知生成文件；防护是每次验收绑定精确镜像 digest、源码提交与新产物。
 9. **schema 校验器退出 0 但内容可能无效**：负向样本输出 Content is invalid 而 CLI 仍返回 0。修复是检查实际校验输出、正向报告必须明确 Content is valid；防护是给校验加负向对照。

@@ -3,7 +3,7 @@ title: "Swift 在 Android 上的演进：从社区试探到正式 SDK"
 date: 2026-12-06T19:07:00+08:00
 draft: false
 description: "Swift 从社区实践走到 Android 正式 SDK 经过哪几步，官方支持覆盖了什么、又明确没有覆盖什么，以及这对 SDK 开发者意味着什么。"
-tags: ["Swift", "Android", "SDK", "SwiftPM", "Kotlin", "JNI"]
+tags: ["Swift", "Android", "SDK", "SwiftPM", "Kotlin", "JNI", "原创"]
 categories: ["工程化"]
 ---
 

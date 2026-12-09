@@ -1,10 +1,12 @@
 ---
 title: "Jenkins iOS Agent 的 Git LFS Checkout 失败排查"
+description: "Jenkins iOS agent checkout LFS 内容失败：launchd 无 GUI 会话、keychain 解锁 -60008、smudge 拿不到临时令牌，附持久凭据配置。"
 date: 2026-10-22T15:22:27+08:00
-tags: ["Jenkins", "Git LFS", "iOS", "CI/CD", "launchd", "凭证"]
+tags: ["Jenkins", "Git LFS", "iOS", "CI/CD", "launchd", "凭证", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/ugreenhome-ios-jenkins-lfs/"]
 ---
+仓库把 132 个 vendored gem 迁进 Git LFS 之后，Jenkins 的 iOS agent 第一次 checkout 就挂了。之前一直没事，是因为旧仓库根本不触发 git-lfs。
 
 ## 背景
 
@@ -30,14 +32,14 @@ aliases: ["/posts/ugreenhome-ios-jenkins-lfs/"]
 
 三层报错各不相同，是典型的「修好一层、暴露下一层」。
 
-<pre class="mermaid">
+```mermaid
 flowchart TD
   A[checkout 触发 LFS] --> B{git-lfs 可执行?}
   B -->|command not found| C[PATH 不含 Homebrew]
   B -->|找到| D{凭据能拿到?}
   D -->|-60008| E[osxkeychain 无 GUI 会话]
   D -->|too many auth| F[smudge 无持久凭据]
-</pre>
+```
 
 ## 根因分析（三层）
 

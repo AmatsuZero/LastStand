@@ -2,9 +2,11 @@
 date = '2026-06-04T11:00:00+08:00'
 draft = false
 title = '腾讯体育 Vibe Coding 实践：基于 Claude Code 的团队 AI 工作流框架落地'
-tags = ['Claude Code', 'AI 辅助开发', '团队实践', 'Vibe Coding']
+description = "把团队上下文做成知识层，用 Claude Code 组织三条工作流：业务组件如何复用、知识如何注入，以及哪些边界刻意不碰。"
+tags = ['Claude Code', 'AI 辅助开发', '团队实践', 'Vibe Coding', '原创']
 categories = ['工程化']
 +++
+团队里每个人都在用 AI 写代码，产出却很难复用。这次尝试把业务组件、知识层与工作流绑成一套框架，让 Claude Code 在团队上下文里工作。
 
 ## 一、背景：团队在 AI 辅助开发中的痛点
 
@@ -36,7 +38,7 @@ OSC（oh-sports-claudecode）的核心设计理念是：
 
 这与"业务组件"的思想完全一致——只是这里的"组件"不是 UI 组件或函数库，而是 **AI 可消费的知识与工作流**。
 
-```
+```text
 传统组件：    团队共享代码  → 减少重复实现
 AI 业务组件：团队共享知识  → 减少重复沟通
 ```
@@ -49,7 +51,7 @@ AI 业务组件：团队共享知识  → 减少重复沟通
 
 OSC 采用 **知识层 → Workflow 层 → 工具层** 的三层架构，每一层职责清晰、可独立演进。
 
-```
+```text
 oh-sports-claudecode/
 │
 ├── knowledge/                          ★ Layer 1: 知识层
@@ -86,7 +88,7 @@ oh-sports-claudecode/
 
 ### 三层之间的协作关系
 
-```
+```text
 ┌─────────────────────────────────────────────────────┐
 │                  用户触发命令                        │
 │            /osc-setup  /osc-ap  /osc-parallel       │
@@ -146,7 +148,7 @@ oh-sports-claudecode/
 
 **原因**：CLAUDE.md 作为 system prompt 的一部分，每一行都消耗 token。我们应该提供"导航地图"（告诉 AI 去哪里找），而不是"百科全书"（把所有细节都塞进去）。
 
-```
+```text
 rules/     → 注入 CLAUDE.md，AI 启动时直接可用（小文件 < 100 行）
 docs/      → 按需读取，Skill 执行时再加载完整内容
 ```
@@ -192,7 +194,7 @@ docs/      → 按需读取，Skill 执行时再加载完整内容
 
 OSC 的解法是 **Rules（注入）+ Docs（按需）** 双轨制：
 
-```
+```text
 knowledge/backend/
 ├── rules/                        ← 自动注入到项目 CLAUDE.md
 │   ├── go-team-conventions.md   ← 核心约定（组件选型、tRPC 用法、DDD 分层）
@@ -213,7 +215,7 @@ knowledge/backend/
 
 `dev-workflow.md` 实现了自动路由机制，AI 根据需求清晰度、风险级别、变更范围自动决策：
 
-```
+```text
 用户："实现 XX 功能"
     │
     ├── 1-2 文件小改动 → 快速流程（Edit → Build → Test）
@@ -262,7 +264,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 **路径 A：自动路由**（dev-workflow.md 控制，当前已实现）
 
-```
+```text
 用户直接描述任务 → AI 自动判断路由 → 小改动快速流程 / 大改动进入 autopilot
 ```
 
@@ -272,7 +274,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 **路径 B：/osc-ap**（显式完整 workflow）
 
-```
+```text
 /osc-ap "<TAPD_URL 或文本需求>"
     → 输入归一化 → 按需澄清 → 规划 → 轻量 AC 清单
     → ★ 展示给用户确认 ★
@@ -292,7 +294,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 这是新同学接入 OSC 的第一步，也是最重要的 Skill：
 
-```
+```text
 /osc-setup
     → Step 1: 确认 OMC 已安装
     → Step 2: 选择开发角色（ios / backend / frontend / android / harmony）
@@ -312,7 +314,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 #### `/osc-update` — 一键更新
 
-```
+```text
 /osc-update
     → 拉取 OSC 最新版本（Plugin 机制）
     → 更新 OMC 到最新版本
@@ -324,7 +326,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 这是 OSC 最核心的 Skill，将 OMC 的多个能力编排成统一的研发入口：
 
-```
+```text
 /osc-ap "https://tapd.woa.com/xxx"
     │
     ├── 输入归一化（TAPD URL / PRD 文本 / 自然语言）
@@ -341,7 +343,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 当需求可拆分时，多 Agent 并行可大幅缩短交付周期：
 
-```
+```text
 /osc-parallel "feature-A: 实现登录" "feature-B: 重构支付"
     │
     ├── 自动判断可并行性（需求已清晰 + 2-3 个低耦合子任务）
@@ -356,7 +358,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 **可并行判断标准**（全部满足）：
 
-```
+```text
 任务 A 和任务 B 可以并行：
 ├── 不修改同一个文件
 ├── 不修改同一个 proto 定义
@@ -367,7 +369,7 @@ OSC 提供两条研发路径，适用不同场景：
 
 **状态机**：
 
-```
+```text
 pending → in_progress → ready_for_review → verified → completed
                                   ↓
                               blocked（冲突或超时）
@@ -423,7 +425,7 @@ python3 merge-settings.py --role backend --max-lines 200
 
 当我们希望修改 OMC 的行为时（如汉化某个 Skill 的提示词），不直接 fork OMC，而是以 **Markdown 格式的 patch** 沉淀到 `patches/` 目录：
 
-```
+```text
 patches/
 └── 001-skill-prompt-zh/
     └── ultrawork-SKILL-zh.md
@@ -456,7 +458,7 @@ description: "将 ultrawork skill 汉化"
 
 ### 8.1 问题
 
-```
+```text
 需求变更 → 代码改了 → 但项目 CLAUDE.md 没更新
 → 新 session 冷启动 → Agent 基于过时地图工作
 → 浪费 token 重新探索或做出错误决策
@@ -476,7 +478,7 @@ description: "将 ultrawork skill 汉化"
 
 **触发时机 1：session 结束前**
 
-```
+```text
 session 有代码变更？
     ├── project_memory_add_note          ← 每次都写（变更摘要）
     ├── notepad_write_working           ← 有未完成工作时写
@@ -489,7 +491,7 @@ session 有代码变更？
 
 **触发时机 2：新 session 冷启动**
 
-```
+```text
 1. Claude Code 自动加载 CLAUDE.md        → 项目地图
 2. OMC 自动加载 project-memory            → 运行时上下文
 3. git log --oneline -10                  → 最近变更概览

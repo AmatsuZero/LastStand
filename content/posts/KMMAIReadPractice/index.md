@@ -2,7 +2,8 @@
 date = '2026-06-02T20:30:00+08:00'
 draft = false
 title = 'AIRead 实战拆解：KMM 语音播报 SDK 从 start 到双端播放链路'
-tags = ['KMM实践', 'Kotlin Multiplatform', '语音播报', 'WebSocket', 'ExoPlayer', 'AVPlayer']
+description = "AIRead 语音播报 SDK 的端到端拆解：仓库分层、构建与发布配置，以及 start 之后 WebSocket 数据如何驱动 iOS 与 Android 双端播放。"
+tags = ['KMM实践', 'Kotlin Multiplatform', '语音播报', 'WebSocket', 'ExoPlayer', 'AVPlayer', '原创']
 categories = ['iOS 开发']
 +++
 
@@ -553,7 +554,7 @@ python3 content/posts/KMM/kotlin_debug/xc_kt_install.py
 - `content/posts/KMM/kotlin_debug/xc_kt_install.py:54`
 - `content/posts/KMM/kotlin_debug/xc_kt_install.py:98`
 
-> 注意：脚本检测到 `Xcode is running` 会直接失败，先关 Xcode 再执行。
+> **注意**：脚本检测到 `Xcode is running` 会直接失败，先关 Xcode 再执行。
 
 ### 10.2 在 LLDB 导入 Kotlin synthetic provider
 

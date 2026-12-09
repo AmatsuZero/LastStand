@@ -2,9 +2,8 @@
 title: "Android L2TP/IPsec 修复记"
 date: 2026-11-28T14:45:39+08:00
 draft: false
-description: "iPhone 用系统 VPN 就能连，Android 得另找客户端。开源 TunnelForge 实测超时后，我们 fork 源码修复了两处 IKEv1 兼容问题，并在真机验证了隧道流量。"
-summary: "Android 的系统设置没法新建 L2TP/IPsec 配置。我们找到开源客户端 TunnelForge，下载实测却卡在握手，于是 fork 源码排查，最终在真机跑通了双向流量。"
-tags: ["Android", "VPN", "L2TP", "IPsec", "IKEv1", "Flutter", "复盘"]
+description: "Android 的系统设置没法新建 L2TP/IPsec 配置。我们找到开源客户端 TunnelForge，下载实测却卡在握手，于是 fork 源码排查，最终在真机跑通了双向流量。"
+tags: ["Android", "VPN", "L2TP", "IPsec", "IKEv1", "Flutter", "复盘", "原创"]
 categories: ["工程化", "网络"]
 ---
 

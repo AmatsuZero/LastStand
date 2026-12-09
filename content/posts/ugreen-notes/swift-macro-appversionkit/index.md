@@ -5,11 +5,10 @@ lastmod: 2026-12-08T11:40:00+08:00
 draft: false
 description: "从散落的版本判断出发，用 Swift 宏约束函数和类，用构建插件检查调用点，并通过 SwiftPM 和 CocoaPods 接入 iOS 项目。"
 categories: ["绿联工作笔记"]
-tags: ["Swift", "SwiftPM", "Xcode", "构建", "依赖"]
+tags: ["Swift", "SwiftPM", "Xcode", "构建", "依赖", "原创"]
 ---
+「这个入口只在 3.2.0 以上显示」这类判断，散在控制器里久了就会不一致。展示层和执行层各写一套条件，漏一处编译器也不会提醒。
 
-<link rel="stylesheet" href="./footnotes.css">
-<script defer src="./footnotes.js"></script>
 
 App 迭代到一定阶段，总会有一类兼容逻辑开始重复：某个入口只在 3.2.0 及以上版本显示，某个方法只能由新版本执行，某次同一营销版本的补丁从特定 build 开始生效。最初它们通常散在控制器和业务方法里：读 Bundle、比较字符串、在每个调用点补一个 `guard`。
 
@@ -363,7 +362,7 @@ s.preserve_paths = [
 
 编译器默认不知道宏插件在哪，需要显式告诉它：
 
-```
+```text
 -load-plugin-executable "<可执行文件路径>#AppVersionMacros"
 ```
 

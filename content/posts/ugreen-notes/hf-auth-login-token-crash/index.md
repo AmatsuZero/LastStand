@@ -1,10 +1,12 @@
 ---
 title: "hf auth login 粘贴 token 崩溃排查与修复"
+description: "hf auth login 粘贴 token 即崩：~/.zshenv 的 socks5 代理让 huggingface_hub 需要 socksio，homebrew venv 却没带。"
 date: 2026-10-25T21:39:07+08:00
 categories: ["绿联工作笔记"]
-tags: ["CLI", "Python", "代理", "排障"]
+tags: ["CLI", "Python", "代理", "排障", "原创"]
 aliases: ["/posts/hf-auth-login-token-crash/"]
 ---
+homebrew 装的 `hf` CLI 在执行 `hf auth login`、粘贴 token 后立刻刷屏崩溃。触发点恰好是登录流程里第一次发 HTTP 请求的那一刻。
 
 ## 现象
 

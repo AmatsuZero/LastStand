@@ -1,10 +1,12 @@
 ---
 title: "UgreenHome 共享库 CI：依赖安全扫描与内网构建复盘"
+description: "KMP 共享库的 SCA 落地：先在内网把 SBOM 完整导出来，再跑 Grype 比对漏洞库，结果写进内部 Wiki；含三条 pipeline 的验收对照。"
 date: 2026-11-04T08:56:35+08:00
-tags: ["CI/CD", "Gradle", "Kotlin Multiplatform", "SCA", "SBOM", "依赖管理", "Nexus"]
+tags: ["CI/CD", "Gradle", "Kotlin Multiplatform", "SCA", "SBOM", "依赖管理", "Nexus", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/ugreenhome-shared-ci-sca/"]
 ---
+安全与合规团队需要定期知道共享库里到底用了哪些包、有没有已知漏洞。流程本身不复杂，难的是导出 SBOM 之前必须先在内网完整编译一次。
 
 ## 背景
 
@@ -12,7 +14,7 @@ UgreenHome 的 iOS / Android 两端共用一个 Kotlin Multiplatform（KMP）共
 
 SCA 的流程本身不复杂：先用 Gradle 导出依赖清单（SBOM），再用 Grype 之类的扫描器比对漏洞库，最后把结果写进内部 Wiki 并通知相关人。真正麻烦的是前面那一步——**导出 SBOM 需要先完整编译**，而编译机在公司内网，连不上 Google Maven、Gradle Plugin Portal 这些外网源，公共镜像又经常抽风。于是这次工作的本质，就是打通「在内网里把依赖完整解析出来」这条链路。
 
-> 说明：文中提到的 MR 编号（如 !87）、Pipeline 编号（如 7190）都是内网 GitLab 的内部标识，只当作叙事锚点，外部无法访问，也不附链接。
+> **说明**：文中提到的 MR 编号（如 !87）、Pipeline 编号（如 7190）都是内网 GitLab 的内部标识，只当作叙事锚点，外部无法访问，也不附链接。
 
 ## 名词解释
 
@@ -34,7 +36,7 @@ SCA 的流程本身不复杂：先用 Gradle 导出依赖清单（SBOM），再�
 
 本次大部分改动，都是在调 tencent-repos.init.gradle 里的仓库顺序和「哪类包必须去哪个仓」，以及让运维 / 开发在有网环境往 Nexus 补包。
 
-<pre class="mermaid">
+```mermaid
 flowchart LR
   subgraph ext[有外网的环境]
     EP[Plugin Portal / Google Maven / JitPack]
@@ -50,7 +52,7 @@ flowchart LR
   EP -- seed 上传 --> nx
   ci -- Gradle + init.gradle 只连 --> nx
   ci -. 不直接连 google/Portal .-> ext
-</pre>
+```
 
 原则：能进 Nexus 的先进 Nexus；CI 禁止 Runner 直连 google() / Plugin Portal；AndroidX 与 com.android.* 过渡走阿里云 Google 镜像，长期应在 Nexus 上代理 dl.google.com；公司 SNAPSHOT 与 JitPack**必须排在腾讯兜底镜像之前**。
 

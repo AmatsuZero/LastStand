@@ -1,10 +1,12 @@
 ---
 title: "Electron 中使用 SwiftPM 构建跨平台 TRTC Native Addon"
+description: "用 SwiftPM 组织 Swift、C、C++ 与 Objective-C++ 混合工程，为 Electron 构建 TRTC Native Addon，适配层接 macOS 与 Windows。"
 date: 2026-08-08T23:20:00+08:00
 draft: false
-tags: ["Electron", "Swift", "SwiftPM", "Node Addon", "TRTC", "RTC", "跨平台"]
+tags: ["Electron", "Swift", "SwiftPM", "Node Addon", "TRTC", "RTC", "跨平台", "原创"]
 categories: ["工程化", "跨平台"]
 ---
+Electron 的长处是 UI 迭代快，但一碰到 RTC、前处理与视频渲染，Web SDK 的边界就到了。这次要把 TRTC Native SDK 接进来，同时不把 JS 侧拆成两套代码。
 
 ## 背景
 

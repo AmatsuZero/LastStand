@@ -1,10 +1,12 @@
 ---
 title: "GitLab 上 KMP 二进制的发布链路与踩坑"
+description: "KMP 共享库以 XCFramework 发布到 iOS 的完整链路：构建、二进制 Podspec、私有 Specs 与 Package Registry，以及版本不可覆盖、发布后必须远端回读。"
 date: 2026-09-22T14:12:53+08:00
-tags: ["Kotlin Multiplatform", "iOS", "CocoaPods", "GitLab", "XCFramework", "CI/CD"]
+tags: ["Kotlin Multiplatform", "iOS", "CocoaPods", "GitLab", "XCFramework", "CI/CD", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/gitlab-kmp-build/"]
 ---
+把 Kotlin Multiplatform 共享库以 XCFramework 交付给 iOS 侧，编译出来只是第一步。真正容易出问题的是归档、Podspec、私有 Specs 与 Package Registry 之间的权限和版本约束。
 
 ## 背景
 
@@ -12,7 +14,7 @@ aliases: ["/posts/gitlab-kmp-build/"]
 
 ## 推荐发布链路
 
-<pre class="mermaid">
+```mermaid
 flowchart LR
   A[构建 XCFramework] --> B[打包 ZIP + SHA256]
   B --> C[生成二进制 Podspec]
@@ -22,7 +24,7 @@ flowchart LR
   F --> G[push Podspec 到私有 Specs Git]
   G --> H[重新 clone / readback]
   H --> I[干净 Podfile 执行 pod install]
-</pre>
+```
 
 ## 名词解释
 

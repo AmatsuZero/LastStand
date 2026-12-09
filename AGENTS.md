@@ -38,6 +38,12 @@ python3 "$KB_HOME/scripts/kb.py" tags --tag 凭证
 - 纳入范围由根目录 `kb.toml` 的 `include_categories` / `include_tags` 控制。
 - 安装自动重建 hook：`python3 "$KB_HOME/scripts/kb.py" init`（实际触发条件与验证方法见下文）。
 
+## 文章写作与外发规范
+
+- 新增或改写 `content/posts/**` 下的文章前，先读 `docs/article-style.md`，按其中的摘要、导语、标题层级、引用、角标、代码块、原创标签、脱敏口径写。
+- 硬约束：front matter 必须有 `description`（50–100 字，同时作为掘金 Summary），不要用 `summary` 字段；正文不写 H1；参考角标用 GFM 脚注 `[^label]`，不用 `[1]` 或 `<sup>`；原创工程文章在 `tags` 末尾加 `原创`；站内互链写相对路径（`../part-five/`），外发时由发布脚本改写为站点绝对地址。
+- 可外发的原创文章池与进度见 `docs/plans/2026-12-09-external-publish-inventory.md`。
+
 ## 新增与修订经验文章
 
 - 写回时机：确认了可复用的成因与恢复方法，或发现会影响实现的 API/测量契约后，在当前修复验证完成、进入下一独立子任务或结束本轮交接前写回，不等待整个功能完成。未证实的猜测先留在任务台账，不写成知识库结论。

@@ -1,10 +1,12 @@
 ---
 title: "UgreenHome RN iOS 组件化与调试能力重建（阶段总结）"
+description: "UgreenHome RN 依赖栈的阶段收口：清理重复入口、按单一职责拆组件、恢复原生符号与 Metro 调试，同时不破坏离线与发布链路。"
 date: 2026-11-02T18:12:04+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "ReactNative", "CocoaPods", "组件化", "Metro"]
+tags: ["iOS", "ReactNative", "CocoaPods", "组件化", "Metro", "原创"]
 aliases: ["/posts/ugreenhome-rn-ios-modularization/"]
 ---
+接手的 RN 依赖栈里有多套重复的实现入口和本地临时代码，调试能力也断了大半。这次阶段收口的目标是三件事：清理、拆分、恢复调试。
 
 ## 背景与目标
 

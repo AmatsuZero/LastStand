@@ -3,10 +3,9 @@ title: "我们是怎么在 iOS 上用 WKWebView 嗅探资源的？"
 date: 2026-11-22T12:16:00+08:00
 lastmod: 2026-11-22T12:55:58+08:00
 draft: false
-description: "桌面猫抓能列出网页加载的媒体，在 iPhone 上能否做到？从三条 WebKit 拦截路线的实测，讲到最终用公开 API 发现并验证资源的做法。"
-summary: "为了在 iPhone 上找到播放器使用的资源，我们先测试能否接管 WebView 的 HTTP 请求。一份到站时变空的 POST 说明了这种做法的代价，也让我们重新考虑：只为找到资源，需要接管请求吗？"
+description: "为了在 iPhone 上找到播放器用的资源，我们先测能否接管 WebView 请求。一份到站变空的 POST 说明了代价：只为找资源，需要接管请求吗？"
 categories: ["工程化", "网络"]
-tags: ["iOS", "WKWebView", "资源嗅探", "WebKit", "HLS", "迁移"]
+tags: ["iOS", "WKWebView", "资源嗅探", "WebKit", "HLS", "迁移", "原创"]
 ---
 
 在电脑上，想知道一段网页视频到底从哪儿加载，有个很顺手的办法：给 Chrome 装上[猫抓（cat-catch）](https://github.com/xifangczy/cat-catch)，打开网页，点一下播放，再看扩展弹窗。页面加载的是 MP4 文件，还是一份以 `.m3u8` 结尾的播放清单，常常一眼就能找到。这就是我们想要的资源嗅探：**网页照常播放，人能看见播放器用了哪些资源。** 猫抓之所以能做到，是因为桌面浏览器会把请求事件交给扩展，由它从页面加载的众多资源里筛出媒体。

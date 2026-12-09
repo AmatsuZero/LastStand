@@ -2,10 +2,13 @@
 date = '2026-05-29T08:54:50+08:00'
 draft = false
 title = '3D球场项目 (一)'
-tags = ['3D', 'SceneKit', 'Cocos', 'Three.js', 'WebGPU']
+description = "非版权赛事的直播形态一直停在图文气泡，观感很难留住人。我们决定用 3D 球场把比赛重演出来：从 PAG、Filament 到 SceneKit / Cocos 的选型与资产方案。"
+tags = ['3D', 'SceneKit', 'Cocos', 'Three.js', 'WebGPU', '原创']
 categories = ['iOS 开发', '3D']
 weight = 1
 +++
+非版权赛事的直播形态一直停在图文气泡，观感很难留住人。我们决定用 3D 球场把比赛重演出来，从一个固定动画片段，做到可交互的完整场景。
+
 ## 介绍
 
 2025 H2，我们开始进行技术规划。体育的现状是版权不够丰富，关注对于非版权比赛，只有两种方式: 

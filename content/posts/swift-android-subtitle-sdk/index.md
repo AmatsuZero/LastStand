@@ -3,7 +3,7 @@ title: "用 Swift 写 Android 字幕 SDK：从旧包到可交付 AAR"
 date: 2026-12-07T08:00:00+08:00
 draft: false
 description: "一个已经上线的 iOS 字幕库，怎么在不重写归并规则的前提下交叉编译到 Android、打成 Kotlin 能调用的 AAR，并在真机对上逐字节相同的字幕。"
-tags: ["Swift", "Android", "Kotlin", "JNI", "SwiftPM", "Gradle", "SDK"]
+tags: ["Swift", "Android", "Kotlin", "JNI", "SwiftPM", "Gradle", "SDK", "原创"]
 categories: ["工程化"]
 ---
 

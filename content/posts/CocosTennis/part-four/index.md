@@ -2,7 +2,8 @@
 date = '2026-05-30T20:23:44+08:00'
 draft = false
 title = '3D球场项目 (四)'
-tags = ['Cocos', 'tRPC-Go', 'LLM', 'Opta']
+description = "把导演 Agent 推到线上：Kafka 事件流、tRPC-Go 服务、LLM 生成三段脚本，以及实时比分与模型延迟之间的取舍。"
+tags = ['Cocos', 'tRPC-Go', 'LLM', 'Opta', '原创']
 categories = ['iOS 开发', '前端开发']
 weight = 4
 +++

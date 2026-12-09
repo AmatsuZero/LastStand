@@ -1,28 +1,30 @@
 ---
 title: "UgreenHome CocoaPods Specs / 镜像 tag 故障复盘"
+description: "FCUUID-bin 的 spec 把旧内网地址带进传递依赖：一次 Specs 与镜像 tag 故障的排查，以及 fail-closed 校验脚本如何防止坏 spec 再次合入。"
 date: 2026-10-21T14:06:24+08:00
-tags: ["CocoaPods", "iOS", "Specs", "镜像", "依赖管理"]
+tags: ["CocoaPods", "iOS", "Specs", "镜像", "依赖管理", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/ugreenhome-cocoapods-spec-mirror/"]
 ---
+主工程删掉 `Podfile.lock` 重新解析依赖后，传递依赖选中了一个带旧内网地址的 podspec。问题不在主工程，而在 Specs 仓库里一条没人校验的 tag。
 
 ## 背景与现象
 
-主工程使用内部 CocoaPods Specs 仓库。某些源码 pod 的 source.git 指向内部 GitLab 镜像；另一些第三方依赖由 <code>*-bin</code> spec 提供预编译 XCFramework。FCUUID-bin 的 spec 声明了对源码 pod UICKeyChainStore (~> 2.1.0) 的依赖，而主工程此前没有直接声明 UICKeyChainStore。
+主工程使用内部 CocoaPods Specs 仓库。某些源码 pod 的 source.git 指向内部 GitLab 镜像；另一些第三方依赖由 `*-bin` spec 提供预编译 XCFramework。FCUUID-bin 的 spec 声明了对源码 pod UICKeyChainStore (~> 2.1.0) 的依赖，而主工程此前没有直接声明 UICKeyChainStore。
 
-删除 iot/Podfile.lock 后运行 <code>make -C iot pods</code>，CocoaPods 重新解析传递依赖，选中了 Specs 中的 UICKeyChainStore 2.1.3。该 spec 指向镜像中不存在的 v2.1.1 tag，安装失败，典型报错是 <code>fatal: Remote branch v2.1.1 not found in upstream origin</code>。这发生在依赖解析、源码获取阶段，尚未进入 App 链接。
+删除 iot/Podfile.lock 后运行 `make -C iot pods`，CocoaPods 重新解析传递依赖，选中了 Specs 中的 UICKeyChainStore 2.1.3。该 spec 指向镜像中不存在的 v2.1.1 tag，安装失败，典型报错是 `fatal: Remote branch v2.1.1 not found in upstream origin`。这发生在依赖解析、源码获取阶段，尚未进入 App 链接。
 
 主工程 Podfile → FCUUID-bin 1.3.3.1 → UICKeyChainStore (~> 2.1.0) [传递源码依赖] → 无 lock 时选到 2.1.3 → source.tag = v2.1.1 [镜像不存在] → make pods 失败。
 
-注意：验证 pod 变更应使用 <code>make -C iot pods</code>，不要直接跑裸 pod install——工程的 Makefile 流程负责 Specs 更新、Bundler 和必要的 JDK 环境。
+注意：验证 pod 变更应使用 `make -C iot pods`，不要直接跑裸 pod install——工程的 Makefile 流程负责 Specs 更新、Bundler 和必要的 JDK 环境。
 
 ## 名词解释
 
 - **Specs 仓库**：存放 Podspec 的私有 Git 仓库，相当于私有 CocoaPods 源。
 - **source.git / source.tag**：Podspec 里声明「源码从哪个 Git 仓库、哪个 tag 取」。
-- **<code>*-bin</code> spec**：提供预编译 XCFramework 的 spec，避免源码编译。
+- **`*-bin` spec**：提供预编译 XCFramework 的 spec，避免源码编译。
 - **Podfile.lock**：一次依赖解析结果的快照；删锁重解会重新按当前 Specs 内容选择版本。
-- **dependency_redirect.rb**：在 CocoaPods 完成解析后，把同名源码 pod 的构建 / 嵌入重定向到 <code>*-bin</code>。
+- **dependency_redirect.rb**：在 CocoaPods 完成解析后，把同名源码 pod 的构建 / 嵌入重定向到 `*-bin`。
 
 ## 根因：三个层次
 
@@ -38,7 +40,7 @@ CI 的 rewrite-spec-source-to-mirror.py 曾只改写 source.git，没有在写�
 
 ### 2.3 Podfile 与锁文件的作用被误解
 
-<code>pod 'UICKeyChainStore', '2.1.2', :binary => true</code> 会被工程的 Podfile DSL 改写为直接声明 UICKeyChainStore-bin (= 2.1.2)，它**不会**把传递解析到的源码 pod UICKeyChainStore 也约束为精确的 2.1.2。dependency_redirect.rb 在解析之后才抑制同名源码的构建与嵌入，所以 Podfile.lock 同时出现 UICKeyChainStore 与 UICKeyChainStore-bin 是预期现象，不能据此断定去重失败——但源码 spec 的 tag 仍必须可获取。
+`pod 'UICKeyChainStore', '2.1.2', :binary => true` 会被工程的 Podfile DSL 改写为直接声明 UICKeyChainStore-bin (= 2.1.2)，它**不会**把传递解析到的源码 pod UICKeyChainStore 也约束为精确的 2.1.2。dependency_redirect.rb 在解析之后才抑制同名源码的构建与嵌入，所以 Podfile.lock 同时出现 UICKeyChainStore 与 UICKeyChainStore-bin 是预期现象，不能据此断定去重失败——但源码 spec 的 tag 仍必须可获取。
 
 ## 修复（现象 → 根因 → 修复 → 防护）
 
@@ -59,7 +61,7 @@ CI 的 rewrite-spec-source-to-mirror.py 曾只改写 source.git，没有在写�
 
 ## 日后排查时如何区分阶段
 
-<pre class="mermaid">
+```mermaid
 flowchart TD
   A[发布组件 tag / 镜像] --> B[生成并改写 podspec source.git + source.tag]
   B -->|CI 校验 tag 存在; 缺失即失败| C[合入 ugreenhomespecs]
@@ -68,11 +70,11 @@ flowchart TD
   E -->|抑制同名源码构建/嵌入| F[iphoneos App 编译与链接]
   F -->|本次已通过; 无重复符号| G[签名/安装/启动/功能验证]
   G -. 本次未执行 .-> H[设备运行]
-</pre>
+```
 
 排查顺序：先区分失败发生在 spec 发布、tag 获取、Pods 安装、App 编译 / 链接、设备运行的哪一层。Podfile.lock 出现传递依赖不是错误；需要同时看 Podfile 的有效声明、spec 的依赖与 source.tag、最终 embed 脚本和构建结果。
 
-当前没有原故障的待补修复。未来若新增兼容的 UICKeyChainStore 2.1.x 源码 spec，删锁后源码版本仍可能重新选择，因为 <code>*-bin</code> 的精确版本并不精确约束源码 pod——这是额外的版本确定性议题。
+当前没有原故障的待补修复。未来若新增兼容的 UICKeyChainStore 2.1.x 源码 spec，删锁后源码版本仍可能重新选择，因为 `*-bin` 的精确版本并不精确约束源码 pod——这是额外的版本确定性议题。
 
 ## 关键文件与复查命令
 
@@ -81,4 +83,4 @@ flowchart TD
 - ci/scripts/ug-component/rewrite-spec-source-to-mirror.py、ensure-mirror-tag-alias.py、verify-spec-source-tags.py
 - ~/.cocoapods/repos/ugreeniot-home-ios-ugreenhomespecs
 
-复查命令：<code>python3 verify-spec-source-tags.py</code> 与 <code>make -C iot pods</code>。复查时保留现有工作区改动；Specs 本地 clone 应停留在 main，不要在未推送的分支上运行会更新 repo 的 Pods 流程；所有后续变更继续通过 MR 合入。
+复查命令：`python3 verify-spec-source-tags.py` 与 `make -C iot pods`。复查时保留现有工作区改动；Specs 本地 clone 应停留在 main，不要在未推送的分支上运行会更新 repo 的 Pods 流程；所有后续变更继续通过 MR 合入。

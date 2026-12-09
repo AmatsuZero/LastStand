@@ -2,7 +2,8 @@
 date = '2026-05-30T17:30:28+08:00'
 draft = false
 title = '3D球场项目 (三)'
-tags = ['Cocos', 'Cocos Creator', 'C++', 'LLM', 'Opta']
+description = "3D 球场的驱动数据从哪来？Opta 事件流如何转成可播放脚本，以及用一次 LLM 调用跑通导演 Agent 的 demo 形态。"
+tags = ['Cocos', 'Cocos Creator', 'C++', 'LLM', 'Opta', '原创']
 categories = ['iOS 开发', '前端开发']
 weight = 3
 +++

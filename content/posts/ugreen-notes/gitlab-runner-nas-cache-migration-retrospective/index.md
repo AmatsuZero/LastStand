@@ -3,9 +3,10 @@ title: "两台 Mac 怎样共享构建缓存：一次 NAS 迁移的取舍"
 date: 2026-11-24T15:55:25+08:00
 draft: false
 categories: ["绿联工作笔记"]
-tags: ["CI/CD", "GitLabRunner", "CocoaPods", "Gradle", "KotlinMultiplatform", "Xcode", "迁移"]
-summary: "一台 macOS Runner 的可用空间跌破 60 GB，定时维护都跑不起来了。我们用现有 NAS 分担长期留存，再用跨机实测决定哪些缓存值得共享。"
+tags: ["CI/CD", "GitLabRunner", "CocoaPods", "Gradle", "KotlinMultiplatform", "Xcode", "迁移", "原创"]
+description: "一台 macOS Runner 的可用空间跌破 60 GB，定时维护都跑不起来了。我们用现有 NAS 分担长期留存，再用跨机实测决定哪些缓存值得共享。"
 ---
+构建机的可用空间跌到 60 GB 以下，缓存维护任务先跑不动了。手边还有另一台 Mac 和一台内网 NAS，问题于是变成：把什么搬到 NAS，才真的省得回来。
 
 一台跑 iOS 构建的 Mac 可用空间跌到了 **60 GB 以下**。缓存越积越多，定时维护任务都跑不起来了。我们还有另一台 Mac 能接构建，但两台机器的缓存各自存放。任务换台跑，有些依赖要重新下载，能复用的编译结果也可能得再生成一遍。
 

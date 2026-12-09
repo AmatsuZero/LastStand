@@ -1,10 +1,12 @@
 ---
 title: "UHPlayerSDK 打 tag 打包失败复盘"
+description: "UHPlayerSDK 打 tag 时在 PrecompileModule 阶段失败：每日缓存清理按文件年龄删掉仍被引用的 module 对象，破坏 CAS 缓存正确性；修复分三类。"
 date: 2026-10-26T10:17:32+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "CI", "Xcode", "CompilationCache", "GitLabRunner"]
+tags: ["iOS", "CI", "Xcode", "CompilationCache", "GitLabRunner", "原创"]
 aliases: ["/posts/uhplayersdk-tag-build-failure/"]
 ---
+打 `1.1.0.rc1` tag 时，真机 archive 在 `PrecompileModule` 阶段就失败，退出码 65，连 SDK 源码都没开始编。问题出在前一天晚上的缓存清理。
 
 ## 概述
 
@@ -56,7 +58,7 @@ CI 从 10 月 17 日起，把每个工程的编译缓存放在 `builds/compilati
 
 下图是失败链路：
 
-<pre class="mermaid">
+```mermaid
 flowchart LR
     A[10-17 开启 Compilation Cache + explicit modules] --> B[每次构建复用更早的系统 module 对象]
     B --> C[对象 mtime 停在首次写入, 不再更新]
@@ -64,7 +66,7 @@ flowchart LR
     D --> E[旧对象被删, 新对象仍在, 缓存半残]
     E --> F[下一次 archive 在 PrecompileModule 失败]
     F --> G[xcodebuild exit 65]
-</pre>
+```
 
 ## 时间线（北京时间）
 

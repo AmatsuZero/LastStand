@@ -1,10 +1,12 @@
 ---
 title: "UDC 镜像仓库迁移踩坑记录"
+description: "UDC 仓库从外部 GitLab 迁到内网 GitLab 与 Nexus：pull mirror 与 podspec 改写冲突、隐藏 ref 拒推、Runner 出网被拦与幂等同步脚本。"
 date: 2026-10-21T13:55:41+08:00
-tags: ["GitLab", "镜像", "CI/CD", "Nexus", "CocoaPods", "同步"]
+tags: ["GitLab", "镜像", "CI/CD", "Nexus", "CocoaPods", "同步", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/udc-mirror-migration/"]
 ---
+把外部源的仓库镜像到内网，听起来只是改个地址。真正做起来，podspec 改写、隐藏引用与 Runner 的出网策略都会各拦一次。
 
 ## 背景
 

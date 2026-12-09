@@ -1,10 +1,12 @@
 ---
 title: "Crash 收集治理：从吞异常到 iOS 27 CrashReportExtension"
+description: "崩溃日志送不到后台的三个断点：UHAvoidCrash 吞掉 NSException、dSYM 未上传、DEBUG_INFORMATION_FORMAT 配错；附 iOS 27 崩溃扩展位置。"
 date: 2026-09-17T17:33:05+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "Crashlytics", "Bugly", "崩溃", "CrashReportExtension"]
+tags: ["iOS", "Crashlytics", "Bugly", "崩溃", "CrashReportExtension", "原创"]
 aliases: ["/posts/crash-collection-governance/"]
 ---
+接入 Crashlytics 之后，后台的崩溃量长期偏低，不少线上问题只在客服反馈里出现。逐层核对采集链路，问题不在 SDK，而在三个把异常提前截断的配置。
 
 ## 现状：崩溃根本送不到后台
 

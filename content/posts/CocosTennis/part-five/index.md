@@ -2,7 +2,8 @@
 date = '2026-05-30T22:40:08+08:00'
 draft = false
 title = '3D球场项目 (五)'
-tags = ['3D', 'Cocos', 'WebGPU', 'VAT', 'iOS']
+description = "客户端拿到脚本之后怎么演：Native 推送 → DataManager 队列 → ScenePlayer 章节调度 → GameController 状态机 → 渲染层。"
+tags = ['3D', 'Cocos', 'WebGPU', 'VAT', 'iOS', '原创']
 categories = ['iOS 开发', '前端开发']
 weight = 5
 +++

@@ -1,10 +1,12 @@
 ---
 title: "把 GitHub 依赖迁移到内网 GitLab 的踩坑总结"
+description: "把 GitHub 依赖镜像到内网 GitLab：Private 仓库匿名拉取失败、Package Registry 权限、LFS 实体同步、Podfile.lock 源漂移与迁移后验证。"
 date: 2026-10-12T10:13:41+08:00
 categories: ["绿联工作笔记"]
-tags: ["GitLab", "迁移", "CocoaPods", "LFS", "PackageRegistry"]
+tags: ["GitLab", "迁移", "CocoaPods", "LFS", "PackageRegistry", "原创"]
 aliases: ["/posts/gitlab-migration-pitfalls/"]
 ---
+内网出网受限，打包机几乎拉不到 GitHub 上的依赖，只能把常用库镜像到内网 GitLab。仓库一大，权限、LFS 与锁文件的问题就集中爆发。
 
 ## 背景
 

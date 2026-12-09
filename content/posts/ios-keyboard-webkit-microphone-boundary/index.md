@@ -5,12 +5,10 @@ lastmod: 2026-12-07T17:40:00+08:00
 draft: false
 aliases: ["/posts/ugreen-notes/ios-keyboard-webkit-microphone-boundary/"]
 categories: ["iOS开发"]
-tags: ["iOS", "Keyboard Extension", "WKWebView", "WebKit", "隐私", "RTC"]
-summary: "从 Raycast 少掉的一次 App 切换说起：为什么第三方键盘很容易把字写进去，却很难拿到第一段声音？"
+tags: ["iOS", "Keyboard Extension", "WKWebView", "WebKit", "隐私", "RTC", "原创"]
+description: "从 Raycast 少掉的一次 App 切换说起：为什么第三方键盘很容易把字写进去，却很难拿到第一段声音？"
 ---
 
-<link rel="stylesheet" href="./footnotes.css">
-<script defer src="./footnotes.js"></script>
 
 在备忘录里写到一半，点一下键盘上的麦克风，说完，文字落在刚才的光标处。用惯了系统听写，很容易忽略第三方输入法过去要多做的一步：打开自己的 App 开始录音，再让用户切回备忘录。2026 年 11 月 19 日，Raycast 在 iOS 1.5.5 的更新说明里宣布，这次往返可以省掉了。[^ray-release]
 

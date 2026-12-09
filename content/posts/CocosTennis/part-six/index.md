@@ -2,7 +2,8 @@
 date = '2026-05-31T09:00:00+08:00'
 draft = false
 title = '3D球场项目 (六)：客户端工程化与优化'
-tags = ['3D', 'Cocos', 'WebGPU', 'VAT', 'GPU Instancing', 'Shader', '性能优化', 'iOS', '工程化']
+description = "功能跑通后真正的硬仗是工程化与性能：modulemap、lipo、A11 启动 crash、OpenAL 退出竞争，以及中端机 GPU/CPU 打满的优化路径。"
+tags = ['3D', 'Cocos', 'WebGPU', 'VAT', 'GPU Instancing', 'Shader', '性能优化', 'iOS', '工程化', '原创']
 categories = ['iOS 开发', '前端开发']
 weight = 6
 +++

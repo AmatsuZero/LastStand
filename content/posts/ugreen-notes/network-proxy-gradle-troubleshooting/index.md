@@ -1,16 +1,18 @@
 ---
 title: "网络 / 代理 / Gradle 问题修复记录"
+description: "代理环境下 Gradle 与 IDE 的三类故障：大 jar 下载慢、Gradle 守护进程不读 IDE 代理设置、内网域名漏配 no_proxy；修复落在 init.d 统一注入镜像。"
 date: 2026-09-07T23:14:45+08:00
 categories: ["绿联工作笔记"]
-tags: ["网络", "代理", "Gradle", "Clash", "排障"]
+tags: ["网络", "代理", "Gradle", "Clash", "排障", "原创"]
 aliases: ["/posts/network-proxy-gradle-troubleshooting/"]
 ---
+代理开着，Gradle 同步还是失败；换了镜像，守护进程又绕过 IDE 的代理设置。几次排下来，问题分别落在下载、代理继承与内网域名分流上。
 
 ## 环境
 
 - Clash Verge Rev（混合端口 7897），全局代理在 `~/.zshenv`；
 - 两个机场订阅；
-- 涉及内网域名 `ugreeniot.com`、`ugreensmart.com`，以及一台内网 Gradle 私服（形如 `192.168.75.x`）。
+- 涉及公司内网域名，以及一台内网 Gradle 私服（`192.168.0.0/16` 网段内）。
 
 ## 问题与修复
 

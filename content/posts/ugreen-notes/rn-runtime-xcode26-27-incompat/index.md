@@ -1,10 +1,12 @@
 ---
 title: "RN Runtime：Xcode 26 ↔ 27 二进制不兼容的原因"
+description: "Xcode 26 与 27 编译的 RN Runtime 不能互换：Swift–C++ 互操作的方法描述符随 overlay ABI 变化，BLFD 也覆盖不到；结论是按工具链分别出包。"
 date: 2026-09-15T19:33:46+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "Swift", "ReactNative", "ABI", "NitroModules"]
+tags: ["iOS", "Swift", "ReactNative", "ABI", "NitroModules", "原创"]
 aliases: ["/posts/rn-runtime-xcode26-27-incompat/"]
 ---
+主工程升级到 Xcode 27 后，链接阶段的报错指向 `Cxx.CxxPair` 的方法描述符。本地 Runtime 还是 Xcode 26.6 打的包，两边一碰就断。
 
 ## 现象
 

@@ -1,10 +1,12 @@
 ---
 title: "cc-switch 切 Codex 供应商「不生效」的排查"
+description: "cc-switch 切换 Codex 供应商不生效的三个原因：daemon 只在启动时读配置、requires_openai_auth 被合并保留、两套 app-server 生命周期独立。"
 date: 2026-10-22T16:51:13+08:00
 categories: ["绿联工作笔记"]
-tags: ["Codex", "CLI", "daemon", "配置"]
+tags: ["Codex", "CLI", "daemon", "配置", "原创"]
 aliases: ["/posts/cc-switch-codex-provider/"]
 ---
+在 `cc-switch` 里把 Codex 从官方切到自建，重启终端后请求仍然发往官方，看起来像切换没生效。逐个排查后才发现，这不是一个 bug，而是三处彼此独立的问题同时成立。
 
 ## 现象
 

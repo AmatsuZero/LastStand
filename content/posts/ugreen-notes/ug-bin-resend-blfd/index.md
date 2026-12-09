@@ -1,10 +1,12 @@
 ---
 title: "UG *-bin 重发与 BLFD 踩坑总结"
+description: "开启 BLFD 后的 18 个 *-bin 组件重发：为什么必须开、tag 与 Specs 为何不可覆盖、Nexus 侧车校验怎么做，以及真机验证的收口口径。"
 date: 2026-10-18T13:42:37+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "CocoaPods", "BLFD", "LibraryEvolution", "GitLabCI"]
+tags: ["iOS", "CocoaPods", "BLFD", "LibraryEvolution", "GitLabCI", "原创"]
 aliases: ["/posts/ug-bin-resend-blfd/"]
 ---
+打开 `BUILD_LIBRARY_FOR_DISTRIBUTION` 之后，18 个预编译组件都要重发一遍。版本不可覆盖、tag 与 Specs 的约束，让这次重发变成一条需要逐步验收的链路。
 
 ## 适用范围
 
