@@ -70,9 +70,35 @@ test('无 ./ 前缀的附件相对链接也绝对化（Hugo 真实导出切片�
   }
 });
 
-test('图片相对链接保留给 CLI 上传，不被绝对化', () => {
-  const out = transform('![截图](./demo.png)', { pagePermalink: 'https://amatsuzero.github.io/LastStand/posts/swift-android-subtitle-sdk/' });
-  assert.match(out, /\]\(\.\/demo\.png\)/);
+test('图片相对链接也绝对化：避免掘金 CLI 在 mkdtemp 草稿目录按相对路径读图 ENOENT', () => {
+  const base = 'https://amatsuzero.github.io/LastStand/posts/swift-android-subtitle-sdk/';
+  const out = transform('![截图](./demo.png)与![架构](shared-core.png)', { pagePermalink: base });
+  assert.match(out, new RegExp(`\\]\\(${base}demo\\.png\\)`));
+  assert.match(out, new RegExp(`\\]\\(${base}shared-core\\.png\\)`));
+  assert.doesNotMatch(out, /\]\(\.\/demo\.png\)/);
+});
+
+test('<video>/<source> 的相对 src 绝对化，绝对 src 与图片 poster 不动', () => {
+  const base = 'https://amatsuzero.github.io/LastStand/posts/swift-android-subtitle-sdk/';
+  const input = [
+    '<video src="captions.mp4" controls muted></video>',
+    "<source src='expected.srt' kind='captions'>",
+    '<video src="https://cdn.example.com/remote.mp4"></video>',
+    '<video poster="cover.png" src="hls-vod.zip"></video>',
+  ].join('\n');
+  const out = transform(input, { pagePermalink: base });
+  assert.match(out, new RegExp(`<video src="${base}captions\\.mp4" controls muted>`));
+  assert.match(out, new RegExp(`<source src='${base}expected\\.srt' kind='captions'>`));
+  assert.match(out, /<video src="https:\/\/cdn\.example\.com\/remote\.mp4">/);
+  assert.match(out, new RegExp(`<video poster="cover\\.png" src="${base}hls-vod\\.zip">`));
+});
+
+test('代码块内的 <video src="x"> 示例不被改写', () => {
+  const base = 'https://example.com/post/';
+  const input = '```html\n<video src="captions.mp4"></video>\n```\n\n正文';
+  const out = transform(input, { pagePermalink: base });
+  assert.match(out, /<video src="captions\.mp4"><\/video>/);
+  assert.match(out, /正文/);
 });
 
 test('未知短代码报错（< 与 % 两种形式）', () => {
@@ -104,10 +130,37 @@ test('代码块内的 <link>/<script> 示例不被剥离（```html 的 preconnec
   assert.match(out, /正文后一段/);
 });
 
-test('非脚注的裸 <link>/<script> 正文行原样保留', () => {
-  const input = '<link rel="canonical" href="https://example.com/post/">\n<script defer src="https://example.com/app.js"></script>\n\n正文';
-  const out = transform(input);
-  assert.match(out, /<link rel="canonical" href="https:\/\/example\.com\/post\/">/);
-  assert.match(out, /<script defer src="https:\/\/example\.com\/app\.js"><\/script>/);
-  assert.match(out, /正文/);
+test('非白名单原始 HTML（含裸 <link>/<script>/<div>）报错，不静默透传', () => {
+  for (const input of [
+    '<link rel="canonical" href="https://example.com/post/">\n\n正文',
+    '<script defer src="https://example.com/app.js"></script>\n\n正文',
+    '<div class="room">\n内容\n</div>',
+  ]) {
+    assert.throws(() => transform(input), /非白名单原始 HTML/);
+  }
+});
+
+test('白名单 <video> 与代码块/行内代码里的 HTML 片段不触发报错', () => {
+  const input = [
+    '<video src="captions.mp4" controls muted></video>',
+    '',
+    '```html',
+    '<div class="room"><script src="x.js"></script></div>',
+    '```',
+    '',
+    '正文里的 `jni/<abi>/*.so` 与 `` `<div>` `` 都是行内代码，原样保留。',
+  ].join('\n');
+  const out = transform(input, { pagePermalink: 'https://example.com/post/' });
+  assert.match(out, /<video src="https:\/\/example\.com\/post\/captions\.mp4" controls muted><\/video>/);
+  assert.match(out, /<div class="room"><script src="x\.js"><\/script><\/div>/);
+  assert.match(out, /`jni\/<abi>\/\*\.so`/);
+  assert.match(out, /`` `<div>` ``/);
+});
+
+test('5 篇候选的真实切片：仅 footnotes 资源与 <video> 为原始 HTML，转换不报错', () => {
+  const keyboard = '  <link rel="stylesheet" href="./footnotes.css">\n<script defer src="./footnotes.js"></script>\n\n正文[^a]\n\n[^a]: 脚注';
+  const subtitle = '<video src="captions.mp4" controls muted></video>\n\n![架构](shared-core.png)';
+  const base = 'https://amatsuzero.github.io/LastStand/posts/swift-android-subtitle-sdk/';
+  assert.doesNotMatch(transform(keyboard, { pagePermalink: base }), /footnotes\.(css|js)/);
+  assert.match(transform(subtitle, { pagePermalink: base }), /<video src="https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/swift-android-subtitle-sdk\/captions\.mp4"/);
 });

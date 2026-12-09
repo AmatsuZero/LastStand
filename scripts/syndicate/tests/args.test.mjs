@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CliError, parseCommandArgs, validateOverrides, BRIEF_MIN, BRIEF_MAX } from '../src/args.mjs';
+import {
+  CliError, parseCommandArgs, overridesFromFlags, validateOverrides,
+  BRIEF_MIN, BRIEF_MAX, SELECT_OVERRIDE_FLAGS,
+} from '../src/args.mjs';
 
 test('parseCommandArgs：publish 只接受 --yes，位置参数照常解析', () => {
   assert.deepEqual(
@@ -26,14 +29,10 @@ test('parseCommandArgs：publish 拒绝 --dry-run 等未知标志，错误列出
   );
 });
 
-test('parseCommandArgs：select/preview 不接受任何标志，status 仅接受 --check', () => {
-  assert.throws(
-    () => parseCommandArgs('select', ['content/a.md', '--yes']),
-    (err) => err instanceof CliError && /select 不识别的标志: --yes/.test(err.message) && /不接受标志/.test(err.message),
-  );
+test('parseCommandArgs：preview 不接受标志，status 仅接受 --check', () => {
   assert.throws(
     () => parseCommandArgs('preview', ['content/a.md', '--check']),
-    /preview 不识别的标志: --check/,
+    (err) => err instanceof CliError && /preview 不识别的标志: --check/.test(err.message),
   );
   assert.deepEqual(
     parseCommandArgs('status', ['--check']),
@@ -45,21 +44,80 @@ test('parseCommandArgs：select/preview 不接受任何标志，status 仅接受
   );
 });
 
+test('parseCommandArgs：select 接受 overrides 取值标志，取值不混入位置参数', () => {
+  const parsed = parseCommandArgs('select', [
+    'content/a/index.md', '--brief', '摘要', '--title', '标题', '--tags', 'iOS,Swift',
+  ]);
+  assert.deepEqual(parsed.positionals, ['content/a/index.md']);
+  assert.deepEqual(parsed.flags, ['--brief', '--title', '--tags']);
+  assert.deepEqual(parsed.values, { brief: '摘要', title: '标题', tags: 'iOS,Swift' });
+  assert.deepEqual(SELECT_OVERRIDE_FLAGS, ['--brief', '--title', '--category', '--tags', '--cover']);
+});
+
+test('parseCommandArgs：select 拒绝未知标志与缺失取值', () => {
+  assert.throws(
+    () => parseCommandArgs('select', ['content/a.md', '--yes']),
+    (err) => err instanceof CliError
+      && /select 不识别的标志: --yes/.test(err.message)
+      && /有效标志: --brief/.test(err.message),
+  );
+  assert.throws(
+    () => parseCommandArgs('select', ['content/a.md', '--brief']),
+    /--brief 缺少取值/,
+  );
+  assert.throws(
+    () => parseCommandArgs('select', ['content/a.md', '--brief', '--title', 't']),
+    /--brief 缺少取值/,
+  );
+});
+
+test('overridesFromFlags：tags 逗号拆分并去空，字段 trim，空值不落盘', () => {
+  assert.deepEqual(
+    overridesFromFlags({ title: ' T ', brief: ' B ', category: ' C ', tags: 'iOS, Swift,, ', cover: ' https://img ' }),
+    { title: 'T', brief: 'B', category: 'C', tags: ['iOS', 'Swift'], cover: 'https://img' },
+  );
+  assert.deepEqual(overridesFromFlags({ tags: ' , , ' }), {});
+  assert.deepEqual(overridesFromFlags(), {});
+});
+
+const validOverrides = {
+  title: '标题', category: 'iOS', tags: ['Swift'], brief: '一'.repeat(75),
+};
+const withBrief = (brief) => ({ overrides: { ...validOverrides, brief } });
+
 test('validateOverrides：brief 缺失报错，先于任何状态写入拦截', () => {
   const issues = validateOverrides({ overrides: {} });
-  assert.equal(issues.length, 1);
+  assert.equal(issues.length, 4);
   assert.match(issues[0], /overrides.brief 未设置/);
-  assert.equal(validateOverrides({ overrides: { brief: '   ' } }).length, 1);
-  assert.equal(validateOverrides({ overrides: { brief: 123 } }).length, 1);
+  assert.match(issues.join(';'), /overrides.title 未设置/);
+  assert.match(issues.join(';'), /overrides.category 未设置/);
+  assert.match(issues.join(';'), /overrides.tags 至少一项/);
+  assert.match(validateOverrides({ overrides: { ...validOverrides, brief: '   ' } })[0], /overrides.brief 未设置/);
+  assert.match(validateOverrides({ overrides: { ...validOverrides, brief: 123 } })[0], /overrides.brief 未设置/);
 });
 
 test('validateOverrides：brief 必须 50–100 字，边界值通过', () => {
-  const bad49 = validateOverrides({ overrides: { brief: '一'.repeat(BRIEF_MIN - 1) } });
-  const bad101 = validateOverrides({ overrides: { brief: '一'.repeat(BRIEF_MAX + 1) } });
+  const bad49 = validateOverrides(withBrief('一'.repeat(BRIEF_MIN - 1)));
+  const bad101 = validateOverrides(withBrief('一'.repeat(BRIEF_MAX + 1)));
   assert.match(bad49[0], /长度 49 字，需 50–100 字/);
   assert.match(bad101[0], /长度 101 字，需 50–100 字/);
 
-  assert.deepEqual(validateOverrides({ overrides: { brief: '一'.repeat(BRIEF_MIN) } }), []);
-  assert.deepEqual(validateOverrides({ overrides: { brief: '一'.repeat(75) } }), []);
-  assert.deepEqual(validateOverrides({ overrides: { brief: '一'.repeat(BRIEF_MAX) } }), []);
+  assert.deepEqual(validateOverrides(withBrief('一'.repeat(BRIEF_MIN))), []);
+  assert.deepEqual(validateOverrides(withBrief('一'.repeat(75))), []);
+  assert.deepEqual(validateOverrides(withBrief('一'.repeat(BRIEF_MAX))), []);
+});
+
+test('validateOverrides：title/category/tags 必填，tags 须为非空字符串数组', () => {
+  const noTitle = validateOverrides({ overrides: { ...validOverrides, title: '  ' } });
+  assert.equal(noTitle.length, 1);
+  assert.match(noTitle[0], /overrides.title 未设置/);
+
+  const emptyTags = validateOverrides({ overrides: { ...validOverrides, tags: [] } });
+  assert.match(emptyTags[0], /overrides.tags 至少一项/);
+
+  const stringTags = validateOverrides({ overrides: { ...validOverrides, tags: 'iOS' } });
+  assert.match(stringTags[0], /overrides.tags 至少一项/);
+
+  const dirtyTags = validateOverrides({ overrides: { ...validOverrides, tags: ['iOS', ' '] } });
+  assert.match(dirtyTags[0], /overrides.tags 至少一项/);
 });

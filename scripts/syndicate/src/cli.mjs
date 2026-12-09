@@ -2,14 +2,14 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { exportArticles } from './export.mjs';
 import { transform } from './transform.mjs';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.mjs';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.mjs';
-import { CliError, parseCommandArgs, validateOverrides } from './args.mjs';
+import { CliError, overridesFromFlags, parseCommandArgs, validateOverrides } from './args.mjs';
 
 const run = promisify(execFile);
 
@@ -149,8 +149,9 @@ async function requirePublishedPage(source) {
 // ---------------------------------------------------------------- select
 
 async function selectCommand(args) {
-  const source = normalizePath(parseCommandArgs('select', args).positionals[0]);
-  if (!source) throw new CliError('用法: syndicate select <path>');
+  const { positionals, values } = parseCommandArgs('select', args);
+  const source = normalizePath(positionals[0]);
+  if (!source) throw new CliError('用法: syndicate select <path> [--brief ... --title ... --category ... --tags ... [--cover ...]]');
   assertNotExcluded(source);
 
   const published = await hugoList('published');
@@ -174,18 +175,33 @@ async function selectCommand(args) {
     throw new CliError(`无法选入 ${source}: 是 section 而不是 page`);
   }
 
+  // 设计 v4 §4.2：显式 overrides。Hugo title 作为默认值——导出模板只有正文，
+  // 没有 H1 可供掘金 CLI 的 inferredTitle 推断，必须显式给出 --title。
+  const defaults = hit.title ? { title: hit.title } : {};
+  const provided = overridesFromFlags(values ?? {});
+
   const existing = await findEntry(source);
   if (existing) {
+    // 重复 select 允许补/改 overrides（例如先选入、后查到分类与标签 ID 再补），沿用原 ID。
+    const merged = { ...defaults, ...existing.entry.overrides, ...provided };
+    if (JSON.stringify(merged) !== JSON.stringify(existing.entry.overrides)) {
+      existing.entry.overrides = merged;
+      await saveEntry(STATE_DIR, existing.entry);
+    }
     console.log(`已选入，沿用原 ID: ${existing.id}`);
     console.log(`  状态: ${rel(existing.file)}`);
+    console.log(`  overrides: ${JSON.stringify(existing.entry.overrides)}`);
     return 0;
   }
 
   const id = makeId();
-  await saveEntry(STATE_DIR, createEntry({ id, source: hit.path }));
+  const overrides = { ...defaults, ...provided };
+  await saveEntry(STATE_DIR, createEntry({ id, source: hit.path, overrides }));
   console.log(`已选入: ${source}`);
   console.log(`  ID: ${id}`);
   console.log(`  状态: ${rel(path.join(STATE_DIR, `${id}.json`))}`);
+  console.log(`  overrides: ${JSON.stringify(overrides)}`);
+  console.log('  提示: brief 需 50–100 字，category/tags 用 juejin category list / tag search 查询后再补。');
   return 0;
 }
 
@@ -264,6 +280,11 @@ async function publishCommand(args) {
   if (preview.previewed_output_hash !== currentHash) {
     throw new CliError(`预览已过期（preview=${preview.previewed_output_hash}, current=${currentHash}），请重新 preview 后再发布`);
   }
+
+  // 设计 §6：output_hash 复用 preview 既有的 previewed_output_hash，真发时落盘。
+  // 不在 preview 阶段写 Git 跟踪的状态文件——那会触发 status --check 的
+  // "state/juejin 有未提交改动" 防重复创建检查。
+  entry.output_hash = preview.previewed_output_hash;
 
   const client = createJuejinClient({ cwd: ROOT });
   const result = await publishEntry({ dir: STATE_DIR, entry, client, markdown });
@@ -382,6 +403,24 @@ async function statusCheck() {
         : `${label}: 孤儿（source 不在已发布列表）: ${e.source}`);
     } else if (hit.kind !== 'page') {
       problems.push(`${label}: source 指向 section: ${e.source}`);
+    } else {
+      // 设计 §8：转换报错是 status --check 的失败条件之一。
+      // 离线不调 Hugo export：先确认源文件还在，再重跑缓存的 preview 产物
+      // （.cache/<id>/article.md）的 transform。没有缓存产物时只做源文件存在性
+      // 校验——CI 全新 checkout 无 .cache，不能凭空造转换结论。
+      try {
+        await stat(path.join(ROOT, e.source));
+      } catch {
+        problems.push(`${label}: 源文件不存在: ${e.source}`);
+      }
+      const cached = await readFile(path.join(CACHE_DIR, e.id, 'article.md'), 'utf8').catch(() => null);
+      if (cached) {
+        try {
+          transform(cached, { pagePermalink: hit.permalink });
+        } catch (err) {
+          problems.push(`${label}: 转换报错（重跑 preview 产物）: ${err.message}`);
+        }
+      }
     }
     if (!sourceOwners.has(e.source)) sourceOwners.set(e.source, []);
     sourceOwners.get(e.source).push(label);
@@ -410,6 +449,10 @@ async function statusCheck() {
 
 // ---------------------------------------------------------------- dispatch
 
+// 纯函数导出供单测：parseCsvLine 防 CSV 引号挤列、normalizePath 归一化路径、
+// validateSchema 校验状态文件字段（含 hash 字段可为 string/null）。
+export { parseCsvLine, normalizePath, validateSchema };
+
 async function main(argv) {
   const [cmd, ...args] = argv;
   switch (cmd) {
@@ -422,10 +465,15 @@ async function main(argv) {
   }
 }
 
-try {
-  process.exitCode = await main(process.argv.slice(2));
-} catch (err) {
-  if (err instanceof CliError) console.error(`✗ ${err.message}`);
-  else console.error(err.stack ?? String(err));
-  process.exitCode = 1;
+// 只在作为 CLI 直接执行时分发；被单测 import 时不跑命令。
+const invokedDirectly = process.argv[1]
+  && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (invokedDirectly) {
+  try {
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (err) {
+    if (err instanceof CliError) console.error(`✗ ${err.message}`);
+    else console.error(err.stack ?? String(err));
+    process.exitCode = 1;
+  }
 }

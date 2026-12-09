@@ -1,5 +1,5 @@
 import { saveEntry } from './manifest.mjs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -10,6 +10,8 @@ const run = promisify(execFile);
 const NONCE_RE = /^[0-9a-f]{16}$/;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_LIST_PAGES = 10;
+
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 function newNonce() {
   return randomBytes(8).toString('hex');
@@ -43,6 +45,11 @@ export function injectNonce(markdown, nonce) {
  *   Task 6 的有意更新链绕过；本任务不实现更新链。
  * article publish 的幂等性 spike 未真发验证（§11），若 publish 已提交但
  * 落盘前崩溃，重跑会再次 publish —— 这是已知待真发前确认项，不在此掩盖。
+ *
+ * 设计 §6 的 pending_output_hash / remote_content_hash 本版保持 null：
+ * 前者属于尚未实现的更新链（published → updating → republishing），
+ * 后者依赖"图片上传 CDN 后替换再做正文回读"的漂移检测，二者均为 Phase-2。
+ * 本版不据这两个字段宣称能检测远端更新。
  */
 export async function publishEntry({ dir, entry, client, markdown = '', force = false } = {}) {
   // 终态保护：已发布条目重入若继续走 nonce 认领，会对旧草稿再次 publish。
@@ -50,8 +57,11 @@ export async function publishEntry({ dir, entry, client, markdown = '', force = 
     return entry;
   }
 
-  // 1. 写前落盘：nonce + phase=creating。崩溃后凭磁盘上的 nonce 恢复。
+  // 1. 写前落盘：nonce + meta_hash + phase=creating。崩溃后凭磁盘上的 nonce 恢复。
   if (!entry.nonce) entry.nonce = newNonce();
+  // 设计 §6：meta_hash = 本次实际用于 draft create 的元数据快照，用于发现
+  // 标题/摘要/分类/标签被改动。output_hash 由 publishCommand 复用 preview hash 写入。
+  entry.meta_hash = sha256(JSON.stringify(entry.overrides ?? {}));
   entry.phase = 'creating';
   await saveEntry(dir, entry);
 

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -91,6 +92,21 @@ test('首次发布：写前落盘 creating+nonce，远端草稿带 nonce，发�
   assert.equal(saved.url, 'https://juejin.cn/post/a1');
   assert.equal(saved.draft_id, 'd-1');
   assert.equal(saved.nonce, beforeCreate.nonce, 'nonce 全流程稳定');
+});
+
+test('meta_hash 落盘：记录 draft create 所用 overrides 的快照', async (t) => {
+  const dir = await tempDir(t);
+  const id = 'synd-abc12345';
+  const overrides = { title: 'T', brief: 'B', category: 'C', tags: ['x'] };
+  let beforeCreate = null;
+  const client = fakeClient({ onCreateDraft: async () => { beforeCreate = await loadEntry(dir, id); } });
+
+  await publishEntry({ dir, entry: createEntry({ id, source: 'x', overrides }), client, markdown: '# 正文' });
+
+  const expected = createHash('sha256').update(JSON.stringify(overrides), 'utf8').digest('hex');
+  assert.match(beforeCreate.meta_hash, /^[0-9a-f]{64}$/);
+  assert.equal(beforeCreate.meta_hash, expected, '远端写前 meta_hash 必须已落盘');
+  assert.equal((await loadEntry(dir, id)).meta_hash, expected, '终态仍保留 meta_hash');
 });
 
 test('publish 调用前状态已落盘 publishing（每步远端写后立即落盘）', async (t) => {
