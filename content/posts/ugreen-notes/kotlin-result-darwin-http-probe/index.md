@@ -29,3 +29,11 @@ Ktor 3.5.1 的 Darwin 引擎将请求的 `socketTimeoutMillis` 转为秒并赋�
 在 iOS 26 模拟器上，两份旧发布制品对正常响应的类型转换均失败。空闲超过 20 秒时 URLSession 约 21 秒超时，共享客户端约 30 秒超时。每 5 秒发送一段、约 35 秒结束时，URLSession 完整成功，共享客户端约 30 秒超时。
 
 在同一模拟器上用 Swift 链接本地构建的聚合 framework，新入口返回了完整的 200 正文和空正文的 401。服务端直接断连得到 `NSURLErrorDomain/-1005`。响应头后停止发送，约 21 秒得到 `NSURLErrorDomain/-1001`。每 5 秒写入一段时，新入口约 35 秒读完全部字节，同一客户端的旧入口约 30 秒就已回调。正式发布的修复制品和真机业务入口仍需各自验收。
+
+## JSON 请求的 Content-Type 与正文编码
+
+在 iOS 回环测试中，旧传输发出 `application/json; charset=utf-8`。Swift 传同样的请求头给 KMP Raw HTTP 后，服务端收到 `application/json`。按完整请求头字符串校验的测试服务器因此主动返回 415。
+
+被测 Shared 版本通过 `setJsonTextBody` 设置 Ktor `TextContent`，并将媒体类型设为 `ContentType.Application.Json`。回环以严格 UTF-8 解码原始字节，确认中文、空字符串、数字和空 JSON 对象 `{}` 均可正确读取。RFC 8259 第 8.1 节说明 JSON 文本的 UTF-8 编码，第 11 节的 `application/json` 注册没有定义 `charset` 参数。
+
+将回环断言改为校验实际媒体类型和 UTF-8 JSON 内容后，五个 POST 均返回 200，每条请求只收到一次。回环覆盖固定版本的客户端传输。若目标服务或网关约定了更严格的请求头格式，需在该环境单独验收。
