@@ -30,13 +30,13 @@ aliases: ["/posts/crash-collection-governance/"]
 
 ### P2 — 双跑本身的代价与一致性
 
-**6. Crashlytics 零上下文**：全仓库没有 `setUserID` / `setCustomValue` / `record(error:)` / `.log()`，唯一调用是 `AppDelegate:99` 的 `didCrashDuringPreviousExecution()`。Bugly 有 4 个自定义字段，Crashlytics 一个没有——两边无法按用户关联，等于白交一份数据。
+**6. Crashlytics 零上下文**：全仓库没有 `setUserID` / `setCustomValue` / `record(error:)` / `.log()`，唯一调用是 `AppDelegate:99` 的 `didCrashDuringPreviousExecution()`。Bugly 有 4 个自定义字段，Crashlytics 一个没有——两边无法按用户关联，等于交了数据却用不上。
 
-**7. 隐私合规不一致**：`AppDelegate:58` 的注释明确说「Bugly 启动延迟到协议同意后」，但 `FirebaseApp.configure()`（`:97`）在 `didFinishLaunching` 里无条件执行，早于协议同意。Firebase 这套违背了你们自己的策略。
+**7. 隐私合规不一致**：`AppDelegate:58` 的注释明确说「Bugly 启动延迟到协议同意后」，但 `FirebaseApp.configure()`（`:97`）在 `didFinishLaunching` 里无条件执行，早于协议同意。Firebase 的初始化时序违背了项目自己写下的策略。
 
 **8. `performNetworkOperations()` 没有 once 保护**：`agreementAccepted` 有两个发送点（`UGAgreementViewController:236`、`UGSharedRootCoordinator:253`），重复触发会导致重复 `Bugly.start` 和重复的 `fetchCountryList` / `startConfig`。
 
-**9. 死代码地雷**：`CrashHandler.swift` 的 `setupCrashHandler()` 从未被调用，但里面 `exit(signal)`（`:73`）不恢复默认 handler 也不 re-raise——谁哪天接上，信号类崩溃上报直接全废。`AppDelegate:46` 的注释说它设置了 SIGPIPE 也是错的。
+**9. 死代码隐患**：`CrashHandler.swift` 的 `setupCrashHandler()` 从未被调用，但里面 `exit(signal)`（`:73`）不恢复默认 handler 也不 re-raise——谁哪天接上，信号类崩溃上报直接全废。`AppDelegate:46` 的注释说它设置了 SIGPIPE 也是错的。
 
 **10. 杂项**：`FirebasePerformance` 链接并自动启动但代码里从未使用，还拖进 RemoteConfig / ABTesting；`BuglyManager.swift:18` 注释写「开启卡顿检测」但值是 false（连带 `:19` 的 timeout 是死配置）；Firebase 10.29.0（2023-11）偏旧。
 

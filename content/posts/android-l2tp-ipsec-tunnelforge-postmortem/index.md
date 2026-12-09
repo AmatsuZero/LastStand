@@ -13,7 +13,9 @@ categories: ["工程化", "网络"]
 
 ## 1. 系统不能直接配，才开始找客户端
 
-[Apple 的部署文档](https://support.apple.com/guide/deployment/vpn-overview-depae3d361d0/web)把 L2TP over IPsec 列在内置支持的协议里。Android 的系统设置走了另一条路：[Android 12 的 AOSP 设置](https://android.googlesource.com/platform/packages/apps/Settings/+/android-12.0.0_r1/src/com/android/settings/vpn2/ConfigDialog.java)开始限制新建旧式 VPN，启用新版网络设置时会过滤 L2TP/IPsec 等旧类型。到了 [Android 15](https://android.googlesource.com/platform/packages/apps/Settings/+/android-15.0.0_r1/src/com/android/settings/vpn2/ConfigDialog.java)，AOSP 的新建菜单只列出 IKEv2/IPsec 类型，和这台 TECNO 上的实测一致。`IKEv2/IPsec PSK` 里的 PSK 是认证方式，选了它也不能直接复用这份 L2TP/IPsec 配置。
+[Apple 的部署文档](https://support.apple.com/guide/deployment/vpn-overview-depae3d361d0/web)把 L2TP over IPsec 列在内置支持的协议里。Android 的系统设置走了另一条路：[Android 12 的 AOSP 设置](https://android.googlesource.com/platform/packages/apps/Settings/+/android-12.0.0_r1/src/com/android/settings/vpn2/ConfigDialog.java)开始限制新建旧式 VPN，启用新版网络设置时会过滤 L2TP/IPsec 等旧类型。到了 [Android 15](https://android.googlesource.com/platform/packages/apps/Settings/+/android-15.0.0_r1/src/com/android/settings/vpn2/ConfigDialog.java)，AOSP 的新建菜单只列出 IKEv2/IPsec 类型，和这台 TECNO 上的实测一致。
+
+`IKEv2/IPsec PSK` 里的 PSK 是认证方式，选了它也不能直接复用这份 L2TP/IPsec 配置。
 
 原网关和配置都要继续用，所以我们转而找能在 Android 上自己实现这套协议的客户端。搜索时找到了开源项目 [TunnelForge](https://github.com/evokelektrique/tunnel-forge)，项目说明明确列出 L2TP 和可选的 IPsec（IKEv1）支持，正好覆盖我们要用的组合。起初只想装好直接使用，还没有打算改代码。
 

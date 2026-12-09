@@ -84,7 +84,9 @@ KMP 流水线搬的是 Gradle 依赖、Wrapper 下载的 Gradle 发行包，以�
 
 对支持缓存的任务，Gradle Build Cache 会根据任务实现和声明的输入计算键。比如编译任务的输入可以包括源码、编译选项和依赖。找到了相同键的结果，就直接用以前的输出，标为 `FROM-CACHE`。`UP-TO-DATE` 则表示当前工作目录已经有可用结果。这次是用 GitLab 归档搬运 Gradle 的本地缓存，具体输出依然由 Gradle 查找。跨机恢复已有证据，Kotlin 编译任务省下了多少工作仍待测量。[Gradle Build Cache](https://docs.gradle.org/current/userguide/build_cache.html)
 
-Gradle 还有一层 **Configuration Cache**，保存配置阶段算出的任务图，重复执行同一组任务时可以跳过这部分配置。我们用固定 checkout 的 dry-run 测量，真机任务图关闭缓存、首次写入、再次复用分别是 **18、15、2 秒**，模拟器是 **12、13、3 秒**。另一轮实际冷链接中，单个 slice 的 Gradle 配置约 **7–9 秒**，Kotlin/Native 编译器却用了约 **11 分钟**。在 Gradle 看来这是一个 link task，里面包括目标文件生成、LLVM 优化和最终链接。最终系统链接器只用了约 **1 秒**。要缩短这段时间，优先考虑复用整个 slice 的产物。[Gradle Configuration Cache](https://docs.gradle.org/current/userguide/configuration_cache.html)
+Gradle 还有一层 **Configuration Cache**，保存配置阶段算出的任务图，重复执行同一组任务时可以跳过这部分配置。我们用固定 checkout 的 dry-run 测量，真机任务图关闭缓存、首次写入、再次复用分别是 **18、15、2 秒**，模拟器是 **12、13、3 秒**。
+
+另一轮实际冷链接中，单个 slice 的 Gradle 配置约 **7–9 秒**，Kotlin/Native 编译器却用了约 **11 分钟**。在 Gradle 看来这是一个 link task，里面包括目标文件生成、LLVM 优化和最终链接。最终系统链接器只用了约 **1 秒**。要缩短这段时间，优先考虑复用整个 slice 的产物。[Gradle Configuration Cache](https://docs.gradle.org/current/userguide/configuration_cache.html)
 
 ## 再看能不能少做编译或链接
 

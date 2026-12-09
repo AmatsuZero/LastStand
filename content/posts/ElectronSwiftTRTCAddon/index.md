@@ -878,7 +878,7 @@ TRTC / 美颜 SDK -> GPU texture -> Electron [sharedTexture.importSharedTexture(
 
 共享内存优化的是 CPU memory 在进程之间的传递。它可以避免把一帧视频通过 Electron IPC 做结构化克隆，也可以让 renderer 只读取最新帧，减少 JS 对象分配和 GC 压力。但它并不会天然把 CPU buffer 变成 GPU texture。
 
-如果 native SDK 或美颜 SDK 给你的输出是 `NV12`、`I420`、`BGRA` 这类 CPU buffer，那么共享内存链路大概是：
+如果 native SDK 或美颜 SDK 返回的是 `NV12`、`I420`、`BGRA` 这类 CPU buffer，那么共享内存链路大概是：
 
 ```text
 TRTC / 美颜 SDK
@@ -1012,7 +1012,7 @@ Windows 打包时，需要关注：
 - DLL 搜索路径
 - x64 / arm64 / ia32 产物区分
 
-SwiftPM 管理的是编译和链接，不会自动替你完成 Electron packaging 中所有 runtime 依赖复制。
+SwiftPM 管理的是编译和链接，不会自动完成 Electron packaging 中所有 runtime 依赖的复制。
 
 ## Crash 定位和符号上传
 
