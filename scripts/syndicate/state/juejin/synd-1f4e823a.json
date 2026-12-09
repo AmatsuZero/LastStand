@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-1f4e823a",
+  "source": "content/posts/swift-android-subtitle-sdk/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "images": {},
+  "overrides": {
+    "title": "用 Swift 写 Android 字幕 SDK：从旧包到可交付 AAR",
+    "brief": "一个已经上线的 iOS 字幕库，怎么在不重写归并规则的前提下交叉编译到 Android、打成 Kotlin 能调用的 AAR，并在真机对上逐字节相同的字幕。本文记录完整交付链路与踩坑。",
+    "category": "Android",
+    "tags": [
+      "Swift",
+      "Android"
+    ]
+  }
+}

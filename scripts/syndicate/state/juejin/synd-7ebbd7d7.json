@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-7ebbd7d7",
+  "source": "content/posts/ios-keyboard-webkit-microphone-boundary/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "images": {},
+  "overrides": {
+    "title": "iOS 语音输入法为什么要在键盘里放一个 WKWebView？",
+    "brief": "从 Raycast 少掉的一次 App 切换说起：为什么第三方键盘很容易把字写进去，却很难拿到第一段声音？本文用真机实验拆解 WKWebView 在键盘扩展里拿麦克风的可行性与边界。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "WebKit"
+    ]
+  }
+}

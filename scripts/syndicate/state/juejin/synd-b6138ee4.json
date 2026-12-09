@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-b6138ee4",
+  "source": "content/posts/ios-app-traffic-capture-postmortem/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "images": {},
+  "overrides": {
+    "title": "「抓不到」不是一个结论：一次 iOS App 抓包排障复盘",
+    "brief": "一次移动端抓包复盘。真正卡住过程的从来不是加密，而是采集通道的边界、损坏的自采数据，以及把局部观察当成全集的习惯。本文记录四次被推翻的否定结论与换维度分析的经过。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "网络协议"
+    ]
+  }
+}
