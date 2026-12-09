@@ -121,3 +121,10 @@ test('validateOverrides：title/category/tags 必填，tags 须为非空字符�
   const dirtyTags = validateOverrides({ overrides: { ...validOverrides, tags: ['iOS', ' '] } });
   assert.match(dirtyTags[0], /overrides.tags 至少一项/);
 });
+
+test('parseCommandArgs：publish 接受 --update，且 --yes 与 --update 都可解析', () => {
+  assert.deepEqual(
+    parseCommandArgs('publish', ['content/posts/a/index.md', '--update']),
+    { flags: ['--update'], positionals: ['content/posts/a/index.md'] },
+  );
+});

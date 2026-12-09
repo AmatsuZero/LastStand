@@ -51,7 +51,38 @@ export function injectNonce(markdown, nonce) {
  * 后者依赖"图片上传 CDN 后替换再做正文回读"的漂移检测，二者均为 Phase-2。
  * 本版不据这两个字段宣称能检测远端更新。
  */
-export async function publishEntry({ dir, entry, client, markdown = '', force = false } = {}) {
+export async function publishEntry({ dir, entry, client, markdown = '', force = false, update = false } = {}) {
+  // 更新链：已发布文章改了原文后，走 draft update → article publish，
+  // 复用既有 draft_id，绝不新建草稿（否则会重复发文）。
+  // 发布后回写 article_id；若与旧值不同，记入 previous_article_id 供调用方告警
+  // ——不假设「重新 publish 后 article_id 不变」，用真实返回值兜底。
+  if (update) {
+    if (!entry.article_id || !entry.draft_id) {
+      throw new Error('更新需要已发布的条目（article_id 与 draft_id 均存在）');
+    }
+    const oldArticleId = entry.article_id;
+    const oldMetaHash = entry.meta_hash;
+    entry.meta_hash = sha256(JSON.stringify(entry.overrides ?? {}));
+    entry.pending_output_hash = entry.output_hash ?? null;
+    entry.phase = 'updating';
+    await saveEntry(dir, entry);
+
+    await client.updateDraft(entry.draft_id, { ...entry.overrides, markdown });
+    entry.phase = 'republishing';
+    await saveEntry(dir, entry);
+
+    const { article_id, url } = await client.publish(entry.draft_id);
+    if (article_id !== oldArticleId) {
+      entry.previous_article_id = oldArticleId;
+    }
+    entry.article_id = article_id;
+    if (url) entry.url = url;
+    entry.phase = 'published';
+    entry.pending_output_hash = null;
+    await saveEntry(dir, entry);
+    return entry;
+  }
+
   // 终态保护：已发布条目重入若继续走 nonce 认领，会对旧草稿再次 publish。
   if (!force && entry.phase === 'published' && entry.article_id) {
     return entry;
@@ -183,6 +214,22 @@ export function createJuejinClient({ cwd, bin = 'juejin', exec = run, timeout = 
         if (cover) args.push('--cover', cover);
         const data = await call(args);
         return { draft_id: data.draft_id ?? data.id };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    async updateDraft(draftId, { markdown, title, brief, category, tags, cover }) {
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'syndicate-update-'));
+      const file = path.join(dir, 'draft.md');
+      try {
+        await writeFile(file, markdown, 'utf8');
+        const args = ['draft', 'update', String(draftId), file];
+        if (title) args.push('--title', title);
+        if (brief) args.push('--brief', brief);
+        if (category) args.push('--category', category);
+        if (tags?.length) args.push('--tags', tags.join(','));
+        if (cover) args.push('--cover', cover);
+        return await call(args);
       } finally {
         await rm(dir, { recursive: true, force: true });
       }

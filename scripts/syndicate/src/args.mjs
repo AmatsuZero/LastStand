@@ -13,7 +13,7 @@ export const SELECT_OVERRIDE_FLAGS = ['--brief', '--title', '--category', '--tag
 const ALLOWED_FLAGS = {
   select: SELECT_OVERRIDE_FLAGS,
   preview: [],
-  publish: ['--yes'],
+  publish: ['--yes', '--update'],
   status: ['--check'],
 };
 

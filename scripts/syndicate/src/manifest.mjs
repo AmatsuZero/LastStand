@@ -11,7 +11,7 @@ export function createEntry({ id, source, overrides = {} }) {
     version: 1, id, source, phase: 'selected', nonce: null,
     draft_id: null, article_id: null, url: null,
     output_hash: null, meta_hash: null, pending_output_hash: null,
-    remote_content_hash: null, images: {}, overrides,
+    remote_content_hash: null, previous_article_id: null, images: {}, overrides,
   };
 }
 

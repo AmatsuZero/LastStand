@@ -16,17 +16,21 @@ async function tempDir(t) {
 
 const N = /^[0-9a-f]{16}$/;
 
-function fakeClient({ remoteDrafts = () => [], crashAfterCreate = false, onCreateDraft, onPublish } = {}) {
+function fakeClient({ remoteDrafts = () => [], crashAfterCreate = false, onCreateDraft, onPublish, onUpdateDraft } = {}) {
   const drafts = remoteDrafts().map((d) => ({ ...d }));
   let createCalls = 0;
   let publishCalls = 0;
   let getDraftCalls = 0;
+  let updateCalls = 0;
   let lastCreateMarkdown = null;
+  let lastUpdateMarkdown = null;
   return {
     get createCalls() { return createCalls; },
     get publishCalls() { return publishCalls; },
     get getDraftCalls() { return getDraftCalls; },
+    get updateCalls() { return updateCalls; },
     get lastCreateMarkdown() { return lastCreateMarkdown; },
+    get lastUpdateMarkdown() { return lastUpdateMarkdown; },
     // 模拟真实 list_by_user：只给摘要，正文须 getDraft 回读（设计 §5）。
     async listDrafts() { return drafts.map(({ id }) => ({ id })); },
     async getDraft(id) {
@@ -41,6 +45,12 @@ function fakeClient({ remoteDrafts = () => [], crashAfterCreate = false, onCreat
       if (onCreateDraft) await onCreateDraft();
       if (crashAfterCreate) throw new Error('模拟 createDraft 写后崩溃');
       return { draft_id: `d-${createCalls}` };
+    },
+    async updateDraft(draftId, { markdown } = {}) {
+      updateCalls++;
+      lastUpdateMarkdown = markdown;
+      if (onUpdateDraft) await onUpdateDraft();
+      return {};
     },
     async publish(draftId) {
       publishCalls++;
@@ -309,4 +319,52 @@ test('createJuejinClient：listDrafts 超过最大页数直接报错，不静默
 
   await assert.rejects(client.listDrafts(), /超过 10 页/);
   assert.equal(pages, 10);
+});
+
+// ---------------------------------------------------------------- 更新链
+
+test('update 模式：复用既有 draft_id，走 draft update → publish，不新建草稿', async (t) => {
+  const dir = await tempDir(t);
+  const entry = createEntry({ id: 'synd-abc12345', source: 'content/posts/a/index.md' });
+  entry.phase = 'published';
+  entry.nonce = 'a1b2c3d4e5f60718';
+  entry.draft_id = 'd-existing';
+  entry.article_id = 'a1';
+  entry.url = 'https://juejin.cn/post/a1';
+  entry.output_hash = 'old-hash';
+  await (await import('../src/manifest.mjs')).saveEntry(dir, entry);
+  const client = fakeClient();
+  const out = await publishEntry({ dir, entry, client, markdown: '新正文', update: true });
+  assert.equal(client.createCalls, 0, '更新不应新建草稿');
+  assert.equal(client.updateCalls, 1);
+  assert.equal(client.publishCalls, 1);
+  assert.equal(out.lastUpdateMarkdown ?? client.lastUpdateMarkdown, '新正文');
+  assert.equal(out.phase, 'published');
+  assert.equal(out.pending_output_hash, null);
+});
+
+test('update 模式：article_id 变化时记入 previous_article_id，供调用方告警', async (t) => {
+  const dir = await tempDir(t);
+  const entry = createEntry({ id: 'synd-abc12345', source: 'content/posts/a/index.md' });
+  entry.phase = 'published';
+  entry.draft_id = 'd-existing';
+  entry.article_id = 'a1';
+  await (await import('../src/manifest.mjs')).saveEntry(dir, entry);
+  const client = fakeClient({ onPublish: () => {} });
+  // 改写 publish 返回值模拟 article_id 变化
+  client.publish = async () => ({ article_id: 'a2', url: 'https://juejin.cn/post/a2' });
+  const out = await publishEntry({ dir, entry, client, markdown: '新正文', update: true });
+  assert.equal(out.previous_article_id, 'a1');
+  assert.equal(out.article_id, 'a2');
+  assert.equal(out.url, 'https://juejin.cn/post/a2');
+});
+
+test('update 模式：缺 article_id/draft_id 时拒绝', async (t) => {
+  const dir = await tempDir(t);
+  const entry = createEntry({ id: 'synd-abc12345', source: 'content/posts/a/index.md' });
+  const client = fakeClient();
+  await assert.rejects(
+    publishEntry({ dir, entry, client, markdown: 'x', update: true }),
+    /更新需要已发布的条目/,
+  );
 });

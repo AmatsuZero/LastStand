@@ -27,7 +27,7 @@ const NONCE_RE = /^[0-9a-f]{16}$/;
 const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'published']);
 const ENTRY_KEYS = [
   'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
-  'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash',
+  'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash', 'previous_article_id',
   'images', 'overrides',
 ];
 
@@ -241,6 +241,8 @@ async function previewCommand(args) {
 async function publishCommand(args) {
   const { flags, positionals } = parseCommandArgs('publish', args);
   const yes = flags.includes('--yes');
+  const update = flags.includes('--update');
+  if (update && yes) throw new CliError('--update 与 --yes 互斥：更新用 --update，首次发布用 --yes');
   const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate publish <path> [--yes]');
   const item = await requireSelected(source);
@@ -259,13 +261,17 @@ async function publishCommand(args) {
     console.log(`  overrides: ${JSON.stringify(entry.overrides)}`);
     const issues = validateOverrides(entry);
     console.log(`  摘要校验: ${issues.length ? issues.join('；') : '通过（brief 50–100 字）'}`);
-    console.log('  将执行: nonce 认领草稿 → 发布文章 → 落盘 article_id/url');
-    console.log('  加 --yes 才真正发布；首次真发前请人工确认 preview 产物。');
+    console.log(`  将执行: ${update ? 'draft update → article publish → 回写 article_id（更新）' : 'nonce 认领草稿 → 发布文章 → 落盘 article_id/url'}`);
+    console.log(`  加 ${update ? '--update' : '--yes'} 才真发；首次真发前请人工确认 preview 产物。`);
     return 0;
   }
 
-  if (entry.phase === 'published' && entry.article_id) {
-    console.log(`已发布（article_id=${entry.article_id}），终态保护：跳过。更新链第一版未实现。`);
+  if (update) {
+    if (entry.phase !== 'published' || !entry.article_id || !entry.draft_id) {
+      throw new CliError(`更新需要已发布的条目（当前 phase=${entry.phase}, article_id=${entry.article_id}, draft_id=${entry.draft_id}）`);
+    }
+  } else if (entry.phase === 'published' && entry.article_id) {
+    console.log(`已发布（article_id=${entry.article_id}），终态保护：跳过。更新请用 --update。`);
     return 0;
   }
   // 必须在 publishEntry 落盘 creating+nonce、调用 createDraft 之前校验。
@@ -275,7 +281,7 @@ async function publishCommand(args) {
     throw new CliError(`真发前 override 校验失败: ${overrideIssues.join('；')}`);
   }
   if (!preview?.previewed_output_hash) {
-    throw new CliError(`首次发布必须先 preview: ${source}（先运行 npm run syndicate -- preview ${source}）`);
+    throw new CliError(`请先 preview 再${update ? '更新' : '发布'}: ${source}（npm run syndicate -- preview ${source}）`);
   }
 
   const markdown = await renderArticle(source, hit);
@@ -290,9 +296,12 @@ async function publishCommand(args) {
   entry.output_hash = preview.previewed_output_hash;
 
   const client = createJuejinClient({ cwd: ROOT });
-  const result = await publishEntry({ dir: STATE_DIR, entry, client, markdown });
-  console.log(`已发布: ${source}`);
+  const result = await publishEntry({ dir: STATE_DIR, entry, client, markdown, update });
+  console.log(`${update ? '已更新' : '已发布'}: ${source}`);
   console.log(`  article_id: ${result.article_id}`);
+  if (result.previous_article_id) {
+    console.log(`  注意: article_id 从 ${result.previous_article_id} 变为 ${result.article_id}（已记入 previous_article_id）`);
+  }
   console.log(`  url: ${result.url ?? '-'}`);
   console.log(`  状态: ${rel(path.join(STATE_DIR, `${result.id}.json`))}`);
   return 0;
@@ -311,7 +320,7 @@ function validateSchema(e) {
   if (!PHASES.has(e.phase)) errs.push(`phase 非法: ${e.phase}`);
   if (e.nonce !== null && !(typeof e.nonce === 'string' && NONCE_RE.test(e.nonce))) errs.push('nonce 非法');
   for (const key of ['draft_id', 'article_id', 'url', 'output_hash', 'meta_hash',
-    'pending_output_hash', 'remote_content_hash']) {
+    'pending_output_hash', 'remote_content_hash', 'previous_article_id']) {
     if (e[key] !== null && typeof e[key] !== 'string') errs.push(`${key} 应为 string 或 null`);
   }
   for (const key of ['images', 'overrides']) {
