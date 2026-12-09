@@ -7,7 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 const run = promisify(execFile);
-const NONCE_KEY = 'nonce=';
+const NONCE_RE = /^[0-9a-f]{16}$/;
+const DEFAULT_TIMEOUT_MS = 60_000;
+const MAX_LIST_PAGES = 10;
 
 function newNonce() {
   return randomBytes(8).toString('hex');
@@ -17,12 +19,17 @@ function newNonce() {
 // 随正文一起发给 createDraft，重跑时从 draft 的 mark_content 回读认领。
 // HTML 注释能否原样留在掘金 mark_content 尚未真发验证（§11），
 // 因此单独隔离成函数：真发前若标记被吞，只改这里，不动状态机。
-export function injectNonce(markdown, nonce) {
-  return `<!-- syndicate:${NONCE_KEY}${nonce} -->\n\n${markdown ?? ''}`;
+export function hasNonce(markdown, nonce) {
+  if (typeof markdown !== 'string' || typeof nonce !== 'string' || !NONCE_RE.test(nonce)) return false;
+  // 必须整段标记匹配；宽松的 `nonce=` 子串会把别人的正文误认成自己的草稿（§7 幂等）。
+  const escaped = nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`<!--\\s*syndicate:nonce=${escaped}\\s*-->`).test(markdown);
 }
 
-export function hasNonce(markdown, nonce) {
-  return typeof markdown === 'string' && markdown.includes(`${NONCE_KEY}${nonce}`);
+export function injectNonce(markdown, nonce) {
+  const body = markdown ?? '';
+  if (hasNonce(body, nonce)) return body;
+  return `<!-- syndicate:nonce=${nonce} -->\n\n${body}`;
 }
 
 /**
@@ -32,23 +39,35 @@ export function hasNonce(markdown, nonce) {
  * - 任何远端写之前，先把目标 phase 原子落盘；远端写成功后立即再落盘。
  * - create 非幂等：超时后服务端可能已建草稿。每次都先凭 nonce 远端核对，
  *   已有则认领、没有才创建，绝不盲重试。
- *
- * 范围：本任务只覆盖首次发布。更新链
- * （published → updating → republishing → published）留待 Task 6。
+ * - published 是终态：重入直接返回，不再产生任何远端写。force 仅供
+ *   Task 6 的有意更新链绕过；本任务不实现更新链。
  * article publish 的幂等性 spike 未真发验证（§11），若 publish 已提交但
  * 落盘前崩溃，重跑会再次 publish —— 这是已知待真发前确认项，不在此掩盖。
  */
-export async function publishEntry({ dir, entry, client, markdown = '' }) {
+export async function publishEntry({ dir, entry, client, markdown = '', force = false } = {}) {
+  // 终态保护：已发布条目重入若继续走 nonce 认领，会对旧草稿再次 publish。
+  if (!force && entry.phase === 'published' && entry.article_id) {
+    return entry;
+  }
+
   // 1. 写前落盘：nonce + phase=creating。崩溃后凭磁盘上的 nonce 恢复。
   if (!entry.nonce) entry.nonce = newNonce();
   entry.phase = 'creating';
   await saveEntry(dir, entry);
 
   // 2. 远端核对（凭 nonce）：认领已有草稿，或创建带 nonce 标记的新草稿。
+  // 设计 §5：list_by_user 只给摘要，正文必须用 draft get <id> 回读 mark_content。
   const drafts = await client.listDrafts();
-  const existing = drafts.find((d) => hasNonce(d.mark_content, entry.nonce));
-  if (existing) {
-    entry.draft_id = existing.id;
+  let existingId = null;
+  for (const draft of drafts) {
+    const detail = await client.getDraft(draft.id);
+    if (hasNonce(detail?.mark_content, entry.nonce)) {
+      existingId = detail?.id ?? draft.id;
+      break;
+    }
+  }
+  if (existingId) {
+    entry.draft_id = existingId;
   } else {
     // entry.overrides 承载 title/brief/category/tags 等元数据（CLI 必填项）。
     const { draft_id } = await client.createDraft({
@@ -75,30 +94,50 @@ export async function publishEntry({ dir, entry, client, markdown = '' }) {
   return entry;
 }
 
-// 真实 client：薄封装 @ganzhibin/juejin-cli 的 --json 输出
-// （成功 { ok: true, data } / 失败 { ok: false, error }），接口与 fakeClient 一致。
-// 未接凭证、未真发验证（§11）：首次真发前需确认 HTML 注释形式的 nonce
-// 能随 mark_content 回读，否则只需调整上面的 injectNonce。
-export function createJuejinClient({ cwd, bin = 'juejin' } = {}) {
+// 真实 client：薄封装 @ganzhibin/juejin-cli v0.2.8 的 --json 输出。
+// 成功 { ok: true, data } 在 stdout；失败 { ok: false, error } 在 stderr
+// 且非零退出（见 dist/cli/output.js），所以失败必须从 rejection 里解析。
+// 接口与 fakeClient 一致。未接凭证、未真发验证（§11）：首次真发前需确认
+// HTML 注释形式的 nonce 能随 mark_content 回读，否则只需调整上面的 injectNonce。
+function failureMessage(stderr) {
+  if (!stderr) return undefined;
+  const text = String(stderr).trim();
+  if (!text) return undefined;
+  const lines = text.split('\n').filter(Boolean);
+  // 末行优先：CLI 在 stderr 写失败 JSON，前面可能夹着其他提示文本。
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const payload = JSON.parse(lines[i]);
+      if (payload?.ok === false && payload.error) {
+        const { code, message } = payload.error;
+        return message ? (code ? `${code}: ${message}` : message) : undefined;
+      }
+    } catch { /* 非 JSON 行，继续往前找 */ }
+  }
+  return text;
+}
+
+export function createJuejinClient({ cwd, bin = 'juejin', exec = run, timeout = DEFAULT_TIMEOUT_MS } = {}) {
   async function call(args) {
+    const cmd = `juejin ${args.join(' ')}`;
     let stdout;
     let stderr;
     try {
-      ({ stdout, stderr } = await run(bin, [...args, '--json'], {
+      ({ stdout, stderr } = await exec(bin, [...args, '--json'], {
         cwd,
+        // 业务命令默认联网自更新，会绕过锁定的 0.2.8；显式关掉（见 dist/runtime/update.js）。
+        env: { ...process.env, JUEJIN_AUTO_UPDATE: '0' },
+        timeout,
         maxBuffer: 16 * 1024 * 1024,
       }));
     } catch (err) {
-      throw new Error(`juejin ${args.join(' ')} 执行失败: ${err.stderr || err.message}`);
+      throw new Error(`${cmd} 执行失败: ${failureMessage(err.stderr) ?? err.message}`);
     }
     let payload;
     try {
       payload = JSON.parse(stdout);
     } catch {
-      throw new Error(`juejin ${args.join(' ')} 输出非 JSON: ${stderr || stdout}`);
-    }
-    if (payload.ok !== true) {
-      throw new Error(`juejin ${args.join(' ')} 失败: ${payload.error?.message ?? stderr}`);
+      throw new Error(`${cmd} 输出非 JSON: ${stderr || stdout}`);
     }
     return payload.data;
   }
@@ -106,14 +145,22 @@ export function createJuejinClient({ cwd, bin = 'juejin' } = {}) {
   return {
     async listDrafts() {
       const items = [];
-      for (let page = 1; ; page++) {
+      for (let page = 1; page <= MAX_LIST_PAGES; page++) {
         const data = await call(['draft', 'list', '--page', String(page), '--limit', '100']);
         items.push(...(data.items ?? []));
-        if (!data.has_more) break;
+        // has_more 缺失按末页处理；真有更多页但超过上限则报错，避免静默截断导致
+        // nonce 认领失败后重复建草稿（非幂等写）。
+        if (data.has_more !== true) break;
+        if (page === MAX_LIST_PAGES) {
+          throw new Error(`juejin draft list 超过 ${MAX_LIST_PAGES} 页，请缩小范围后重试`);
+        }
       }
       return items;
     },
-    async createDraft({ markdown, title, brief, category, tags }) {
+    async getDraft(id) {
+      return call(['draft', 'get', String(id)]);
+    },
+    async createDraft({ markdown, title, brief, category, tags, cover }) {
       const dir = await mkdtemp(path.join(os.tmpdir(), 'syndicate-draft-'));
       const file = path.join(dir, 'draft.md');
       try {
@@ -123,6 +170,7 @@ export function createJuejinClient({ cwd, bin = 'juejin' } = {}) {
         if (brief) args.push('--brief', brief);
         if (category) args.push('--category', category);
         if (tags?.length) args.push('--tags', tags.join(','));
+        if (cover) args.push('--cover', cover);
         const data = await call(args);
         return { draft_id: data.draft_id ?? data.id };
       } finally {
