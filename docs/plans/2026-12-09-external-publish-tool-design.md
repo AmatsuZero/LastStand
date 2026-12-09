@@ -1,114 +1,105 @@
 # 对外发布工具设计（掘金优先）
 
 - 日期：2026-12-09
-- 状态：设计 v3，按两轮 claude-opus 复审修订，待 spike 验证后实现
-- 修订说明：v1「draft:false 全发 + CI 自动同步」已推翻；v2 修正发布范围与 CI 凭证；v3 修正核心转换方案（改由 Hugo 展开短代码）、状态机、hash 模型、主键，并按 YAGNI 大幅收窄第一版范围。
+- 状态：设计 v3.1；三复审后结论为 **Blocked for implementation**，仅条件放行 spike；spike 结论写回后出 v4 才能进入实现
+- 修订说明：v1「draft:false 全发 + CI 自动同步」推翻；v2 修正发布范围与 CI 凭证；v3 改由 Hugo 展开短代码、收窄范围；v3.1 按 Gemini 第三轮复审修正事实错误、补齐 P0/P1 门禁与 spike 清单。
 
 ## 1. 背景与目标
 
-LastStand（Hugo + PaperMod，GitHub Pages，子路径 `/LastStand/`）的 Markdown 在本站能正确渲染，但掘金不一定能：Hugo 短代码、本地图片、mermaid、KaTeX、原始 HTML 等。
+LastStand（Hugo + PaperMod，GitHub Pages，子路径 `/LastStand/`）的 Markdown 在本站能正确渲染，掘金不一定。目标：建一套**本地真发、CI 只离线检查**的工具，第一版只支持掘金，只服务少量显式选入的文章。
 
-目标：建一套**本地真发、CI 只检查**的工具，第一版只支持掘金，且**只服务少量明确选入的文章**。
+原则：**显式选入、首次人工 preview、Hugo 展开短代码、状态机 + 远端核对保证幂等、凭证只在本地、YAGNI**。
 
-设计原则：**显式选入、首次人工 preview、语法树转换、状态机 + 远端核对保证幂等、凭证只在本地、YAGNI**。
+## 2. 仓库事实（已用准确方法核实）
 
-## 2. 第一版范围（大幅收窄）
-
-先选 **3–5 篇真实候选文章**（如 `ios-keyboard-webkit-microphone-boundary`、`swift-on-android`、`swift-android-subtitle-sdk`、`ios-app-traffic-capture-postmortem`、`electron-swifttrtcaddon`），**只实现它们用得到的转换规则**；其他情况（未知短代码、原始 HTML、TOML、批量 relref 等）一律报错，不实现"可能有用"的通用能力。
-
-本仓库事实（已核实）：
-
-- `ugreen-notes/` 下 19 篇没写 `draft` 字段（Hugo 默认当已发布），必须排除。
-- `+++` TOML front matter **624 个文件**（多数），`---` YAML 436 个。
-- `{{< relref >}}` **1119 次**（主要在 frontend/interview 的批量导入内容，大概率不外发）；`{{< ref >}}` 4 次；`{{< details >}}` 9 处；转义写法 `{{</*` 0 次。
-- `hugo list published` 输出 90 个 section（栏目页）+ 562 个 page，permalink 是绝对地址，大量 relref 指向 `_index.md` 栏目页。
-
-结论：发布候选来自 `hugo list published` 的 **page**（排除 section / `_index.md`），且必须显式选入。
+- front matter（按文件首行）：**TOML `+++` 624 篇，YAML `---` 144 篇**，合计 768。Hugo 导出会自行解析，工具不自己解析 front matter。
+- `{{< relref >}}` **1119 次**（主要在 frontend/interview 批量导入内容，大概率不外发）；`{{< ref >}}` 4 次；`{{< video >}}` 1 次、`{{< youtube >}}` 3 次；`{{< details >}}` 9 处；转义写法 0 次。
+- `ugreen-notes/` 已发布 22 条：19 篇无 `draft` 字段 + 2 篇 `draft: false` + 1 个 `_index.md`。必须按**路径前缀 `content/posts/ugreen-notes/**`** 排除，不能按「缺 draft」过滤。
+- `hugo list published` 输出含 90 个 section + 562 个 page，permalink 为绝对地址，大量 relref 指向 `_index.md` 栏目页。**发布候选只取 page，排除 section**；permalink 映射表须包含栏目页。
+- 5 篇真实候选的构造（v3 曾写错目录名，已更正）：
+  - `ios-keyboard-webkit-microphone-boundary/**`：70 处 GFM 脚注 `[^...]`、正文顶部 2 行原始 HTML（`<link>`/`<script>` 引用 footnotes 资源）、4 个 mermaid、2 处引用式链接
+  - `swift-on-android/**`：2 处 `{{< ref >}}`，与 subtitle-sdk **互相引用**
+  - `swift-android-subtitle-sdk/**`：2 处 `{{< ref >}}` + 1 处 `{{< video src="captions.mp4" >}}`、7 处指向非图片 Page Bundle 附件的相对链接（`captions.mp4`、`expected.srt`、`hls-vod.zip`）
+  - `ios-app-traffic-capture-postmortem/**`：无特殊元素
+  - `ElectronSwiftTRTCAddon/**`（目录名大小写以此为准）：43KB 长文 + 6 个 mermaid
+  - `details`/KaTeX `{linenos=...}` 在这 5 篇中均为 0 次，第一版不实现。
 
 ## 3. 架构
 
-根目录不建 workspace（YAGNI），只在 `scripts/syndicate/` 放一个 `package.json`，用 `engines` + `.nvmrc` 钉死 Node 版本。
+根目录不建 workspace（YAGNI）。`scripts/syndicate/` 一个 `package.json`，`engines` + `.nvmrc` 钉死 Node（本机 v26.14.0，CI 用 LTS）。依赖精确锁版本（去掉 `^`/`~`），`npm ci --ignore-scripts`。
 
 ```
 scripts/syndicate/
-├── package.json           # 依赖 @ganzhibin/juejin-cli、turndown/hremark 等（spike 后定）
-├── .nvmrc
-├── src/
-│   ├── collect.mjs        # hugo list published → 候选（page，排除 section）
-│   ├── export.mjs         # 调 Hugo 自定义输出格式，拿到展开短代码后的正文 + permalink + 资源
-│   ├── transform.mjs      # 纯 Markdown 的增量转换（remark 语法树）
-│   ├── manifest.mjs       # 状态文件读写（原子写 + 锁）
-│   ├── publish.mjs        # 状态机 + 远端核对 + 分步落盘
-│   └── cli.mjs            # select / preview / publish / status
-├── tests/                 # 转换 / 状态机单测（假掘金适配层 + 崩溃注入）
-└── state/juejin/<id>.json # 每篇一个状态文件，以稳定 ID 命名
+├── package.json / .nvmrc / package-lock.json
+├── hugo-export.toml        # overlay：自定义输出格式，绝不写进 hugo.toml 主配置
+├── src/{collect,export,transform,manifest,publish,cli}.mjs
+├── tests/                  # 转换单测 + 状态机（假适配层 + 崩溃注入）
+├── state/juejin/<id>.json  # 稳定 ID 命名，提交进仓库
+└── (产物/锁在 .cache/syndicate/，gitignore)
 ```
 
-工具名 `syndicate`，避开 npm 生命周期钩子 `publish`。
+## 4. 短代码与转换（管线定死）
 
-## 4. 短代码与转换（核心方案修正）
+**管线二选一已定**：`.RenderShortcodes` 展开短代码 → remark 处理纯 Markdown → 输出。**不用 `.Content`（已渲染 HTML）+ turndown**，因为会丢失链接语义；文档里删掉 turndown。
 
-**放弃「remark 自己解析 Hugo 短代码」**——仓库里的 relref 几乎都以 `[文字]({{< relref "..." >}})` 形式出现，CommonMark 下 remark 不会把它解析成链接；且 Hugo 短代码在 Markdown 解析前就展开、代码块里的照样执行，转义写法 0 次。v2「只处理代码块外」的前提是错的。
+**Hugo 导出用 overlay 配置 + 独立输出目录**，绝不写进主 `hugo.toml`：生产 `hugo --minify` 若带上自定义输出格式，会把全部 562 篇的 `.syndicate.json` 发布到 GitHub Pages。导出命令形如：
 
-正确做法（spike 验证）：
+```
+hugo --config hugo.toml,scripts/syndicate/hugo-export.toml -d .cache/syndicate/hugo-out
+```
 
-1. **让 Hugo 展开短代码**：新增自定义输出格式（如 `SYNDICATE`），模板用 `.RenderShortcodes` / `.Content` 输出「展开后的正文 + permalink + 页面资源清单」为 JSON。relref 路径解析交给 Hugo 本身；`details` 等短代码在该输出格式下用什么模板，在 spike 中验证。
-2. remark 只处理 Hugo 输出后的**纯 Markdown**：代码块属性（去掉 ` ```go {linenos=...} ` 花括号）、`$$`/`\(` 公式按探针结论定、mermaid 按探针结论定、站内相对链接改绝对、文首插回链（用 Hugo 给的 permalink）。
-3. **未知短代码 / 原始 HTML 一律报错**，不静默透传（掘金编辑器会过滤 HTML）。
-4. 图片：Hugo 导出时带页面资源清单；上传前算 hash，状态文件存「本地图片 sha → CDN 地址」映射，避免每次更新重复上传。
-5. 分类/标签：掘金分类是固定枚举、标签需平台已有 ID，用显式映射表 + 状态文件 `overrides`；摘要用 `overrides.brief`，长度按平台计数校验（非 JS `.length`）。
-6. 封面图、脚注、跨文章 `#锚点`（Hugo 与掘金的标题 ID 规则不同）、链到未外发文章一律回链本站——这些在 spike 里针对 3–5 篇候选文章逐项定规则。
+**spike 必须验证的结构性陷阱**：
+- `ref` 在自定义 JSON 输出格式下可能解析到 `syndicate.json` URL 而非 HTML permalink；`isPlainText=true` 调用 HTML 短代码模板（`video.html`/`details.html`）可能构建失败。若 `page` 级输出格式有这些问题，改用「home 单索引 JSON 模板」读取目标页 `.Permalink` + `.RenderShortcodes`（参考仓库现有 `layouts/index.json`）。
+- `{{< video src="captions.mp4" >}}` 展开后要无 HTML 残留地降级为 Markdown 链接。
+- 本站增强型 `<link>`/`<script>`（footnotes 资源）走**剥离白名单**，不能「原始 HTML 一律报错」，否则键盘文章第一步就失败。
+- 键盘文章 70 个脚注、Electron 43KB+6 mermaid 的真实渲染效果要私有草稿实测。
 
-产物放 `.cache/syndicate/<id>/`（gitignore），不改原文。每条规则配单测，fixture 用真实文章片段。
+**转换规则（针对真实候选）**：
+- 所有站内文章链接（含互链的 swift-on-android ↔ subtitle-sdk）**一律回链 LastStand 原文 permalink**，不改掘金链接——避免循环重发依赖。
+- 非图片 Page Bundle 附件相对链接（`captions.mp4`/`expected.srt`/`hls-vod.zip`）→ 改写为本站绝对 URL，不走图片上传 CDN。
+- 图片：上传前算 hash；`images` 存「本地 sha → CDN 地址」映射，每成功一张原子落盘。
+- 掘金分类固定枚举、标签需平台 ID：显式映射表 + `overrides`；摘要 `overrides.brief`（5 篇候选摘要来源不一，Electron 两者皆无，需定 fallback/报错策略）。
+- 未知短代码 / 非白名单原始 HTML：报错，不静默透传。
 
-**探针**：`--dry-run` 只校验元数据、判断不了渲染。需真建**私有草稿**、看预览、再删掉，确认后再定规则。
+## 5. 选入、主键、状态文件
 
-## 5. 选入、主键与状态文件
-
-- `select <path>`：生成稳定 ID（如 `synd-0001`），写状态文件 `phase=selected`；同时检查排除列表。状态文件存在即表示有发布意图。
-- `publish <path>`（单篇）：**默认 dry-run，必须 `--yes` 才真发**，并检查排除列表；首次发布要求 `previewed_output_hash === output_hash`（必须先 preview 过）。
-- 主键 = 状态文件名的**稳定 ID**；`source` 只是指针。文章搬家改 `source`，校验不能有两个条目指向同一 `source`。
-- 状态文件（固定键序、结尾换行、原子写 tmp+rename+fsync）：
+- `select <path>`：生成**短随机 ID**（`synd-<8位hex>`/ULID，避免自增撞号），写状态文件 `phase=selected`；`source` 取 `hugo list published` 的**精确路径**（macOS 大小写不敏感、CI 敏感）；按路径前缀检查排除列表。
+- `publish <path> [--yes]`：默认 dry-run；`--yes` 才真发；检查排除列表、文章仍在 `hugo list published` 的 page 中（防止回退 draft 后被推）、首次 preview 门槛（`previewed_output_hash` 放 `.cache/`，不进 Git 跟踪的状态文件）。
+- 主键 = 状态文件名稳定 ID；`source` 为指针；校验无两个条目指向同一 `source`。无 `rebind` 命令（第一版），改路径视为孤儿。
+- 状态文件（固定键序、结尾换行、原子写 `fsync(tmp)→rename→fsync(dir)`）：
 
 ```json
 {
-  "version": 1,
-  "id": "synd-0001",
-  "source": "content/posts/.../index.md",
-  "phase": "published",
-  "nonce": null,
-  "draft_id": "...",
-  "article_id": "...",
-  "url": "...",
-  "output_hash": "sha256:...",
-  "meta_hash": "sha256:...",
-  "previewed_output_hash": "sha256:...",
-  "images": { "local-sha": "https://cdn..." },
-  "overrides": { "brief": "...", "category": "...", "tags": ["..."], "cover": "..." }
+  "version": 1, "id": "synd-a1b2c3d4", "source": "content/posts/.../index.md",
+  "phase": "selected", "nonce": null,
+  "draft_id": null, "article_id": null, "url": null,
+  "output_hash": null, "meta_hash": null, "pending_output_hash": null,
+  "remote_content_hash": null, "images": {}, "overrides": {}
 }
 ```
 
-- `output_hash` = 转换产物 hash（**上传图片之前**算，避免 CDN 地址导致 hash 不稳定）；`meta_hash` = 标题/摘要/分类/标签/封面 hash。**不再用 `source_hash` / `transform_version` 触发全量重发**——只有 `output_hash` 或 `meta_hash` 真的变了才重发，避免改一条规则就让所有文章重进审核。
-- `phase`：`selected → creating → drafted → publishing → published → (审核中 / 驳回)`。远端写之前先落盘 `phase=creating` + 随机 `nonce`，崩溃后凭 nonce 去远端核对恢复；远端写成功后立即落盘下一阶段。
-- `last_error` / `last_published` 不进状态文件（噪声 diff + 敏感信息）；错误输出到日志 / Job Summary。
+- `output_hash` = 上传前正文 + **按路径排序的引用图片/封面 local_sha256 列表**一起哈希（解决原地改图盲区），驱动是否重发。
+- `remote_content_hash` = 替换 CDN 链接后实际发给掘金（或刚发完回读）的规范化正文 hash，**专用于漂移检测**——与 `output_hash` 分开，否则含图文章必然误报。
+- 远端异步状态（审核中/驳回）**不写进 Git 跟踪的 `phase`**，`status` 时实时查询展示。
+- 原子写 + 锁文件放 `.cache/syndicate/juejin.lock`（不进 Git 目录，避免未提交告警）。
 
-## 6. 发布流程与幂等
+## 6. 状态机与幂等
 
 ```
 selected
-  → 远端核对：CLI 分页列出草稿/文章（能力待 spike），按 nonce 标记匹配，避免重复创建
-  → 建草稿前落盘 phase=creating + nonce
-  → juejin draft create → 落盘 draft_id / phase=drafted
-  → juejin article publish → 落盘 article_id / url / phase=published
-  → 更新：output_hash 或 meta_hash 变了 → draft update（用 draft_id）→ 重新 publish
+ → 写前落盘 phase=creating + nonce
+ → 远端核对（凭 nonce 匹配草稿/文章；能力待 spike）
+ → draft create → 落盘 draft_id / drafted
+ → 写前落盘 phase=publishing
+ → article publish → 落盘 article_id/url/published + remote_content_hash
+更新链：published → updating → draft update → republishing → article publish → published
+（pending_output_hash / pending_meta_hash 记录目标，失败时不丢）
 ```
 
-- **只有幂等操作可重试**；新建超时时服务端可能已建好，必须凭 nonce 核对远端再决定，绝不盲目重试。
-- 草稿 ID 与文章 ID 是两个；「重新发布后 article_id 不变」「article publish 是否幂等」都是 spike 待验证项，不作为已确认事实。
-- 状态文件每步立即落盘；本地并发用锁文件（`state/juejin/.lock`）。
-- 工具**不自动 git commit**；`status` 对「状态文件有未提交改动」报警，避免 A 机器发完没提交、B 机器再跑重复创建。
-- 远端漂移（网页手改内容）：覆盖前比对远端内容 hash 并提示。
-- 撤回：误发后手动删除掘金文章 + 状态文件回退步骤写进文档。
+- 只有幂等操作可重试；新建超时必须凭 nonce 远端核对，绝不盲重试。
+- 非幂等能力强依赖第三方 CLI 5 项：结构化输出、草稿/文章分页列表、**正文回读**、可回读的 nonce 载体、审核态查询。**spike 必须逐项核验**；缺任一项时明确兜底（借用登录态自封装接口 / 裁减特性），写回文档。
+- 每步远端写后立即原子落盘；多图逐张落盘；工具不自动 git commit，`status` 报未提交改动。
+- 误发撤回：手动删掘金文章 + 状态文件回退，写进文档。
 
 ## 7. 命令接口
 
@@ -116,40 +107,37 @@ selected
 
 | 命令 | 作用 |
 |---|---|
-| `select <path>` | 显式选入，生成稳定 ID 与状态文件，检查排除列表 |
-| `preview <path>` | 转换 + 产物输出到 `.cache/`，记录 `previewed_output_hash`，不写远端 |
-| `publish <path> [--yes]` | 默认 dry-run；`--yes` 才真发，检查排除列表与首次 preview 门槛 |
-| `status` | 列出状态与远端核对结果（未发/已发/待更新/审核中/驳回/孤儿/未提交改动） |
-| `status --check` | **离线**检查（CI 用），不需要凭证：manifest 一致性、孤儿、未提交改动 |
+| `select <path>` | 显式选入，随机 ID + 状态文件，检查排除列表 |
+| `preview <path>` | 转换 + 产物到 `.cache/`，记 `previewed_output_hash`，不写远端 |
+| `publish <path> [--yes]` | 默认 dry-run；`--yes` 真发；检查排除列表/首次 preview 门槛 |
+| `status` | 联网（需凭证）：状态 + 远端核对（未发/已发/待更新/审核中/驳回/孤儿/未提交） |
+| `status --check` | **离线**（CI 用，无凭证）：schema、孤儿、重复 source、id 与文件名不符、命中排除列表、已回退 draft 则报错；「未发/待更新」绝不报错 |
 
-第一版**不做 `sync`**（批量正是误发风险来源）。将来若加，需冷却时间与单次上限。
+第一版不做 `sync`。将来加需冷却时间与单次上限。
 
 ## 8. CI 与凭证
 
-**第一版 CI 只跑单测 + `status --check`（离线、不带凭证、不调发布 API）**，不真发。理由：掘金 CLI 会话文件等于整个账号控制权，本地国内 IP 扫码 / CI 海外 IP 发文易触发风控，base64 解码值不受 Secret 自动遮盖保护。
+第一版 CI 只跑单测 + `status --check`（离线、无凭证、不调发布 API）。CI 同时钉死 Hugo（当前 deploy.yml 是 `latest`，本地 v0.171.2）和 Node（`.nvmrc` + `npm ci --ignore-scripts`）。
 
-将来若确需 CI 发布（单独设计、需用户确认）：GitHub Environment + 人工审批 + 环境级 Secret；`::add-mask::` 遮盖解码值、`umask 077`、`if: always()` 清理；`concurrency: { group: syndicate-juejin }`；钉死版本、`--ignore-scripts`、Action 按 SHA 锁定。不建议自托管 runner（公开仓库 fork PR 风险）。
-
-Hugo 版本两处一起钉死（工具与部署 CI），否则回链/站内链接可能与线上不一致。
+将来若需 CI 真发（单独设计 + 用户确认）：GitHub Environment + 人工审批 + 环境级 Secret；`::add-mask::`、`umask 077`、`if: always()` 清理；`concurrency` 组；版本钉死、Action 按 SHA 锁定。不建议自托管 runner。
 
 ## 9. 安全与供应链
 
-- `@ganzhibin/juejin-cli` 是第三方非官方 CLI：钉死版本、审过源码、本地 `npm install --ignore-scripts`（安装脚本能读会话文件和 SSH key）；非官方接口可能违反服务条款或封号，需用户知悉。
-- 公开仓库状态文件只放映射/hash，不放 CLI 原始输出、请求头或 cookie。
-- 首次发布必须本地 preview 人工看过，不允许 CI 首发。
-- 重试仅限幂等操作；批量同步默认 dry-run + `--yes` + 限量。
+- `@ganzhibin/juejin-cli` 第三方非官方 CLI：钉死版本、审源码、本地也 `--ignore-scripts`；非官方接口可能违反服务条款或封号，需用户知悉。
+- 状态文件只放映射/hash，不放 CLI 输出、请求头、cookie。
+- 首次发布必须本地 preview 人工看过；重试仅限幂等操作。
 
 ## 10. 测试
 
-- 转换单测：fixture 用 3–5 篇真实候选文章片段。
-- 状态机测试：假掘金适配层 + **每一步崩溃注入**，验证 nonce 恢复不重复发文。
-- 离线 `status --check` 单测。
+- 转换单测：5 篇真实候选切片快照（锁 remark 依赖精确版本，避免小版本升级翻转全部 output_hash）。
+- 状态机：假掘金适配层 + **每步崩溃注入**，验证 nonce 恢复不重复发文。
+- `status --check` 单测。
 
-## 11. 实现前置（spike，只验证不写正式代码）
+## 11. 实现前置 spike（条件放行，只验证不写正式代码）
 
-1. 用 CLI 源码/help 验证草稿 ID/文章 ID 关系、`article publish` 幂等性、能否分页列出草稿/文章、图片上传与更新行为。
-2. 验证 Hugo 自定义输出格式 + `.RenderShortcodes` 导出 2–3 篇候选文章，确认 `details`/relref/公式/mermaid 的导出形态。
-3. 真建私有草稿看预览，定下 3–5 篇候选文章各自的转换规则。
-4. 结论写回文档后再进入实现。
+按第三轮复审修订的 4 项清单执行：
 
-范围外提醒：`ugreen-notes/` 下 19 篇没写 `draft` 的文章目前已在 GitHub Pages 公开，外发工具排除了它们，但本站暴露问题需单独确认。
+1. **Hugo 导出验证**：用 `--config` overlay + `-d .cache/...` 确认不污染生产构建；对比「home 单索引 JSON 模板」与「page 自定义输出格式」，实测 swift-on-android ↔ subtitle-sdk 的 `{{< ref >}}` 是否为正确 HTML permalink、`{{< video >}}` 如何无 HTML 残留降级。
+2. **掘金 CLI 硬能力核验 + 备选决策**：结构化输出、草稿/文章分页列表、正文回读、图片上传与更新、`article publish` 幂等性与 article_id 稳定性、审核态查询；实测 nonce 载体在创建/回读/发布后的留存；缺能力时定「借用登录态自封装接口」或「裁减特性」。
+3. **掘金私有草稿实测**：键盘文章 70 脚注 + 中文标点 mermaid、Electron 43KB + 6 mermaid 的实际预览效果。
+4. **v4 冻结门禁**：spike 结论写回文档，补齐 P0-3（图片/封面 sha 入 hash + remote_content_hash）与 P1（publishing + 更新态机 + 审核态剥离 + 逐图落盘 + 非自增 ID + 精确路径 + .lock 进 .cache + 站内链接统一回链 + 排除列表与 status --check 失败条件）后再进入实现。
