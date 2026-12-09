@@ -49,6 +49,19 @@ function absolutizeAttachments(text, pagePermalink) {
 // 上面的 ](...) 规则碰不到。单独绝对化 <video>/<source> 的 src 属性。
 const MEDIA_TAG = /<(video|source)\b[^>]*>/gi;
 
+// 掘金不支持裸 HTML <video> 标签（防 XSS 会过滤/不渲染），但视频资源 URL 本身可访问。
+// 降级为可点击链接：去掉无效 HTML，让读者能打开/下载样片。保留周围说明文字。
+function downgradeVideoTag(text) {
+  return text
+    .split(/(```[\s\S]*?```)/)
+    .map((segment, i) => {
+      if (i % 2 === 1) return segment; // 代码块里的示例不降级
+      return segment.replace(/<video\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/video>/gi,
+        (_, src) => `[▶ 查看样片](${src})`);
+    })
+    .join('');
+}
+
 function absolutizeMediaSrc(text, pagePermalink) {
   if (!pagePermalink) return text;
   return text
@@ -106,6 +119,7 @@ export function transform(markdown, opts = {}) {
   out = rejectUnknownShortcodes(out);
   out = absolutizeAttachments(out, opts.pagePermalink);
   out = absolutizeMediaSrc(out, opts.pagePermalink);
+  out = downgradeVideoTag(out);
   out = rejectNonWhitelistedHtml(out);
   out = fixMermaidEdgeLabels(out);
   out = prependBacklink(out, opts.backlink);

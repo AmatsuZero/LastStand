@@ -78,19 +78,18 @@ test('图片相对链接也绝对化：避免掘金 CLI 在 mkdtemp 草稿目录
   assert.doesNotMatch(out, /\]\(\.\/demo\.png\)/);
 });
 
-test('<video>/<source> 的相对 src 绝对化，绝对 src 与图片 poster 不动', () => {
+test('<video> 降级为可点击链接（掘金不渲染裸 video 标签），<source> 相对 src 绝对化', () => {
   const base = 'https://amatsuzero.github.io/LastStand/posts/swift-android-subtitle-sdk/';
   const input = [
     '<video src="captions.mp4" controls muted></video>',
     "<source src='expected.srt' kind='captions'>",
     '<video src="https://cdn.example.com/remote.mp4"></video>',
-    '<video poster="cover.png" src="hls-vod.zip"></video>',
   ].join('\n');
   const out = transform(input, { pagePermalink: base });
-  assert.match(out, new RegExp(`<video src="${base}captions\\.mp4" controls muted>`));
+  assert.match(out, new RegExp(`\\[▶ 查看样片\\]\\(${base}captions\\.mp4\\)`));
+  assert.match(out, new RegExp(`\\[▶ 查看样片\\]\\(https:\\/\\/cdn\\.example\\.com\\/remote\\.mp4\\)`));
+  assert.doesNotMatch(out, /<video/); // 降级后不应残留无效 HTML
   assert.match(out, new RegExp(`<source src='${base}expected\\.srt' kind='captions'>`));
-  assert.match(out, /<video src="https:\/\/cdn\.example\.com\/remote\.mp4">/);
-  assert.match(out, new RegExp(`<video poster="cover\\.png" src="${base}hls-vod\\.zip">`));
 });
 
 test('代码块内的 <video src="x"> 示例不被改写', () => {
@@ -140,7 +139,7 @@ test('非白名单原始 HTML（含裸 <link>/<script>/<div>）报错，不静�
   }
 });
 
-test('白名单 <video> 与代码块/行内代码里的 HTML 片段不触发报错', () => {
+test('<video> 降级不报错，代码块/行内代码里的 HTML 片段仍原样保留', () => {
   const input = [
     '<video src="captions.mp4" controls muted></video>',
     '',
@@ -151,18 +150,18 @@ test('白名单 <video> 与代码块/行内代码里的 HTML 片段不触发报�
     '正文里的 `jni/<abi>/*.so` 与 `` `<div>` `` 都是行内代码，原样保留。',
   ].join('\n');
   const out = transform(input, { pagePermalink: 'https://example.com/post/' });
-  assert.match(out, /<video src="https:\/\/example\.com\/post\/captions\.mp4" controls muted><\/video>/);
+  assert.match(out, /\[▶ 查看样片\]\(https:\/\/example\.com\/post\/captions\.mp4\)/);
   assert.match(out, /<div class="room"><script src="x\.js"><\/script><\/div>/);
   assert.match(out, /`jni\/<abi>\/\*\.so`/);
   assert.match(out, /`` `<div>` ``/);
 });
 
-test('5 篇候选的真实切片：仅 footnotes 资源与 <video> 为原始 HTML，转换不报错', () => {
+test('5 篇候选的真实切片：footnotes 资源剥离、<video> 降级为链接，转换不报错', () => {
   const keyboard = '  <link rel="stylesheet" href="./footnotes.css">\n<script defer src="./footnotes.js"></script>\n\n正文[^a]\n\n[^a]: 脚注';
   const subtitle = '<video src="captions.mp4" controls muted></video>\n\n![架构](shared-core.png)';
   const base = 'https://amatsuzero.github.io/LastStand/posts/swift-android-subtitle-sdk/';
   assert.doesNotMatch(transform(keyboard, { pagePermalink: base }), /footnotes\.(css|js)/);
-  assert.match(transform(subtitle, { pagePermalink: base }), /<video src="https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/swift-android-subtitle-sdk\/captions\.mp4"/);
+  assert.match(transform(subtitle, { pagePermalink: base }), /\[▶ 查看样片\]\(https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/swift-android-subtitle-sdk\/captions\.mp4\)/);
 });
 
 test('backlink：文首插入带标题的回链，无 permalink 时不插入', () => {
