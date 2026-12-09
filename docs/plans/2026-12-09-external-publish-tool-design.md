@@ -21,11 +21,12 @@ LastStand（Hugo + PaperMod，GitHub Pages 子路径 `/LastStand/`）的 Markdow
 
 ## 3. 架构
 
-根目录不建 workspace。`scripts/syndicate/` 一个 `package.json`，`engines` + `.nvmrc` 钉 Node（本机 v26.14.0，CI 用 LTS）。依赖精确锁版本（无 `^`/`~`），`npm ci --ignore-scripts`。
+根目录建 **npm workspace**：根 `package.json` 声明 `workspaces: ["scripts/syndicate"]`，根 `package-lock.json` 统一锁所有依赖，`node_modules` 提升到根；`.nvmrc` 在根。后续新增 Node 工具只需在 workspaces 加一个子包 `package.json`，不用各自维护 lockfile/node_modules。依赖精确锁版本（无 `^`/`~`），`npm ci --ignore-scripts`。
 
 ```
+package.json / package-lock.json / .nvmrc   # 根 workspace
 scripts/syndicate/
-├── package.json / .nvmrc / package-lock.json
+├── package.json            # workspace 子包，仅声明自身依赖
 ├── hugo-export.toml        # overlay，绝不写进主 hugo.toml
 ├── src/{collect,export,transform,manifest,publish,cli}.mjs
 ├── tests/                  # 转换单测 + 状态机（假适配层 + 崩溃注入）

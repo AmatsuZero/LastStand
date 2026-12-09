@@ -8,6 +8,8 @@
 
 **Tech Stack:** Node.js（`.nvmrc` 钉版本），npm（精确锁版本、`--ignore-scripts`），`@ganzhibin/juejin-cli` v0.2.8（钉死），Hugo v0.171.2，Node 内置 test runner（`node --test`），remark（仅用于链接改写，需精确锁版本）。
 
+**实现后修订（2026-12-09）:** 本计划 Task 1 原按"单包"写（`scripts/syndicate/package.json` + 子包 lockfile/nvmrc），但用户明确要求根目录建 npm workspace 以隔离后续 Node 组件。已迁移：根 `package.json`（`workspaces: ["scripts/syndicate"]`）+ 根 `package-lock.json` + 根 `.nvmrc`，子包只保留声明自身依赖的 `package.json`；CI 命令相应改为在根执行。下方 Task 1/7 的文件路径为执行时快照，以设计文档 v4 的架构段落为准。
+
 **设计依据:** `docs/plans/2026-12-09-external-publish-tool-design.md`（v4，spike 结论已冻结）。实现中不要偏离其转换规则，尤其：
 - 导出必须用 `.RenderShortcodes`，**不用 `.Content` + turndown**（会转义破坏 mermaid）
 - mermaid 边标签 `|...|` 内全角标点 `：`/`、`/`，` → 半角/空格，节点标签 `["..."]` 的全角斜杠原样保留
