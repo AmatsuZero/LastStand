@@ -1,3 +1,5 @@
+import { degradeArchDiagrams } from './degradeDiagram.js';
+
 // 掘金 mermaid 渲染器对边标签 |...| 里的中文全角标点解析失败（整块消失）。
 // 只替换 mermaid 围栏内、边标签内的全角标点；节点标签里的全角斜杠等原样保留。
 const EDGE_PUNCT = { '：': ': ', '、': ' ', '，': ', ' };
@@ -163,6 +165,8 @@ export function transform(markdown, opts = {}) {
   out = absolutizeAttachments(out, opts.pagePermalink);
   out = absolutizeMediaSrc(out, opts.pagePermalink);
   out = downgradeVideoTag(out);
+  // 手写架构图卡片在掘金只显示裸文本，降级成 Markdown 结构（保留层/节点/箭头）。
+  out = degradeArchDiagrams(out);
   out = rejectNonWhitelistedHtml(out);
   out = fixMermaidEdgeLabels(out);
   out = prependBacklink(out, opts.backlink);

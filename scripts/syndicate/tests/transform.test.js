@@ -140,15 +140,18 @@ test('非白名单原始 HTML（裸 <link>/<script> 等）报错，不静默透�
   }
 });
 
-test('<div 架构卡片/<details> 放行，<https://> 自动链接与 <占位符> 不误判', () => {
+test('普通 <div>/<details> 放行，arch-diagram 降级，<https://> 与 <占位符> 不误判', () => {
   const out = transform([
-    '<div class="arch-diagram"><div class="node">节点</div></div>',
+    '<div class="card"><div class="node">节点</div></div>',
     '<details><summary>展开</summary>内容</details>',
+    '<div class="arch-diagram"><div class="layer"><div class="layer-title">层</div></div></div>',
     '参考：<https://developer.android.com/media/media3/exoplayer>',
     '术语 <Project Access Token> 与 heredoc <<EOF 都是文本。',
   ].join('\n'));
-  assert.match(out, /<div class="arch-diagram">/);
+  assert.match(out, /<div class="card">/); // 普通 div 仍走白名单放行
   assert.match(out, /<details><summary>展开<\/summary>内容<\/details>/);
+  assert.match(out, /#### 层/); // arch-diagram 被降级成 Markdown
+  assert.doesNotMatch(out, /arch-diagram/);
   assert.match(out, /<https:\/\/developer\.android\.com\/media\/media3\/exoplayer>/);
   assert.match(out, /<Project Access Token>/);
 });
