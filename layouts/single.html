@@ -55,6 +55,7 @@
   {{- partial "extend_post_content.html" . }}
 
   <footer class="post-footer">
+    {{- partial "post_author_card.html" . }}
     {{- $tags := .Language.Params.Taxonomies.tag | default "tags" }}
     <ul class="post-tags">
       {{- range ($.GetTerms $tags) }}

@@ -17,6 +17,8 @@ cloudflareAnalyticsToken = 'cbe5536d67d24c67a53ec20a8c19d3d2'
 googleSiteVerification = ''
 bingSiteVerification = ''
 baiduSiteVerification = ''
+# 文章页底部作者卡片的一句话简介（完整介绍见 /about/）
+authorBio = 'iOS 高级开发工程师，记录 iOS / 跨端 / AI Agent 的工程实践。'
 
 [params.assets]
 favicon = 'favicon.svg'
@@ -45,6 +47,10 @@ url = 'https://www.zhihu.com/people/jiang-zhen-hua-86'
 [[params.socialIcons]]
 name = 'telegram'
 url = 'https://t.me/AMATSUZERO'
+
+[[params.socialIcons]]
+name = 'juejin'
+url = 'https://juejin.cn/user/835284566018023'
 
 [markup.goldmark.renderer]
 unsafe = true

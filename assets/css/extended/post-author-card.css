@@ -1,0 +1,60 @@
+/* ===== 文章页底部作者卡片：关于我 + 联系方式 ===== */
+
+.post-author-card {
+  margin: 2rem 0 1.5rem;
+  padding: 1.25rem;
+  border-top: 1px solid var(--border, #d1d5db);
+  border-bottom: 1px solid var(--border, #d1d5db);
+  text-align: center;
+}
+
+.post-author-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.9rem;
+}
+
+.post-author-about {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--primary, #334155);
+  text-decoration: none;
+}
+
+.post-author-about:hover {
+  text-decoration: underline;
+}
+
+.post-author-bio {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--secondary, #64748b);
+}
+
+.post-author-card .social-icons {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1.1rem;
+}
+
+.post-author-card .social-icons a {
+  display: inline-flex;
+  color: var(--secondary, #64748b);
+  transition: color 0.15s ease;
+}
+
+.post-author-card .social-icons a:hover {
+  color: var(--primary, #334155);
+}
+
+.post-author-card .social-icons svg {
+  width: 20px;
+  height: 20px;
+}
+
+[data-theme="dark"] .post-author-card .social-icons a {
+  color: var(--secondary, #94a3b8);
+}

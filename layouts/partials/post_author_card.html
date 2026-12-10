@@ -1,0 +1,13 @@
+{{- if eq .Type "posts" }}
+{{- with site.GetPage "/about/" }}
+<aside class="post-author-card" aria-label="关于作者">
+  <div class="post-author-intro">
+    <a class="post-author-about" href="{{ .Permalink }}">关于我</a>
+    {{- with site.Params.authorBio }}
+    <span class="post-author-bio">{{ . }}</span>
+    {{- end }}
+  </div>
+  {{- partial "social_icons.html" (dict "align" "center") }}
+</aside>
+{{- end }}
+{{- end }}
