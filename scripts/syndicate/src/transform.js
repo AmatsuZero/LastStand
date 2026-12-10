@@ -128,7 +128,16 @@ const CORP_RULES = [
 
 export function sanitizeCorporate(text) {
   if (!text) return text;
-  return CORP_RULES.reduce((out, [re, to]) => out.replace(re, to), text);
+  // 完整 URL（文首回链、外链）保持原样：permalink 里的 ugreen-notes 是站点真实路径，
+  // 脱敏会让它变成 404。正文里裸域名（npm.ugreeniot.com 等不带协议）仍照常脱敏。
+  const urls = [];
+  const masked = text.replace(/https?:\/\/[^\s)\]"'<>]+/g, (url) => {
+    urls.push(url);
+    return `\u0000URL${urls.length - 1}\u0000`;
+  });
+  let out = CORP_RULES.reduce((acc, [re, to]) => acc.replace(re, to), masked);
+  out = out.replace(/\u0000URL(\d+)\u0000/g, (_, i) => urls[Number(i)]);
+  return out;
 }
 
 export function transform(markdown, opts = {}) {

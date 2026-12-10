@@ -187,6 +187,9 @@ test('sanitizeCorporate：公司专有名词脱敏，通用技术词保留', () 
   // 通用词保留
   assert.match(out, /内网 Nexus 上有 maven-mainapp-release/);
   assert.match(out, /Nexus、BLFD、内网、内部 Wiki、公司 SNAPSHOT/);
+  // 完整 URL（回链）保持原样，不被 corp 替换破坏
+  assert.match(sanitizeCorporate('回链 https://amatsuzero.github.io/LastStand/posts/ugreen-notes/x/'),
+    /https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/ugreen-notes\/x\//);
 });
 
 test('sanitizeCorporate：transform 的 opts.sanitize 开关，默认不脱敏', () => {
