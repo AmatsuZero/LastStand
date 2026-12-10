@@ -412,7 +412,7 @@ npm run syndicate -- publish content/posts/ugreen-notes/<slug>/index.md --yes
 2. **category/tags 必须是平台已存在的精确名称或 ID**，否则建草稿/发布被拒（实测「网络」不存在、「网络协议」才存在）。大小写也要注意：平台标签是 `Webkit` 不是 `WebKit`，CLI 大小写不敏感会让你误以为写对了。发布前用 `juejin tag search` / `category list` 核对。
 3. **掘金不渲染裸 HTML `<video>` 标签**（防 XSS 过滤），工具已降级为可点击链接；视频 URL 本身可访问不代表能内嵌。
 4. **mermaid 边标签 `|...|` 里的全角标点**（`：`/`、`/`，`）会让整块图不渲染，工具已自动替换为半角/空格。
-   - **手写 HTML 架构图卡片**（`<div class="arch-diagram">` 等）工具会原样放行（Hugo 导出产物合法），但掘金对带内联样式的 `<div>` 渲染不保证——这些图在掘金端可能显示成裸标签或丢失样式。真正重要的图建议改用 mermaid 或纯文字。
+   - **手写 HTML 架构图卡片**（`<div class="arch-diagram">` 等）掘金不渲染 CSS 样式，会显示成没有层级的裸文本。工具已自动把这些 div 降级成 Markdown 结构（`####` 层标题 + 加粗节点 + `↓` 箭头，保留全部文字信息）；博客本站不受影响，仍是彩色架构图。
 5. **发布后文章可能短暂 404**：CLI 提示「提交后仍可能需要审核」，可用 `juejin article get <article_id> --json` 回读确认（`audit_status` 有值即已受理），不必因 URL 暂时 404 就重发。
 
 ### 已知边界
