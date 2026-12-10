@@ -54,9 +54,51 @@ KMP 共享库的 iOS 二进制 pod，由一条独立发布流水线负责：给�
 - **第四次误判**：用「GET status 200 + PUT 任意路径 403」推断成「账号无写权限 / 密码轮换但 CI 变量没更新」。
 - **真因（用户实查返回体）**：`This instance of Nexus Repository Community Edition has exceeded its usage limit. New components can no longer be added.` —— Nexus 社区版实例**用量已达上限**，拒绝任何新 component。
 - **判据**：GET status 200 只能证明**认证有效**，不能区分「账号权限不足」与「实例容量上限」。当任何路径的 PUT 都返回 403 时，必须查实例用量或返回体，不要直接归因到账号权限。
-- **为什么 rc 版本特别容易触发**：上传路径用 ZIP 的 SHA256 做目录，每次发布都是一个**新 component**；历史 rc 版本按 SHA256 目录不断堆积，很快触顶。
-- **恢复**：需要制品仓管理员清理旧 component 或扩容。容量恢复后 **tag 不用重打、代码不用改**，直接 retry 失败作业即可。
-- **边界**：「打 iOS tag 只发 iOS」指发布物是 iOS-only 的 XCFramework（无 Android AAR），不是要换目标仓库；rc 预发布版本发到 snapshots 仓是设计如此，别往改发布路径的方向排查。
+- **第五次深化（运维日志揭露真正的大头不是“上传太多”，而是“空查 404 刷爆每日 10 万次请求额度”）**：
+  - 最初以为只是历史 rc 按 SHA256 目录不断堆积触发了存储/组件上限，但运维导出访问统计后发现：统计期内请求总量接近 **28 万次**（第一大来源为单台 CI/CD 构建机约 16.4 万次，第二大来源为本地开发出口网关约 11.6 万次），其中 **超过 55%（13.1 万+ 次）是白白浪费额度的 404**，而 Nexus 社区版对 404 全额计入每日请求配额：
+
+| 仓库类型（脱敏名） | 总请求量 | 404 占比 / 次数 | 主要成因 |
+| --- | --- | --- | --- |
+| `<project>-Maven-group`（聚合仓） | ~7.9 万 | 3.1 万+ 次 404 | 未配 `content` 白名单，被开源依赖空查 |
+| `maven-<project>-release` | ~5.3 万 | 4.2 万+ 次 404（93.5%） | 与聚合仓重复挂载且排最前、无过滤 |
+| `maven-public`（开源代理） | ~4.0 万 | 1.5 万弱 404 | 公网开源依赖全走 Nexus 代理而非直连公共镜像 |
+| `maven-<project>-snapshot` | ~3.8 万 | 3.0 万弱 404（94.9%） | 与聚合仓重复挂载且排最前、无过滤 |
+| `raw-<project>-release` | ~1.7 万 | 1.0 万+ 次 404 | iOS `Podfile` 顶层挂了全局 HTTP Spec 源 |
+
+- **已验证的代码侧三处根因**：
+  1. **CI 与本地镜像 init 脚本（`scripts/ci/tencent-repos.init.gradle`）**：该脚本不仅在 Shared CI 生效，也在 iOS 源码模式 `make pods` 和本地 IDE 镜像脚本（`make kmp-as`）中自动加载。它在 `dependencyResolutionManagement` 中把 4 个无 `content` 过滤的 Nexus 仓库（`release`、`snapshot`、`Maven-group`、`maven-public`）全部排在阿里云/腾讯公共镜像之前，并在 `pluginManagement` / `buildscript` 也把无过滤的 `release` 与 `maven-public` 排最前。每次解析几百个开源坐标（AndroidX / Google / Kotlin 等）都会把私有仓挨个刷一遍 404，再打一次 Nexus `maven-public`。
+  2. **本地原生 Gradle 配置存在两处无过滤 Nexus 仓**：`build-logic/settings.gradle.kts` 把无过滤的 `maven-<project>-release` 排在 `pluginManagement` 第一位；`settings.gradle.kts` 的聚合私服未配 `content` 白名单。
+  3. **iOS 宿主 `Podfile` 顶层全局 HTTP Spec 源**：顶层声明了 `source 'https://<nexus-host>/repository/raw-<project>-release/DeviceSetupSDK/specs/'`。该源实际仅提供 2 个私有 Pod（且私有 git Specs 尚未收录最新小版本），却因为挂在顶层，每次 `pod install` 解析其他 Pod 时都会撞查该 URL，刷出 1 万+ 次 404。
+
+- **有效修复（已落地并验证）**：
+  1. **Gradle 开源流量彻底切出 Nexus（0 消耗）**：从 `tencent-repos.init.gradle` 移除 `maven-public`，公网插件与开源依赖改直连阿里云镜像（`gradle-plugin` / `google` / `public`）+ 腾讯镜像 + 既有 `exclusiveContent`（如 Compose / Ktor / KiteQR 等走 Maven Central）。
+  2. **私有 Maven 仓合并去重 + 强制白名单**：删除无过滤的 `release` / `snapshot` 通用仓，只保留单个聚合仓 `<project>-Maven-group` 并加精确 `content` 白名单（同时保留只存在于单仓的私有 SDK `exclusiveContent` 路由）：
+
+```groovy
+dependencyResolution.repositories.maven {
+    url = uri('https://<nexus-host>/repository/<project>-Maven-group/')
+    content {
+        includeGroupByRegex('com\\.example\\.internal\\..*')
+        includeGroupByRegex('com\\.example\\.rtc\\..*')
+    }
+}
+```
+
+  3. **预置插件镜像改作“末尾精确兜底”（切勿直接照搬“只留自家 group”）**：原 `maven-<project>-release` 中通过 seed 脚本预置了 `kotlin-dsl`、AGP、Kotlin/Compose/KSP/Room 等构建插件及传递依赖以防公网镜像抖动。若直接删除或只放行自家 group，弱网下会丢掉兜底能力；正确做法是把它移到阿里云/腾讯公共镜像**之后**，并加精确的预置插件 group 白名单，正常命中公网镜像时对 Nexus 零请求，公网缺包时仍可自动兜底且绝不对无关插件产生 404。
+  4. **同步收敛本地原生 `settings.gradle.kts` 与 `build-logic/settings.gradle.kts`**：同样为聚合私服加私有 group 白名单，将 `build-logic` 的插件镜像移至官方源之后并加精确插件白名单。
+  5. **iOS `Podfile` 就地收敛 `:source`（不开启官方 CDN）**：项目本身禁用官方 CocoaPods CDN，不能照搬「官方源优先」的通用建议。正确做法是删除顶层第 48 行全局 HTTP `source`，改为仅对实际依赖该源的主 Pod 及其传递依赖显式声明 `:source`（**关键坑点**：CocoaPods 的 `:source` 不透传给传递依赖，两个 Pod 必须成对声明，并同步更新 `Podfile.lock` 与对应的 Ruby 契约测试）：
+
+```ruby
+device_setup_version = '1.1.12'
+device_setup_specs = 'https://<nexus-host>/repository/raw-<project>-release/DeviceSetupSDK/specs/'
+pod 'UGDeviceSetupSDK', device_setup_version, :source => device_setup_specs
+pod 'DeviceBleKit', device_setup_version, :source => device_setup_specs
+```
+
+- **边界与跨仓协同**：
+  - 已经存进 Nexus 的开源插件/历史文件，只要客户端不再请求它们，本身不消耗每日 10 万次请求额度；优先改客户端路由止血，无需立刻删库。
+  - 若同台 CI 构建机还跑着 Android 宿主等其他工程，需同步清理重复仓库、移除 `maven-public` 并补白名单，同时确认构建机 `~/.gradle/caches` 与 `~/Library/Caches/CocoaPods` 持久化缓存生效；动态 `-SNAPSHOT` 依赖后续也应固定为正式版或时间戳版本以减少 `maven-metadata.xml` 轮询。
+  - 制品仓额度恢复（或管理员清理/扩容）后，**已打好的 tag 不用重打**，直接 retry 失败作业即可；rc 预发布版本发到 snapshots 仓是设计如此，别往改发布路径的方向排查。
 
 ## 六、目标漂移的反省
 
@@ -73,13 +115,17 @@ KMP 共享库的 iOS 二进制 pod，由一条独立发布流水线负责：给�
 5. MR pipeline 用**源分支**配置：一个需要多项修复才能通过的检查，必须把所有修复放进同一个 MR。
 6. 对照实验基线必须包含所有前置修复，否则验证结果无效。
 7. `GET 200 + PUT 403` 不能证明是权限问题；制品仓 403 要查返回体与实例用量。
-8. 按内容哈希做目录的发布路径，每次都是新 component，要定期清理历史版本。
-9. 发布目标是「产物可用」时，不要被 MR 的其它检查作业带偏，先守住发布链路本身。
+8. Nexus 社区版对 404 全额计入每日请求额度：任何私有 Maven 仓都必须配 `content` / `exclusiveContent` 白名单，且公网开源依赖应直连公共镜像而非经过自建 Nexus `maven-public`。
+9. 预置到私有仓的构建插件镜像不要排在公共镜像前面，应放在末尾并加精确 group 白名单兜底；iOS `Podfile` 中仅服务个别 Pod 的 HTTP Spec 源不要挂在顶层，改用按 Pod 显式声明 `:source`（注意 `:source` 不透传给传递依赖）。
+10. 按内容哈希做目录的发布路径，每次都是新 component，要定期清理历史版本。
+11. 发布目标是「产物可用」时，不要被 MR 的其它检查作业带偏，先守住发布链路本身。
 
 ## 八、证据
 
 - 发布作业 trace 的 `CI_TIMING step=upload-package ... exit_code=1` 与双 slice 的 `CI_IOS_SLICE ... exit_code=0`。
 - 本地修改 `podGenIos` 注入模板后重跑 cinterop，中间产物正常生成；直接改生成的 Podfile 会被重写覆盖。
 - KGP 源码中 K/N compiler in-process 模式的默认行为，以及 14g heap 下真机 slice 完整 link 成功的对照实验。
-- Nexus 返回的 usage limit 原文；期间任何路径 PUT 均 403、而 GET status 为 200。
+- Nexus 返回的 usage limit 原文与运维访问统计（总请求 ~28 万次，其中 55%+ 为 404，私有 release/snapshot 仓 404 占比均超 93%）。
+- 仓库路由改造后的离线/本地 HTTP 探针回归测试（`test_ci_repositories.py` 13/13 通过，验证开源依赖对 Nexus 请求数为 0、私有 group 精确命中聚合仓、预置插件兜底仅响应白名单 group），以及真实 Gradle `:core-util:dependencies --info` 零 Nexus 请求验证。
+- 主仓移除顶层 HTTP Spec 源并改为成对显式 `:source` 后，`make pods`、`make verify-lock` 与更新后的 `device_setup_debug_test.rb` 全部通过，且 `Podfile.lock` 仅增加 1 行传递依赖声明。
 - Git 历史取证：vendor 二进制的引入与移除、各修复的落点，确认 rc tag 的实际代码来源。
