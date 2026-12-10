@@ -74,6 +74,29 @@ Paint 还需要知道原图里是什么。我们补齐了 DINOv2-giant、参考 
 
 苹果框架里有现成的 Canny 边缘检测器，我们也试过。把它用在深度图上，即使调整阈值，实际模型上仍有一部分纹理像素改变了“这个视角能否给它上色”的判断。UV 补洞如果简单取最近的已知颜色，也会改写材质。最后保留了原算法的行为，移植必要的 C++ 路径：三种模型的六张基础色和材质图，共 **75,497,472 个通道值**，补洞结果全部和归档对上。独立 CLI 和 UI 才由此去掉了 OpenCV 安装依赖。[^imageops]
 
+## 换一台 Mac，用 uv 装环境，用 CLI 跑自己的图 {#macos-uv-cli}
+
+最初 clone 下来，上游的 Mac 安装说明要分几次用 `pip` 装 Torch、项目依赖和 MLX。命令行能跑 `demo.py`，但输入写死为 `assets/demo.png`，输出写死为 `demo.glb` 和 `demo_textured.glb`。想接连试三张图，就得改脚本或替换示例文件，还要记得挪走上一次的结果。[^upstream][^old-demo]
+
+我们把 Mac 上的 Python 版本、依赖和入口统一交给 uv 管。`.python-version` 固定为 3.11.16，`pyproject.toml` 区分形状、贴图、界面和独立 MLX 等依赖组，`uv.lock` 记录各组解析到的版本。默认的 Torch/MPS 混合环境放在 `.venv`，独立 MLX 放在 `.venv-mlx-runtime`。上游把 Gradio、OpenCV、rembg 和 ONNX Runtime 列在同一份安装清单里。现在只跑独立 MLX 命令行，这四项都可以省去，想用网页再加 `ui` 组。CUDA 安装仍有单独的依赖清单。[^old-deps][^env]
+
+在新的命令行入口 `cli` 里，图片、后端和输出目录都可以通过参数指定。想在浏览器里上传图片、查看模型，就用 `app` 启动 Gradio。准备好模型和对应的环境后，在仓库根目录就能这样跑。每张输入指定自己的输出目录，生成结果可以直接留给后续脚本比较。[^launch]
+
+```bash
+# 默认混合后端：只生成白模
+uv run --locked cli --image assets/demo.png \
+  --output-dir outputs/demo-shape --no-texture
+
+# 独立 MLX：从同一张图生成带材质的模型
+UV_PROJECT_ENVIRONMENT=.venv-mlx-runtime \
+  uv run --no-sync cli --backend mlx-standalone \
+  --image assets/demo.png --output-dir outputs/demo-mlx
+```
+
+按需安装究竟少带了什么？12 月 9 日切换前景引擎时，我们在同一台 M5 Pro 上对比了两份**都带 Gradio 的独立 MLX 环境**。此前用 ONNX 抠图的环境装了 **87 个 Python 包**，新装的 Vision 环境是 **72 个**，净少 15 个。`rembg`、`onnxruntime` 及一批间接依赖退出，新增的是 Vision 等三个 PyObjC 桥接包。用户也省去了单独下载 U2NET 抠图权重的步骤。[^deps]
+
+后来移除 OpenCV，又少了一份有实物大小可查的依赖。旧版 arm64 wheel 下载大小为 **35.6 MiB**，解包后文件合计 **97.6 MiB**；替代它所需算子的本地图像动态库，在测试机编译出来是 **69,616 字节**。模型权重另计。仓库也提供了轻量检出方式，初次试跑只取默认输入和一张界面示例图，其余示例与训练样本按需获取。[^imageops][^launch]
+
 ## 咖啡杯上那块斑，让混合模式保留了 rembg
 
 12 月 10 日，我们想把混合模式的默认抠图也从 rembg/ONNX 换成 Vision。第一轮先撞到了一个跟抠图无关的故障：在同一个 Gradio 进程里先传咖啡、再传芦荟，第二次已经算出了芦荟的图像特征，出来的顶点和面索引却还是咖啡的。直接喂抠好的图片也能复现。DiT 条件缓存和几何解码器缓存都改为按请求重置后，“咖啡 → 芦荟 → 咖啡”才逐次对上各自的新进程基准。我们把修复前那组芦荟结果从引擎对照里剔除了。[^cache][^vision]
@@ -101,6 +124,11 @@ Vision 成品的网格、UV 和两张内嵌纹理都与历史 Vision 成品一�
 质量上，咖啡杯留下了一个比“再换一种分割模型”更小的问题。可以用两种前景各生成一份固定白模，再给每份白模分别喂 rembg 和 Vision 的贴图参考，组成四种组合。固定随机种子、视角和光照，重跑同引擎作对照，观察浅斑是随着白模变化，还是随着贴图参考变化。等说得清杯壁上那块颜色从哪一步出现，再决定混合模式要不要换默认引擎。
 
 [^upstream]: [接手时的上游 README，含形状与贴图的混合 MLX 路径](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/README.md)
+[^old-demo]: [接手时的命令行示例及写死的输入、输出路径](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/demo.py)
+[^old-deps]: [接手时上游共用的安装清单](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/requirements.txt)
+[^env]: [项目的 uv 依赖组、互斥环境与命令入口定义](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/pyproject.toml)
+[^launch]: [仓库的轻量检出、混合与独立后端安装和启动示例](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/README.md)
+[^deps]: [同机独立 MLX + UI 从 ONNX 转为 Vision 的安装对照](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/mlx-productization-plan.md#macos-vision-and-windows-dependencies)
 [^pr1]: [上游 PR #1：DiT 的推理模式与 MPS 专家输出累加](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/pull/1)
 [^pr2]: [上游 PR #2：MLX MoE 固定容量路由与两轮运行记录](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/pull/2)
 [^shape-bench]: [10 月 26 日形状生成的硬件、配置与计时范围](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/2026-shape-demos/HANDOFF-mlx-evaluation.md)
