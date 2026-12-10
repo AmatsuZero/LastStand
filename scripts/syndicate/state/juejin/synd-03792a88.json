@@ -2,13 +2,13 @@
   "version": 1,
   "id": "synd-03792a88",
   "source": "content/posts/CocosTennis/part-six/index.md",
-  "phase": "selected",
-  "nonce": null,
-  "draft_id": null,
+  "phase": "publishing",
+  "nonce": "17e2c7f00d6e9ce9",
+  "draft_id": "7717237914372833330",
   "article_id": null,
   "url": null,
-  "output_hash": null,
-  "meta_hash": null,
+  "output_hash": "2086ec0e5d06d4806f2af8728702f391f5c4d753b6e6a0af932060988faf8d78",
+  "meta_hash": "bd968b6b6f6db480c1088138ad10708774e4a365e5670fec0a80042261255178",
   "pending_output_hash": null,
   "remote_content_hash": null,
   "previous_article_id": null,
@@ -16,7 +16,7 @@
   "overrides": {
     "title": "3D球场项目 (六)：客户端工程化与优化",
     "brief": "功能跑通后真正的硬仗是工程化与性能：modulemap、lipo、A11 启动 crash、OpenAL 退出竞争，以及中端机 GPU/CPU 打满的优化路径。",
-    "category": "游戏开发",
+    "category": "前端",
     "tags": [
       "架构",
       "性能优化"
