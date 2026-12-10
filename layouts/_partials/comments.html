@@ -1,49 +1,86 @@
 <!-- giscus 评论：数据保存在 AmatsuZero/LastStand 的 Discussions（需安装 giscus App） -->
-<script src="https://giscus.app/client.js"
-        data-repo="AmatsuZero/LastStand"
-        data-repo-id="R_kgDOSq2QMw"
-        data-category="General"
-        data-category-id="DIC_kwDOSq2QM84DL1_m"
-        data-mapping="pathname"
-        data-strict="0"
-        data-reactions-enabled="1"
-        data-emit-metadata="0"
-        data-input-position="bottom"
-        data-theme="preferred_color_scheme"
-        data-lang="zh-CN"
-        crossorigin="anonymous"
-        async></script>
+<!--
+  主题同步设计（2026-12-10 修订）：
+  - 首帧主题由 html[data-theme] 决定，动态注入 script 时写死 data-theme，不依赖事后 postMessage。
+    PaperMod 允许手动切换主题（localStorage pref-theme），与系统 prefers-color-scheme 可能相反，
+    若沿用 preferred_color_scheme 会出现"亮色页面 + 暗色评论区"。
+  - giscus 是跨域 iframe，无法读内部；它加载完成后会向宿主 window 发 message（如 resizeHeight）。
+    注册 message 监听作为"就绪握手"，确认 iframe 内部可接收 setConfig 后再补发主题，
+    避免 load 后 React 尚未挂载导致 postMessage 被丢弃。
+-->
+<div class="giscus"></div>
 <script>
   (function () {
-    function giscusTheme() {
+    function siteTheme() {
       return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     }
-    function sendTheme() {
+
+    var initialTheme = siteTheme();
+    var syncedTheme = initialTheme; // 已确认同步到 iframe 的主题
+    var iframeReady = false;        // 收到 giscus 的 message 后置 true
+
+    function sendTheme(theme) {
       var iframe = document.querySelector('iframe.giscus-frame');
-      if (!iframe || !iframe.contentWindow) return;
+      if (!iframe || !iframe.contentWindow) return false;
       iframe.contentWindow.postMessage(
-        { giscus: { setConfig: { theme: giscusTheme() } } },
+        { giscus: { setConfig: { theme: theme } } },
         'https://giscus.app'
       );
+      return true;
     }
-    // PaperMod 切换按钮改的是 <html data-theme>，监听它即可跟随
-    new MutationObserver(sendTheme).observe(document.documentElement, {
+
+    function syncTheme() {
+      var want = siteTheme();
+      if (!iframeReady || want === syncedTheme) return;
+      if (sendTheme(want)) syncedTheme = want;
+    }
+
+    // giscus 就绪握手：只认 giscus.app 域、带 giscus 字段的消息。
+    // signOut 会用旧 params.theme 重载 iframe，需重置状态以便重载后补同步。
+    window.addEventListener('message', function (event) {
+      if (event.origin !== 'https://giscus.app') return;
+      var data = event.data;
+      if (!data || typeof data !== 'object' || !data.giscus) return;
+      if (data.giscus.signOut) {
+        iframeReady = false;
+        syncedTheme = null;
+        return;
+      }
+      iframeReady = true;
+      syncTheme();
+    });
+
+    // PaperMod 主题切换 / 跟随系统：都改 html[data-theme]
+    new MutationObserver(syncTheme).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme']
     });
-    // giscus iframe 异步创建：等它出现并 load 完成后再同步，避免首帧错主题
-    var tries = 0;
-    var timer = setInterval(function () {
-      var iframe = document.querySelector('iframe.giscus-frame');
-      if (!iframe) {
-        if (++tries > 40) clearInterval(timer);
-        return;
+
+    // bfcache 恢复后主题可能漂移，回来时按当前站点主题对齐一次
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) {
+        iframeReady = true;
+        syncTheme();
       }
-      clearInterval(timer);
-      iframe.addEventListener('load', function () {
-        sendTheme();
-        setTimeout(sendTheme, 600); // 兜底：iframe 内部应用就绪后重发
-      });
-    }, 250);
+    });
+
+    // 动态注入 giscus script：data-theme 用同步读到的确定主题。
+    // 必须保留 <div class="giscus"> 作为挂载点，且用 classic script（client.js 依赖 document.currentScript）。
+    var script = document.createElement('script');
+    script.src = 'https://giscus.app/client.js';
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.setAttribute('data-repo', 'AmatsuZero/LastStand');
+    script.setAttribute('data-repo-id', 'R_kgDOSq2QMw');
+    script.setAttribute('data-category', 'General');
+    script.setAttribute('data-category-id', 'DIC_kwDOSq2QM84DL1_m');
+    script.setAttribute('data-mapping', 'pathname');
+    script.setAttribute('data-strict', '0');
+    script.setAttribute('data-reactions-enabled', '1');
+    script.setAttribute('data-emit-metadata', '0');
+    script.setAttribute('data-input-position', 'bottom');
+    script.setAttribute('data-theme', initialTheme);
+    script.setAttribute('data-lang', 'zh-CN');
+    document.querySelector('.giscus').appendChild(script);
   })();
 </script>
