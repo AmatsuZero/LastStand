@@ -58,7 +58,7 @@ MoE 会把表示形状的一组向量（token）分给不同的专家子网络�
 
 修法是补上 `eval()`，把同一项求和改写为 MPS 支持的 [`index_add_`](https://docs.pytorch.org/docs/2.5/generated/torch.Tensor.index_add_.html)。为防止「能跑了，形状却悄悄变了」，我拿同一批 4,096 个 token 跑了一次完整的单精度（FP32）DiT 前向计算：六层 MoE 全部经过，两条分支的最大绝对差为 **0**，余弦相似度为 1.0。[^pr1][^shape-bench]
 
-这次修复还顺带换来一次提速。训练分支要对隐状态做 `repeat_interleave` 再 `index_put`，换成推理分支后，同一台 48 GB 统一内存的机器上，纯 MPS 生成白模从约 250 秒降到 171 秒，DiT 单步从约 21.3 秒降到 13.4 秒。[^pr1][^shape-bench]
+这次修复还顺带换来一次提速。训练分支要对隐状态做 `repeat_interleave` 再 `index_put`，换成推理分支后，同一台 48 GB 统一内存的机器上，纯 MPS 生成白模从约 250 秒降到 171 秒，DiT 单步从约 21.3 秒降到 13.4 秒。这组计时用的是 PyTorch 2.5.1。Shape 的 DINOv2-L 读入 518 × 518 图像，每 14 × 14 像素切一个 patch，得到的 37 × 37 网格正好与预训练位置编码同尺寸，直接使用原表。后面企鹅贴图遇到的 37 × 37 → 16 × 16 插值，在这组白模计时里没有执行。[^pr1][^shape-bench][^shape-pos]
 
 ## 第二个问题：同一份配置，一次 165.8 秒，一次 655.7 秒
 
@@ -82,11 +82,27 @@ MLX 用统一内存，CPU 和 GPU 访问同一份数组，省掉了显存到主�
 
 同样的思路也试过用在 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) 上——用这个单图像超分模型把一张 512 × 512 的基础色贴图放大到 2048 × 2048。与 Torch/MPS 对照，8 位颜色通道的平均绝对误差只有 0.114；可看三次稳态计时，MLX 用了 **2.131、2.135、2.159 秒**，Torch/MPS 只用了 **0.859、0.865、0.940 秒**。这次移植留下了可用的实现和对照样本，混合模式仍沿用原来的超分路径，后续精力投给了每次贴图都会重复执行的去噪循环。[^sr]
 
+## 招牌上的红色 3
+
+改写完要先证明结果没变。用来对照的是一只举着「HY3D」招牌的企鹅：参考图里三个字母是黑的，只有数字 3 是红的。它先暴露出来的问题，跟 MLX 没有关系。
+
+PyTorch 2.5.1 生成的 GLB 有网格、有 UV，两张材质图也都能解码，打开却发现四个字符全黑。沿着参考图往下查，Paint 的 DINOv2-giant 读入 224 × 224 图像，需要把预训练的 37 × 37 位置编码网格缩到 16 × 16。旧版 MPS 确实提示这次双三次插值会回退到 CPU。用真实权重逐步对照，网格重排后两端的值还完全一致，在 MPS 上把这个非连续视图从 fp16 转成 fp32 时，交给插值的数值就已经变了。最后的插值结果与 CPU 参考的余弦相似度是 −0.00143。只改一处，在类型转换前调用 `.contiguous()`，同一个回退算子就得到与 CPU 逐元素一致的结果。升到 2.14.1，原写法的转换也逐元素一致，插值结果的余弦相似度接近 1。[^sign-upgrade][^sign-layout]
+
+换了环境，纯 Torch 已经能画对招牌，让 MLX 接手内层预测的混合模式却把三个字母也染红了。两版 Torch 即使用同一个 seed，MPS 生成的初始噪声相关系数也只有 0.00777。我把实际噪声存下来重放，再把参考条件和相机也固定住，两条路径的第 1 步完全相同，到 MLX 接手的第 2 步才分开。原模型先把基础色与金属度／粗糙度两组通道拼在一起，再分给各个注意力头；MLX 实现提前分了头，每个头读到的通道就变了。恢复原顺序，三个字母都变回了黑色。随后又补上加载器漏掉的一层上采样卷积权重，固定条件跑两遍，15 步的中间结果和最终 12 张图才逐项对上。[^sign-noise][^sign-upgrade]
+
+![企鹅招牌在四个阶段的颜色对照](hy3d-sign-color.png)
+
+*上排是参考图和旧 GLB 的原始基础色图集裁切，中排对照两次混合贴图的正面基础色输出，下排是修复后从 Blender 渲染的完整模型。*
+
+颜色对上之后，这套改写才有了能拿去做速度对照的基准。
+
 ## 收益：三张图，六次生成
 
-我在 **M5 Pro、48 GB 统一内存**上测了金属机器人、咖啡杯和细叶芦荟。每张图在纯 Torch/MPS 和独立 MLX 上各跑一次，两边都关闭抠图、配对初始噪声，使用相同的 Metal 光栅器，Shape 30 步、Paint 15 步、六个视角。Torch 对照关闭 MLX 加速；默认混合模式的用时仍待单独对照。[^pairs]
+我在 **M5 Pro、48 GB 统一内存**上测了金属机器人、咖啡杯和细叶芦荟。每张图在纯 Torch/MPS 和独立 MLX 上各跑一次，两边都关闭抠图、配对初始噪声，使用相同的 Metal 光栅器，Shape 30 步、Paint 15 步、六个视角，Torch 对照关闭 MLX 加速。[^pairs]
 
-下表单位为秒，每格为 **纯 Torch/MPS → 独立 MLX**。Shape 和 Paint 两列只计各自推理；完整生成另含模型加载、网格处理、渲染、烘焙、导出和预览。[下载六次运行的分段计时（含模型加载）和进程驻留内存（CSV）](paired-measurements.csv)
+先看混合模式本身。同一份白模和实际初始噪声，新旧两套混合环境各跑三次完整贴图，耗时中位数从 **196.74 秒降到 117.71 秒**。新环境同时换了 Torch、修了 MLX 权重与通道顺序，还把一段烘焙移回 MPS，所以这组数字衡量的是整套改动；它从已有白模开始计时，也不包含与纯 Torch、独立 MLX 的同机三方对照。[^paint-stack]
+
+下表单位为秒，每格为 **纯 Torch/MPS → 独立 MLX**。三组 Torch 对照均使用 PyTorch 2.14.1。Shape 和 Paint 两列只计各自推理；完整生成另含模型加载、网格处理、渲染、烘焙、导出和预览。[下载六次运行的分段计时（含模型加载）和进程驻留内存（CSV）](paired-measurements.csv)
 
 | 输入 | Shape 推理 | Paint 推理 | 完整生成 |
 |---|---:|---:|---:|
@@ -106,7 +122,15 @@ MLX 用统一内存，CPU 和 GPU 访问同一份数组，省掉了显存到主�
 
 *从左到右是原图、独立 MLX、纯 Torch/MPS。两边都关闭了抠图。对着花盆上沿看，两边都把盆做出来了；沿着细叶往叶尖看，轮廓已有分岔。*
 
+## 质量：从网格闭合到逐像素一致
+
 六次运行都导出了基础色和金属度／粗糙度纹理，质量检查还揪出了计时表看不见的问题。最初的 MLX 芦荟白模没通过网格闭合检查；修掉退化三角形后，三个 MLX 白模复跑都通过了。芦荟在修复前后的四个固定视角轮廓逐像素相同，而它与 Torch 白模之间的叶缘差异仍在。网格是否闭合、叶尖是否像照片，是两件可以分别检查的事。[^pairs]
+
+机器人又暴露出一个不同的问题。同一份网格连续渲染 12 次，背面法线图出现了两个版本，只有盾牌边上的 3 个像素不同，单通道最多差 2/255。把两套条件图分别送进同一套 Paint，各自都能精确重现对应的 12 张输出，成品预览的单通道峰值却差到 87/255。追到 Metal 光栅器才发现，两个三角形在同一像素上的量化深度相等时，原来谁最后写入，谁就赢。独立后端改为在同深度下固定选面编号最小的三角形，两个新进程重新生成的机器人贴图逐像素一致。[^metal-ties]
+
+![机器人背面法线图与成品差值对照](robot-metal-depth-tie.png)
+
+*左上框出背面法线图的 3 个差异像素所在区域，右上框出成品差值最大的区域。下排前两格取自同一位置。最右格把每个像素最大的 RGB 通道绝对差放大 4 倍，越亮表示差异越大。*
 
 ## 代价：杯壁上的一块浅斑
 
@@ -189,3 +213,9 @@ UV_PROJECT_ENVIRONMENT=.venv-mlx-runtime \
 [^imageops]: [独立 MLX 环境的原生图像算子与 OpenCV 对照](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/macos-native-image-operations.md)
 [^cache]: [按请求隔离混合模式 Shape 缓存的修复](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/commit/e897ff3)
 [^vision]: [Vision 与 rembg 三图实机对照，含原图、四视图、GLB 与证据包](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/wiki/Vision-rembg-macOS-2026-12-10)
+[^shape-pos]: [Shape 权重配置中的输入尺寸和 patch 尺寸](https://huggingface.co/tencent/Hunyuan3D-2.1/blob/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-dit-v2-1/config.yaml#L46-L68)、[Transformers 4.46.0 在正方形输入且 patch 数匹配时直接返回原位置编码](https://github.com/huggingface/transformers/blob/v4.46.0/src/transformers/models/dinov2/modeling_dinov2.py#L88-L93)
+[^sign-upgrade]: [DINO 位置编码、固定条件下的颜色定位、上采样权重修复与 Blender 四视图复验](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/HANDOFF-torch-mps-upgrade.md#L125-L169)
+[^sign-layout]: [下载真实 DINOv2-giant 权重的位置编码对照脚本](dino-position-probe.py)。脚本逐项比较重排后的 fp16 网格、转成 fp32 的插值输入和缩放后的输出，另跑一组在转换前使内存连续的对照。
+[^sign-noise]: [同 seed 跨版本采样与初始噪声重放记录](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/torch-upgrade-validation-20261027.md#L130-L142)
+[^paint-stack]: [固定白模、初始噪声与缓存策略的三轮贴图测试](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/HANDOFF-p5-performance-memory-20261028.md#L5-L16)
+[^metal-ties]: [机器人法线重放、同深度选面与独立进程成品对照](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/mlx-productization-plan.md#standalone-metal-depth-ties)
