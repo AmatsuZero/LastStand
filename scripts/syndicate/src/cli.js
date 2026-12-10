@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { exportArticles } from './export.js';
-import { transform } from './transform.js';
+import { transform, sanitizeCorporate } from './transform.js';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
 import { CliError, overridesFromFlags, parseCommandArgs, validateOverrides } from './args.js';
@@ -20,7 +20,9 @@ const ROOT = path.resolve(TOOL_DIR, '../..');
 const STATE_DIR = path.join(TOOL_DIR, 'state/juejin');
 const CACHE_DIR = path.join(ROOT, '.cache/syndicate');
 const HUGO_OUT = path.join(CACHE_DIR, 'hugo-out');
-const EXCLUDE_PREFIX = 'content/posts/ugreen-notes/';
+// ugreen-notes 曾因含公司语境被硬性排除；现改为「脱敏后可外发」，由 renderArticle
+// 对来自该目录的文章施加 sanitizeCorporate。仍保留 _index.md 排除（section 非文章）。
+const SANITIZE_PREFIX = 'content/posts/ugreen-notes/';
 
 const ID_RE = /^synd-[0-9a-f]{8}$/;
 const NONCE_RE = /^[0-9a-f]{16}$/;
@@ -99,8 +101,8 @@ async function hugoList(subcommand) {
 }
 
 function assertNotExcluded(source) {
-  if (source.startsWith(EXCLUDE_PREFIX) || path.basename(source) === '_index.md') {
-    throw new CliError(`路径命中硬性排除列表（ugreen-notes/** 或 _index.md）: ${source}`);
+  if (path.basename(source) === '_index.md') {
+    throw new CliError(`路径命中硬性排除列表（_index.md 是 section 而非文章）: ${source}`);
   }
 }
 
@@ -138,6 +140,8 @@ async function renderArticle(source, hit) {
   return transform(article.rendered, {
     pagePermalink: article.permalink,
     backlink: { permalink: article.permalink, title: hit?.title || article.title },
+    // 绿联笔记走脱敏：title/brief 也含公司名，一并对 overrides 脱敏。
+    sanitize: source.startsWith(SANITIZE_PREFIX),
   });
 }
 
@@ -182,6 +186,13 @@ async function selectCommand(args) {
   // 没有 H1 可供掘金 CLI 的 inferredTitle 推断，必须显式给出 --title。
   const defaults = hit.title ? { title: hit.title } : {};
   const provided = overridesFromFlags(values ?? {});
+  // 绿联笔记的 title/brief 也含公司名，落盘前脱敏（正文在 renderArticle 脱敏）。
+  if (source.startsWith(SANITIZE_PREFIX)) {
+    for (const o of [defaults, provided]) {
+      if (typeof o.title === 'string') o.title = sanitizeCorporate(o.title);
+      if (typeof o.brief === 'string') o.brief = sanitizeCorporate(o.brief);
+    }
+  }
 
   const existing = await findEntry(source);
   if (existing) {
@@ -256,7 +267,7 @@ async function publishCommand(args) {
     console.log('dry-run（不写远端、不改状态文件）:');
     console.log(`  文章: ${source}`);
     console.log(`  ID: ${entry.id}  phase: ${entry.phase}`);
-    console.log(`  排除检查: 通过（page，非 ugreen-notes）`);
+    console.log(`  排除检查: 通过（page，非 _index.md）`);
     console.log(`  预览门槛: ${preview ? `已 preview，hash=${preview.previewed_output_hash}` : '未 preview（--yes 前必须 preview）'}`);
     console.log(`  overrides: ${JSON.stringify(entry.overrides)}`);
     const issues = validateOverrides(entry);
@@ -405,7 +416,7 @@ async function statusCheck() {
     if (!ID_RE.test(item.id)) problems.push(`${label}: 文件名不是合法 ID: ${item.id}`);
 
     if (typeof e.source !== 'string') continue;
-    if (e.source.startsWith(EXCLUDE_PREFIX) || path.basename(e.source) === '_index.md') {
+    if (path.basename(e.source) === '_index.md') {
       problems.push(`${label}: 命中排除列表: ${e.source}`);
     }
     const hit = published.get(e.source);

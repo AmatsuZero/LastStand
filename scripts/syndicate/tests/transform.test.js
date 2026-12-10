@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { transform } from '../src/transform.js';
+import { transform, sanitizeCorporate } from '../src/transform.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -169,4 +169,29 @@ test('backlink：文首插入带标题的回链，无 permalink 时不插入', (
   const out = transform('正文', { backlink: { permalink: base, title: '标题' } });
   assert.match(out, /^> 本文首发于 \[标题\]\(https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/x\/\)\n\n正文/);
   assert.equal(transform('正文', { backlink: {} }), '正文');
+});
+
+test('sanitizeCorporate：公司专有名词脱敏，通用技术词保留', () => {
+  const input = [
+    'UgreenHome 主工程依赖 ugreenhome-shared 共享库，制品在 npm.ugreeniot.com 与 ugreensmart.com。',
+    '路径 /opt/ugreen 下用户 ugreen001，开关 ugreen.enableIos=false。',
+    '内网 Nexus 上有 maven-ugreenhome-release；MR !87 与 pipeline 7190 是叙事锚点。',
+    'Nexus、BLFD、内网、内部 Wiki、公司 SNAPSHOT 都是通用技术词，应原样保留。',
+  ].join('\n');
+  const out = sanitizeCorporate(input);
+  assert.doesNotMatch(out, /ugreen/i);
+  assert.match(out, /mainapp 主工程依赖 mainapp-shared 共享库/);
+  assert.match(out, /npm\.corp\.example\.com 与 corp\.example\.com/);
+  assert.match(out, /\/opt\/corp 下用户 builduser/);
+  assert.match(out, /corp\.enableIos=false/);
+  // 通用词保留
+  assert.match(out, /内网 Nexus 上有 maven-mainapp-release/);
+  assert.match(out, /Nexus、BLFD、内网、内部 Wiki、公司 SNAPSHOT/);
+});
+
+test('sanitizeCorporate：transform 的 opts.sanitize 开关，默认不脱敏', () => {
+  const input = '正文提到 UgreenHome。';
+  assert.match(transform(input), /UgreenHome/);
+  assert.doesNotMatch(transform(input, { sanitize: true }), /UgreenHome/);
+  assert.match(transform(input, { sanitize: true }), /mainapp/);
 });

@@ -114,6 +114,23 @@ function prependBacklink(text, { permalink, title } = {}) {
   return `> ${label}\n\n${text.replace(/^\s*/, '')}`;
 }
 
+// 绿联工作笔记外发脱敏：只替换能定位到具体公司/项目的专有名词，
+// 通用技术词（内网/内部/公司/Nexus/BLFD/MR 编号）保留——它们不指向具体公司，
+// 且文章大量用它们讲通用场景，替换会破坏叙事。源文件不改，仅作用于发布产物。
+// 顺序敏感：长词/域名先于短词，避免 ugreenhome 被 ugreen 先截断。
+const CORP_RULES = [
+  [/ugreeniot\.com/gi, 'corp.example.com'],
+  [/ugreensmart\.com/gi, 'corp.example.com'],
+  [/ugreenhome/gi, 'mainapp'],
+  [/ugreen001/gi, 'builduser'],
+  [/ugreen/gi, 'corp'],
+];
+
+export function sanitizeCorporate(text) {
+  if (!text) return text;
+  return CORP_RULES.reduce((out, [re, to]) => out.replace(re, to), text);
+}
+
 export function transform(markdown, opts = {}) {
   let out = stripFootnoteAssets(markdown);
   out = rejectUnknownShortcodes(out);
@@ -123,5 +140,6 @@ export function transform(markdown, opts = {}) {
   out = rejectNonWhitelistedHtml(out);
   out = fixMermaidEdgeLabels(out);
   out = prependBacklink(out, opts.backlink);
+  if (opts.sanitize) out = sanitizeCorporate(out);
   return out;
 }
