@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-189050d5",
+  "source": "content/posts/CocosTennis/part-four/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "3D球场项目 (四)",
+    "brief": "把导演 Agent 推到线上：Kafka 事件流、tRPC-Go 服务、LLM 生成三段脚本，以及实时比分与模型延迟之间的取舍。",
+    "category": "游戏开发",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}

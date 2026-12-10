@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-057229d4",
+  "source": "content/posts/ugreen-notes/ios-mr-app-size-analysis/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "iOS MR 包体积分析实践：APPAnalyze、Link Map 与跨项目接入",
+    "brief": "MR 包体积预检的搭建方式：复用 build_app 的无签名产物，APPAnalyze 扫 .app、Link Map 归因二进制，报告自动写进 MR 评论，增量按目标分支基线计算。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

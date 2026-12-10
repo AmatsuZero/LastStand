@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-2cb0d771",
+  "source": "content/posts/ugreen-notes/crash-collection-governance/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Crash 收集治理：从吞异常到 iOS 27 CrashReportExtension",
+    "brief": "崩溃日志送不到后台的三个断点：UHAvoidCrash 吞掉 NSException、dSYM 未上传、DEBUG_INFORMATION_FORMAT 配错；附 iOS 27 崩溃扩展位置。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-ae3a6f99",
+  "source": "content/posts/CocosTennis/part-five/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "3D球场项目 (五)",
+    "brief": "客户端拿到脚本之后怎么演：Native 推送 → DataManager 队列 → ScenePlayer 章节调度 → GameController 状态机 → 渲染层。",
+    "category": "游戏开发",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}

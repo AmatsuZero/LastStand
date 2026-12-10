@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-0cffb1a2",
+  "source": "content/posts/ugreen-notes/gitlab-sast-arm64-runner/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "GitLab SAST 在 ARM64 Runner 上的故障复盘",
+    "brief": "Semgrep SAST 在 ARM64 Runner 上的完整复盘：AMD64 镜像经 Rosetta 转译崩溃、依赖下载反复超时、漏洞签名组件缺失，以及端到端验收的四个条件。",
+    "category": "后端",
+    "tags": [
+      "CI/CD",
+      "GitLab"
+    ]
+  }
+}

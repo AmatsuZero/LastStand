@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "synd-0b1df8c8",
+  "source": "content/posts/ugreen-notes/ugreenhome-shared-ci-sca/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "mainapp 共享库 CI：依赖安全扫描与内网构建复盘",
+    "brief": "KMP 共享库的 SCA 落地：先在内网把 SBOM 完整导出来，再跑 Grype 比对漏洞库，结果写进内部 Wiki；含三条 pipeline 的验收对照与踩坑。",
+    "category": "后端",
+    "tags": [
+      "CI/CD",
+      "GitLab",
+      "Kotlin"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-bf042b80",
+  "source": "content/posts/ElectronSwiftTRTCAddon/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Electron 中使用 SwiftPM 构建跨平台 TRTC Native Addon",
+    "brief": "用 SwiftPM 组织 Swift、C、C++ 与 Objective-C++ 混合工程，为 Electron 构建 TRTC Native Addon，适配层接 macOS 与 Windows。",
+    "category": "前端",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}

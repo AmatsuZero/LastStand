@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-1c62e6dc",
+  "source": "content/posts/swift-on-android/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Swift 在 Android 上的演进：从社区试探到正式 SDK",
+    "brief": "Swift 从社区实践走到 Android 正式 SDK 经过哪几步，官方支持覆盖了什么、又明确没有覆盖什么，以及这对 SDK 开发者意味着什么。",
+    "category": "Android",
+    "tags": [
+      "Swift",
+      "Kotlin"
+    ]
+  }
+}

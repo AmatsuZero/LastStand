@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-5b1d987f",
+  "source": "content/posts/ugreen-notes/uhplayersdk-tag-build-failure/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "UHPlayerSDK 打 tag 打包失败复盘",
+    "brief": "UHPlayerSDK 打 tag 时在 PrecompileModule 阶段失败：每日缓存清理按文件年龄删掉仍被引用的 module 对象，破坏 CAS 缓存正确性；修复分三类。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

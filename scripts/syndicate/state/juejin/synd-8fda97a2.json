@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-8fda97a2",
+  "source": "content/posts/ugreen-notes/swift-macro-appversionkit/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Swift Macro 实战：给 API 加上 App 版本约束",
+    "brief": "从散落的版本判断出发，用 Swift 宏约束函数和类，用构建插件检查调用点，并通过 SwiftPM 和 CocoaPods 接入 iOS 项目。",
+    "category": "iOS",
+    "tags": [
+      "Swift",
+      "Xcode"
+    ]
+  }
+}
