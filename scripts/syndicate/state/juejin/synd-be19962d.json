@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-be19962d",
+  "source": "content/posts/OSC-Practice-Landing/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "腾讯体育 Vibe Coding 实践：基于 Claude Code 的团队 AI 工作流框架落地",
+    "brief": "把团队上下文做成知识层，用 Claude Code 组织三条工作流：业务组件如何复用、知识如何注入，以及哪些边界刻意不碰。",
+    "category": "前端",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}

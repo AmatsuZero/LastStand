@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-08e047b4",
+  "source": "content/posts/android-l2tp-ipsec-tunnelforge-postmortem/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Android L2TP/IPsec 修复记",
+    "brief": "Android 的系统设置没法新建 L2TP/IPsec 配置。我们找到开源客户端 TunnelForge，下载实测却卡在握手，于是 fork 源码排查，最终在真机跑通了双向流量。",
+    "category": "Android",
+    "tags": [
+      "架构",
+      "安全"
+    ]
+  }
+}

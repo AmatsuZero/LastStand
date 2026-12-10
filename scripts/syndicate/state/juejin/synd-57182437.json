@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-57182437",
+  "source": "content/posts/KMMAIReadPractice/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "AIRead 实战拆解：KMM 语音播报 SDK 从 start 到双端播放链路",
+    "brief": "AIRead 语音播报 SDK 的端到端拆解：仓库分层、构建与发布配置，以及 start 之后 WebSocket 数据如何驱动 iOS 与 Android 双端播放。",
+    "category": "Android",
+    "tags": [
+      "Kotlin",
+      "架构"
+    ]
+  }
+}

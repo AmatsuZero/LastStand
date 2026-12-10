@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-f07a0512",
+  "source": "content/posts/KMM/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMM 跨平台落地：从基础认知到 ovCompose iOS/鸿蒙实践",
+    "brief": "从 KMM 基础到 ovCompose 在 iOS 与鸿蒙的落地：编译器级移植、混排与性能问题、平台能力补齐，以及可复验的踩坑记录。",
+    "category": "Android",
+    "tags": [
+      "Kotlin",
+      "架构"
+    ]
+  }
+}

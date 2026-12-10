@@ -23,7 +23,7 @@ weight = 4
 
 NBA 那边的 PBP 是 **单条** 投递：上游每发生一个篮球事件，就经 Kafka 推一条消息过来。但网球数据天然是 **按回合聚合** 的——Opta 在一个 Point（一个回合）结束之后才会一次性把这一拍涉及的所有事件下发，所以服务端也用了批量消费通道：
 
-```
+```text
 Kafka topic: pbp_flow
   └─ FlowConsumer.BatchHandle(msgs []*sarama.ConsumerMessage)
         └─ livecastSvc.ProcessBatchPBPFlow(payloads [][]byte)
@@ -246,7 +246,7 @@ func GetRallyCameraID(serverSide string, shotIndex int) int32 {
 
 球场被归一化到 X∈[-1, +1]（长边）× Y∈[-1, +1]（宽边）。Singles 用 Y=±0.73 作边线， Doubles 用 Y=±1.0：
 
-```
+```text
                        Y +1.0 (doubles 边线)
                        Y +0.73 (singles 边线)
         playerA                            playerB

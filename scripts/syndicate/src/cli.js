@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { exportArticles } from './export.js';
-import { transform } from './transform.js';
+import { transform, sanitizeCorporate } from './transform.js';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
 import { CliError, overridesFromFlags, parseCommandArgs, resolvePublishMode, validateOverrides } from './args.js';
@@ -21,6 +21,7 @@ const TOOL_DIR = path.dirname(SRC_DIR);
 const ROOT = path.resolve(TOOL_DIR, '../..');
 const CACHE_DIR = path.join(ROOT, '.cache/syndicate');
 const HUGO_OUT = path.join(CACHE_DIR, 'hugo-out');
+const SANITIZE_PREFIX = 'content/posts/ugreen-notes/';
 
 const ID_RE = /^synd-[0-9a-f]{8}$/;
 const NONCE_RE = /^[0-9a-f]{16}$/;
@@ -169,6 +170,7 @@ async function renderArticle(source, hit, platform, title) {
       return transform(article.rendered, {
         pagePermalink: article.permalink,
         backlink: { permalink: article.permalink, title: hit.title || article.title },
+        sanitize: platform === 'juejin' && source.startsWith(SANITIZE_PREFIX),
       });
     } finally {
       if (platform === 'zhihu') await rm(out, { recursive: true, force: true });
@@ -226,6 +228,12 @@ async function selectArticle(source, values, platform) {
   // 没有 H1 可供掘金 CLI 的 inferredTitle 推断，必须显式给出 --title。
   const defaults = hit.title ? { title: hit.title } : {};
   const provided = overridesFromFlags(values ?? {});
+  if (platform === 'juejin' && source.startsWith(SANITIZE_PREFIX)) {
+    for (const overrides of [defaults, provided]) {
+      if (typeof overrides.title === 'string') overrides.title = sanitizeCorporate(overrides.title);
+      if (typeof overrides.brief === 'string') overrides.brief = sanitizeCorporate(overrides.brief);
+    }
+  }
 
   const existing = await findEntry(source, platform);
   if (existing) {

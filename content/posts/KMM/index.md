@@ -84,7 +84,7 @@ flowchart LR
 4. **它怎么落地到应用**：ArkUI 宿主通过 NAPI/NDK 与这份原生库协同，完成 Kotlin 与鸿蒙系统能力对接。
 5. **为什么重要**：这决定了 KMM 在鸿蒙侧是“仅能跑 demo”，还是“能支撑生产业务”。
 
-一句话：**KuiklyBase-kotlin 是 KMM 在鸿蒙可用化的底座** [^ref-9][7]。
+一句话：**KuiklyBase-kotlin 是 KMM 在鸿蒙可用化的底座** [^ref-9]。
 
 ```mermaid
 flowchart LR
@@ -175,7 +175,7 @@ flowchart LR
     H1 --> E1
 ```
 
-> **结论**：KMM 支持鸿蒙不是单一“编译开关”，而是**编译器 + runtime + 性能优化 + 原生能力集成 + 工具链**的系统工程 [^ref-9][7]。
+> **结论**：KMM 支持鸿蒙不是单一“编译开关”，而是**编译器 + runtime + 性能优化 + 原生能力集成 + 工具链**的系统工程 [^ref-9]。
 
 ## 1. ovCompose 介绍
 
@@ -207,13 +207,13 @@ flowchart LR
 
 ### 2.1 原版 Compose Multiplatform 的 iOS 混排限制
 
-原版 Compose Multiplatform 在 iOS 混排中的限制可以压缩为下表：
+原版 Compose Multiplatform 在 iOS 混排中的限制可以压缩为下表 [^ref-4]：
 
 | 维度 | 核心限制 | 典型现象 | 业务影响 |
 | :--- | :--- | :--- | :--- |
-| 渲染层级 | Compose（Skia/Skiko）与 UIKit/SwiftUI 处于不同渲染上下文 [^ref-1](https://api.skia.org/classSkPictureRecorder.html) | 混排嵌套时出现层级错乱、裁剪失效（如 `UIScrollView` + `LazyColumn`）[^ref-1](https://api.skia.org/classSkPictureRecorder.html) | UI 一致性下降，页面可维护性变差 |
+| 渲染层级 | Compose（Skia/Skiko）与 UIKit/SwiftUI 处于不同渲染上下文 [^ref-1] | 混排嵌套时出现层级错乱、裁剪失效（如 `UIScrollView` + `LazyColumn`）[^ref-1] | UI 一致性下降，页面可维护性变差 |
 | 性能与内存 | 独立渲染上下文 + 离屏缓冲导致额外资源开销 [^ref-2] | 嵌套容器增多时，内存占用上升、帧率下降、交互延迟 [^ref-2] | 低端设备更易触发内存告警甚至被系统回收 |
-| 交互体验 | 输入、手势、状态同步跨框架协同成本高 [^ref-1](https://api.skia.org/classSkPictureRecorder.html) | `TextField` 原生感偏弱、滚动手势冲突、`State`/`@Binding` 同步链路变长 [^ref-1](https://api.skia.org/classSkPictureRecorder.html) | 用户体感割裂，复杂交互场景稳定性下降 |
+| 交互体验 | 输入、手势、状态同步跨框架协同成本高 [^ref-1] | `TextField` 原生感偏弱、滚动手势冲突、`State`/`@Binding` 同步链路变长 [^ref-1] | 用户体感割裂，复杂交互场景稳定性下降 |
 
 ### 2.2 ovCompose 的解决方案
 
@@ -413,9 +413,9 @@ sequenceDiagram
 
 #### 2.4.1 概述
 
-PictureRecorder 是 Skia 图形引擎中一个核心的渲染基础设施组件，其本质是一个**命令录制器**（Command Recorder），用于将一系列绘图操作捕获并封装为一个不可变的、可序列化的 `SkPicture` 对象 [^ref-1](https://api.skia.org/classSkPictureRecorder.html)。与传统的直接渲染模式不同，PictureRecorder 并不立即将绘图指令转换为屏幕上的像素，而是将这些指令以"命令流"（Command Stream）的形式记录下来，形成一种**延迟渲染**（Deferred Rendering）架构 [^ref-2]。
+PictureRecorder 是 Skia 图形引擎中一个核心的渲染基础设施组件，其本质是一个**命令录制器**（Command Recorder），用于将一系列绘图操作捕获并封装为一个不可变的、可序列化的 `SkPicture` 对象 [^ref-1]。与传统的直接渲染模式不同，PictureRecorder 并不立即将绘图指令转换为屏幕上的像素，而是将这些指令以"命令流"（Command Stream）的形式记录下来，形成一种**延迟渲染**（Deferred Rendering）架构 [^ref-2]。
 
-在 ovCompose 项目中，PictureRecorder 被赋予了更具体的工程使命：作为**局部更新架构**的底层支撑，通过增量哈希（Incremental Hashing）技术精确识别 UI 树中发生变化的节点，仅对变更部分触发重绘，从而大幅减少 UI 更新时的计算负载 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。这一机制是 ovCompose 在 iOS 平台上实现高性能混排的关键技术支柱之一。
+在 ovCompose 项目中，PictureRecorder 被赋予了更具体的工程使命：作为**局部更新架构**的底层支撑，通过增量哈希（Incremental Hashing）技术精确识别 UI 树中发生变化的节点，仅对变更部分触发重绘，从而大幅减少 UI 更新时的计算负载 [^ref-3]。这一机制是 ovCompose 在 iOS 平台上实现高性能混排的关键技术支柱之一。
 
 PictureRecorder 的核心价值可以概括为三个维度：**录制与回放分离**（Record-Playback Decoupling）、**空间索引加速**（Spatial Index Acceleration）以及**增量更新支持**（Incremental Update Support）。以下各章节将对这些机制进行深入剖析。
 
@@ -425,7 +425,7 @@ PictureRecorder 的工作流程可以清晰地划分为录制阶段和回放阶�
 
 ##### 录制阶段：命令捕获而非像素绘制
 
-录制阶段的核心操作是调用 `beginRecording()` 方法。该方法返回一个特殊的"录制画布"（Recording Canvas），其行为与标准画布存在本质区别 [^ref-1](https://api.skia.org/classSkPictureRecorder.html)：
+录制阶段的核心操作是调用 `beginRecording()` 方法。该方法返回一个特殊的"录制画布"（Recording Canvas），其行为与标准画布存在本质区别 [^ref-1]：
 
 | 特性 | 标准画布（Raster/GPU Canvas） | 录制画布（Recording Canvas） |
 | :--- | :--- | :--- |
@@ -436,9 +436,9 @@ PictureRecorder 的工作流程可以清晰地划分为录制阶段和回放阶�
 
 当开发者调用 `drawRect()`、`drawPath()`、`drawText()` 等绘图方法时，录制画布不会执行实际的光栅化操作，而是将每个操作的**类型、参数和属性**（如坐标、颜色、画笔样式、裁剪区域等）编码为紧凑的二进制指令，追加到内部的命令流中。这一过程类似于数据库的 Write-Ahead Logging（WAL）机制——先记录"做了什么"，而非立即"执行结果"。
 
-录制阶段还支持一个重要的可选参数：**边界框层次结构工厂**（如 `SkRTreeFactory`）。当传入该工厂时，PictureRecorder 会在录制过程中同步构建空间索引结构，为后续回放阶段的快速裁剪剔除奠定基础 [^ref-1](https://api.skia.org/classSkPictureRecorder.html)。
+录制阶段还支持一个重要的可选参数：**边界框层次结构工厂**（如 `SkRTreeFactory`）。当传入该工厂时，PictureRecorder 会在录制过程中同步构建空间索引结构，为后续回放阶段的快速裁剪剔除奠定基础 [^ref-1]。
 
-录制完成后，调用 `finishRecordingAsPicture()` 终止录制并生成最终的 `SkPicture` 对象。该对象包含一个 **cull rect**（裁剪矩形），作为整个绘制内容的包围盒提示，供图形引擎在回放时进行初步的可见性判断 [^ref-1](https://api.skia.org/classSkPictureRecorder.html)。
+录制完成后，调用 `finishRecordingAsPicture()` 终止录制并生成最终的 `SkPicture` 对象。该对象包含一个 **cull rect**（裁剪矩形），作为整个绘制内容的包围盒提示，供图形引擎在回放时进行初步的可见性判断 [^ref-1]。
 
 ##### SkPicture 对象：不可变命令流容器
 
@@ -451,7 +451,7 @@ PictureRecorder 的工作流程可以清晰地划分为录制阶段和回放阶�
 
 ##### 回放阶段：指令执行与像素生成
 
-回放阶段将 `SkPicture` 中存储的命令流"重放"到目标画布上，此时才真正执行光栅化并生成像素。回放可以通过两种等效方式触发 [^ref-1](https://api.skia.org/classSkPictureRecorder.html)：
+回放阶段将 `SkPicture` 中存储的命令流"重放"到目标画布上，此时才真正执行光栅化并生成像素。回放可以通过两种等效方式触发 [^ref-1]：
 
 - `canvas.drawPicture(picture)`：将 `SkPicture` 作为整体绘制到目标画布上。
 - `picture.playback(canvas)`：直接调用 `SkPicture` 的 `playback` 方法，将命令流逐条执行到指定画布。
@@ -464,7 +464,7 @@ PictureRecorder 的性能优势并非仅仅来自"录制-回放"的分离架构�
 
 ##### 边界框层次结构与 R-Tree 空间索引
 
-在调用 `beginRecording()` 时，开发者可以传入一个 `SkRTreeFactory` 实例。该工厂会在录制过程中为每条绘图指令计算其包围盒（Bounding Box），并构建一棵 **R-Tree 空间索引树** [^ref-1](https://api.skia.org/classSkPictureRecorder.html)。
+在调用 `beginRecording()` 时，开发者可以传入一个 `SkRTreeFactory` 实例。该工厂会在录制过程中为每条绘图指令计算其包围盒（Bounding Box），并构建一棵 **R-Tree 空间索引树** [^ref-1]。
 
 R-Tree 是一种专门用于空间数据索引的平衡树结构，其核心思想是将空间上邻近的对象分组到同一节点中，并以节点的最小包围矩形（MBR, Minimum Bounding Rectangle）作为该节点的空间范围描述。在回放阶段，当 Skia 需要将 `SkPicture` 渲染到具有特定裁剪区域的画布时，引擎可以自顶向下遍历 R-Tree：
 
@@ -497,7 +497,7 @@ PictureRecorder 的不可变产物 `SkPicture` 天然适合作为缓存单元 [^
 
 #### 2.4.4 在 Compose Multiplatform iOS 上的应用
 
-Compose Multiplatform 在 iOS 上通过 Skiko（Skia for Kotlin）库使用 Skia 渲染引擎，底层基于 Metal 图形 API 进行硬件加速 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。PictureRecorder 在这一技术栈中的应用面临 iOS 平台特有的挑战和优化机会。
+Compose Multiplatform 在 iOS 上通过 Skiko（Skia for Kotlin）库使用 Skia 渲染引擎，底层基于 Metal 图形 API 进行硬件加速 [^ref-3]。PictureRecorder 在这一技术栈中的应用面临 iOS 平台特有的挑战和优化机会。
 
 ##### 离线程命令编码
 
@@ -530,7 +530,7 @@ ovCompose 对 PictureRecorder 的应用超越了标准的录制-回放模式，�
 
 ##### 分层渲染与缓存策略
 
-ovCompose 将 UI 树分解为多个独立的渲染层（Render Layer），每一层维护自己的 `SkPicture` 缓存 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。这种分层策略的核心逻辑如下：
+ovCompose 将 UI 树分解为多个独立的渲染层（Render Layer），每一层维护自己的 `SkPicture` 缓存 [^ref-3]。这种分层策略的核心逻辑如下：
 
 1. **层边界划分**：ovCompose 在 Compose 的布局阶段识别"重绘边界"（Repaint Boundary），将 UI 树切分为粒度适当的渲染层。每个层对应一个独立的 PictureRecorder 实例。
 2. **独立录制**：当某一层内的 UI 状态发生变化时，仅该层触发 PictureRecorder 的重新录制，生成新的 `SkPicture`。
@@ -541,7 +541,7 @@ ovCompose 将 UI 树分解为多个独立的渲染层（Render Layer），每一
 
 ##### 增量哈希技术识别变化节点
 
-ovCompose 的增量更新架构的核心创新在于其**变化检测机制**——增量哈希（Incremental Hashing）技术 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。该技术的工作流程如下：
+ovCompose 的增量更新架构的核心创新在于其**变化检测机制**——增量哈希（Incremental Hashing）技术 [^ref-3]。该技术的工作流程如下：
 
 1. **节点哈希计算**：在每次 Recomposition 过程中，ovCompose 为 UI 树中的每个节点计算一个哈希值。该哈希值综合了节点的布局属性（尺寸、位置）、样式属性（颜色、字体、边距）以及内容数据。
 2. **增量更新**：哈希计算采用增量方式——当节点的某个属性发生变化时，只需将该属性的新旧哈希值进行异或或替换操作，即可快速更新节点的总哈希值，无需重新遍历整个子树。
@@ -552,14 +552,14 @@ ovCompose 的增量更新架构的核心创新在于其**变化检测机制**—
 
 ##### 仅重绘脏区域
 
-当脏节点被识别并标记后，ovCompose 执行精确的局部重绘流程 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)：
+当脏节点被识别并标记后，ovCompose 执行精确的局部重绘流程 [^ref-3]：
 
 1. **脏层收集**：收集所有包含脏节点的渲染层，这些层是需要重新录制的目标。
 2. **PictureRecorder 重录**：对每个脏层，创建新的 PictureRecorder 实例，调用 `beginRecording()` 获取录制画布，仅将该层内的 UI 元素绘制到录制画布上。
 3. **SkPicture 替换**：调用 `finishRecordingAsPicture()` 生成新的 `SkPicture`，替换该层原有的缓存。
 4. **增量合成**：在回放阶段，将更新后的 `SkPicture` 与未变化层的缓存 `SkPicture` 一起合成最终帧。由于只有脏层涉及新的 GPU 指令提交，合成开销也保持在最低水平。
 
-相比原版 Compose Multiplatform 在复杂布局中的全量重组（Recomposition）策略，这一机制大幅减少了 UI 更新时的计算负载，有效提高了帧率稳定性，尤其在列表滚动和频繁状态更新的场景中效果显著 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。
+相比原版 Compose Multiplatform 在复杂布局中的全量重组（Recomposition）策略，这一机制大幅减少了 UI 更新时的计算负载，有效提高了帧率稳定性，尤其在列表滚动和频繁状态更新的场景中效果显著 [^ref-3]。
 
 #### 2.4.6 iOS 工程化优化补充
 
@@ -673,7 +673,7 @@ ovCompose 在此基础上构建了完整的增量更新架构——通过增量�
 和 iOS 相比，鸿蒙适配更偏向“从 0 到 1 的平台补齐”：不仅要复用 Compose 上层能力，还要把原本由官方平台实现承接的底层能力在 HarmonyOS 上重新打通。可以归纳为三问：
 
 1. **Kotlin 代码怎么跑在鸿蒙上**：通过 Kotlin/Native + LLVM 编译产物（`.so`）接入鸿蒙 NDK [^ref-6]。
-2. **Compose 怎么真正画到屏幕上**：移植 Skia/Skiko，并将渲染结果接到 XComponent/NativeWindow [^ref-6][4]。
+2. **Compose 怎么真正画到屏幕上**：移植 Skia/Skiko，并将渲染结果接到 XComponent/NativeWindow [^ref-6]。
 3. **Compose 怎么接入系统能力**：把生命周期、输入、文本、帧调度等平台接口映射到鸿蒙实现 [^ref-7]。
 
 ### 3.2 核心技术架构
@@ -755,7 +755,7 @@ flowchart TD
     C --> D[HarmonyOS Native Window<br/>通过 XComponent 呈现]
 ```
 
-在这一管线中，Skia 负责将 Compose UI 的布局结果转化为具体的绘制指令（如 `drawRect`、`drawPath`、`drawText` 等），并通过 Metal/Vulkan 等图形 API 提交给 GPU 执行。Skiko 作为中间层，将 Skia 的 C++ API 封装为 Kotlin 友好的接口，使得 Compose Runtime 可以无缝调用底层图形能力 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。
+在这一管线中，Skia 负责将 Compose UI 的布局结果转化为具体的绘制指令（如 `drawRect`、`drawPath`、`drawText` 等），并通过 Metal/Vulkan 等图形 API 提交给 GPU 执行。Skiko 作为中间层，将 Skia 的 C++ API 封装为 Kotlin 友好的接口，使得 Compose Runtime 可以无缝调用底层图形能力 [^ref-3]。
 
 在鸿蒙平台上，Skia 的渲染输出需要对接至鸿蒙的 Native Window 系统。ovCompose 使用鸿蒙的 **XComponent** 组件作为渲染画布容器，XComponent 提供了一个原生渲染表面（Native Surface），Skia 将渲染结果提交到该表面并与 ArkUI 容器协同上屏，从而确保 UI 视觉效果在三端的高度一致性 [^ref-6]。
 
@@ -807,7 +807,7 @@ ovCompose 在鸿蒙上的完整渲染管线对接涉及多个层次的适配工�
 
 2. **Compose UI 层**：负责布局计算和 UI 节点树的构建与维护。该层同样由 Kotlin 实现，但需要对接鸿蒙的屏幕密度、字体渲染等平台参数。
 
-3. **Skia 渲染层**：这是适配工作的核心。Skia 需要对接鸿蒙的图形驱动接口（Vulkan/OpenGL ES），将绘制指令转化为 GPU 可执行的命令。ovCompose 团队对 Skia 的鸿蒙后端进行了深度优化，包括着色器预编译、纹理图集管理和指令批处理等 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。
+3. **Skia 渲染层**：这是适配工作的核心。Skia 需要对接鸿蒙的图形驱动接口（Vulkan/OpenGL ES），将绘制指令转化为 GPU 可执行的命令。ovCompose 团队对 Skia 的鸿蒙后端进行了深度优化，包括着色器预编译、纹理图集管理和指令批处理等 [^ref-3]。
 
 4. **Native Window 层**：通过 XComponent 的 Native Surface 接口，Skia 将渲染结果直接写入鸿蒙的显示缓冲区，与系统的合成器（Composer）协同完成最终的画面呈现。
 
@@ -823,7 +823,7 @@ ovCompose 在鸿蒙上的完整渲染管线对接涉及多个层次的适配工�
 | 帧调度 | 对接 VSync/帧回调驱动重绘循环 | 维持 `invalidate → draw` 的稳定节奏 |
 | 原生混排 | 建立 Compose 与 ArkUI 原生组件互操作桥 | 支持跨技术栈组件互嵌场景 |
 
-> **说明**：公开资料重点披露了上述映射方向；具体接口命名与签名以仓库实现为准 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)[4]。
+> **说明**：公开资料重点披露了上述映射方向；具体接口命名与签名以仓库实现为准 [^ref-3][4]。
 
 #### 腾讯视频实战补充：Compose UI 适配决策与混排细节（PPT）
 
@@ -852,7 +852,7 @@ ovCompose 在鸿蒙平台上的性能表现经过了系统性的优化和严格�
 | 30 FPS 下支持的小球数量 | 600 个 | 1500 个 | 150% |
 | 接近 Android 原生 Compose 水平 | — | 1600 个 | 差距仅 6.25% |
 
-这一性能提升得益于腾讯团队对 Kotlin/Native 编译器和 Compose Runtime 的深度优化。具体优化手段包括：减少 Recomposition 的触发频率、优化布局计算的缓存策略、以及利用 PictureRecorder 的增量更新机制降低重绘开销 [^ref-3](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)。
+这一性能提升得益于腾讯团队对 Kotlin/Native 编译器和 Compose Runtime 的深度优化。具体优化手段包括：减少 Recomposition 的触发频率、优化布局计算的缓存策略、以及利用 PictureRecorder 的增量更新机制降低重绘开销 [^ref-3]。
 
 #### 业务场景性能对比（PPT 补充）
 
@@ -935,7 +935,7 @@ ovCompose 实现了 Android、iOS 和 HarmonyOS 三端代码的高度复用，�
 
 #### KuiklyBase 基础设施
 
-ovCompose 的底层基础设施 **KuiklyBase** 已在腾讯内部得到广泛应用。该组件库为 iOS、Android 和 HarmonyOS 提供统一的底层能力，包括网络请求、数据持久化、日志系统和性能监控等 [^ref-3](https://github.com/Tencent-TDS/KuiklyBase-kotlin)。目前，KuiklyBase 已在 QQ 浏览器、腾讯体育等 **10 余款**腾讯系应用中落地 [^ref-6]。
+ovCompose 的底层基础设施 **KuiklyBase** 已在腾讯内部得到广泛应用。该组件库为 iOS、Android 和 HarmonyOS 提供统一的底层能力，包括网络请求、数据持久化、日志系统和性能监控等 [^ref-3]。目前，KuiklyBase 已在 QQ 浏览器、腾讯体育等 **10 余款**腾讯系应用中落地 [^ref-6]。
 
 #### 腾讯系整体布局
 
@@ -1001,7 +1001,6 @@ ovCompose 则在 UI 一致性和开发效率之间取得了平衡——通过 Sk
 [^ref-2]: 腾讯官方发布文与公开技术分享（用于 UIKit 后端、文本一致性与性能口径说明，2026-06-02）
 [^ref-3]: [Tencent-TDS/ovCompose-multiplatform-core](https://github.com/Tencent-TDS/ovCompose-multiplatform-core)（2026-06-02）
 [^ref-4]: ovCompose-sample 仓库说明（UIKit/Skia 双后端与一致性差异表，2026-06-02）
-[^ref-5]: CSDN - ovCompose 跨平台 UI 框架技术解析（2026-06-02，原引用经检索跳转，外网可能不可访问）
 [^ref-6]: Google Vertex AI Search - ovCompose 鸿蒙 HarmonyOS 适配实现（2026-06-02，检索中间页，外网不可访问）
 [^ref-7]: Google Vertex AI Search - Compose Multiplatform 鸿蒙渲染架构（2026-06-02，检索中间页，外网不可访问）
 [^ref-8]: 腾讯视频《KMP 跨 iOS、Ohos、Android 实践》分享资料（用户提供 PPT，2026-06-02）

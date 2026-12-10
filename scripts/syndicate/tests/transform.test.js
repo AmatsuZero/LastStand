@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { transform } from '../src/transform.js';
+import { transform, sanitizeCorporate } from '../src/transform.js';
 
 test('多词配置占位符作为文字显示，代码围栏保持源码', () => {
   const source = '使用 <Project Access Token>。\n\n```text\n<Specs Token>\n```';
@@ -134,14 +134,31 @@ test('代码块内的 <link>/<script> 示例不被剥离（```html 的 preconnec
   assert.match(out, /正文后一段/);
 });
 
-test('非白名单原始 HTML（含裸 <link>/<script>/<div>）报错，不静默透传', () => {
+test('非白名单原始 HTML（裸 <link>/<script> 等）报错，不静默透传', () => {
   for (const input of [
     '<link rel="canonical" href="https://example.com/post/">\n\n正文',
     '<script defer src="https://example.com/app.js"></script>\n\n正文',
-    '<div class="room">\n内容\n</div>',
+    '<style>body{color:red}</style>\n\n正文',
+    '<form action="x"></form>\n\n正文',
   ]) {
     assert.throws(() => transform(input), /非白名单原始 HTML/);
   }
+});
+
+test('普通 <div>/<details> 放行，arch-diagram 降级，<https://> 与 <占位符> 不误判', () => {
+  const out = transform([
+    '<div class="card"><div class="node">节点</div></div>',
+    '<details><summary>展开</summary>内容</details>',
+    '<div class="arch-diagram"><div class="layer"><div class="layer-title">层</div></div></div>',
+    '参考：<https://developer.android.com/media/media3/exoplayer>',
+    '术语 <Project Access Token> 与 heredoc <<EOF 都是文本。',
+  ].join('\n'));
+  assert.match(out, /<div class="card">/); // 普通 div 仍走白名单放行
+  assert.match(out, /<details><summary>展开<\/summary>内容<\/details>/);
+  assert.match(out, /#### 层/); // arch-diagram 被降级成 Markdown
+  assert.doesNotMatch(out, /arch-diagram/);
+  assert.match(out, /<https:\/\/developer\.android\.com\/media\/media3\/exoplayer>/);
+  assert.match(out, /&lt;Project Access Token&gt;/);
 });
 
 test('<video> 降级不报错，代码块/行内代码里的 HTML 片段仍原样保留', () => {
@@ -174,4 +191,32 @@ test('backlink：文首插入带标题的回链，无 permalink 时不插入', (
   const out = transform('正文', { backlink: { permalink: base, title: '标题' } });
   assert.match(out, /^> 本文首发于 \[标题\]\(https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/x\/\)\n\n正文/);
   assert.equal(transform('正文', { backlink: {} }), '正文');
+});
+
+test('sanitizeCorporate：公司专有名词脱敏，通用技术词保留', () => {
+  const input = [
+    'UgreenHome 主工程依赖 ugreenhome-shared 共享库，制品在 npm.ugreeniot.com 与 ugreensmart.com。',
+    '路径 /opt/ugreen 下用户 ugreen001，开关 ugreen.enableIos=false。',
+    '内网 Nexus 上有 maven-ugreenhome-release；MR !87 与 pipeline 7190 是叙事锚点。',
+    'Nexus、BLFD、内网、内部 Wiki、公司 SNAPSHOT 都是通用技术词，应原样保留。',
+  ].join('\n');
+  const out = sanitizeCorporate(input);
+  assert.doesNotMatch(out, /ugreen/i);
+  assert.match(out, /mainapp 主工程依赖 mainapp-shared 共享库/);
+  assert.match(out, /npm\.corp\.example\.com 与 corp\.example\.com/);
+  assert.match(out, /\/opt\/corp 下用户 builduser/);
+  assert.match(out, /corp\.enableIos=false/);
+  // 通用词保留
+  assert.match(out, /内网 Nexus 上有 maven-mainapp-release/);
+  assert.match(out, /Nexus、BLFD、内网、内部 Wiki、公司 SNAPSHOT/);
+  // 完整 URL（回链）保持原样，不被 corp 替换破坏
+  assert.match(sanitizeCorporate('回链 https://amatsuzero.github.io/LastStand/posts/ugreen-notes/x/'),
+    /https:\/\/amatsuzero\.github\.io\/LastStand\/posts\/ugreen-notes\/x\//);
+});
+
+test('sanitizeCorporate：transform 的 opts.sanitize 开关，默认不脱敏', () => {
+  const input = '正文提到 UgreenHome。';
+  assert.match(transform(input), /UgreenHome/);
+  assert.doesNotMatch(transform(input, { sanitize: true }), /UgreenHome/);
+  assert.match(transform(input, { sanitize: true }), /mainapp/);
 });

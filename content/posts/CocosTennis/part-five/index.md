@@ -702,7 +702,7 @@ private _getHitPositionOffset(animationName: string, player: GamePlayerInfo): Ve
 
 **球飞行时间** 是这套系统里最容易出 bug 的地方——画面要求"球到达 = 球员跑到位 + 挥拍到 hit 关键帧"。差一点点就出现"球先到，球员还在跑"或"球员挥空拍球才慢悠悠飞过来"。线上版的算式是：
 
-```
+```text
 球飞行时间 = 球员移动时间(moveTime) + 最小等待(0.05s) + 击球关键帧时间(hitKeyframeTime)
 ```
 
@@ -1585,4 +1585,18 @@ PartFive 走完了客户端"功能正确"这一半：
 
 另一半——"性能可接受 + 工程化稳定"——所有改动都在 [3D球场项目 (六)：客户端工程化与优化](../part-six/) 里：modulemap / framework 打包、A11 设备 crash 修复、OpenAL 退出期保护、Swift 友好标注、VAT、合材、减面、shader 边线……两篇合起来，3D 球场客户端的工程闭环才算完整。
 
-[^delegate]: Delegate（委托）是 iOS 常见回调模式：被委托方通过协议把事件回传给持有方。 [^jsbridge]: JSBridge 是 Native 与 JavaScript 的消息桥，负责跨语言传事件/参数。 [^swiftui]: SwiftUI 是 Apple 的声明式 UI 框架，通过状态驱动视图刷新。 [^uikit]: UIKit 是 iOS 传统界面框架，以 UIViewController 生命周期和事件分发为核心。 [^fire-and-forget]: fire-and-forget 指“发起后不等待结果”的调用方式，调用方不阻塞也不追踪回执。 [^upsert]: UPSERT 指“存在则更新，不存在则插入”的写入策略。 [^notification]: NSNotification 是 iOS 的广播通知机制，适合多订阅者事件分发。 [^scene-delegate]: SceneDelegate 在本文语境是 `CocosViewSceneDelegate`，用于场景加载四阶段回调。 [^kmm]: KMM（Kotlin Multiplatform Mobile）用于跨平台共享业务代码（如 iOS + Android）。 [^combine]: Combine 是 Apple 的响应式编程框架，提供 Publisher/Subscriber 数据流。 [^broker]: Broker（中介）模式由中间层转发消息，降低上下游直接耦合。 [^uiviewcontrollerrepresentable]: `UIViewControllerRepresentable` 是 SwiftUI 与 UIKit 的桥接协议，用于在 SwiftUI 中承载 UIViewController。 [^environmentobject]: `@EnvironmentObject` 是 SwiftUI 的依赖注入方式，可在视图树中共享对象。 [^publisher]: Publisher 是 Combine 的数据发布端，订阅方可响应异步事件流。 [^hit-test]: `hitTest(_:with:)` 用于决定触摸事件命中哪个视图，可实现“空白穿透、控件可点”。
+[^delegate]: Delegate（委托）是 iOS 常见回调模式：被委托方通过协议把事件回传给持有方。
+[^jsbridge]: JSBridge 是 Native 与 JavaScript 的消息桥，负责跨语言传事件/参数。
+[^swiftui]: SwiftUI 是 Apple 的声明式 UI 框架，通过状态驱动视图刷新。
+[^uikit]: UIKit 是 iOS 传统界面框架，以 UIViewController 生命周期和事件分发为核心。
+[^fire-and-forget]: fire-and-forget 指“发起后不等待结果”的调用方式，调用方不阻塞也不追踪回执。
+[^upsert]: UPSERT 指“存在则更新，不存在则插入”的写入策略。
+[^notification]: NSNotification 是 iOS 的广播通知机制，适合多订阅者事件分发。
+[^scene-delegate]: SceneDelegate 在本文语境是 `CocosViewSceneDelegate`，用于场景加载四阶段回调。
+[^kmm]: KMM（Kotlin Multiplatform Mobile）用于跨平台共享业务代码（如 iOS + Android）。
+[^combine]: Combine 是 Apple 的响应式编程框架，提供 Publisher/Subscriber 数据流。
+[^broker]: Broker（中介）模式由中间层转发消息，降低上下游直接耦合。
+[^uiviewcontrollerrepresentable]: `UIViewControllerRepresentable` 是 SwiftUI 与 UIKit 的桥接协议，用于在 SwiftUI 中承载 UIViewController。
+[^environmentobject]: `@EnvironmentObject` 是 SwiftUI 的依赖注入方式，可在视图树中共享对象。
+[^publisher]: Publisher 是 Combine 的数据发布端，订阅方可响应异步事件流。
+[^hit-test]: `hitTest(_:with:)` 用于决定触摸事件命中哪个视图，可实现“空白穿透、控件可点”。

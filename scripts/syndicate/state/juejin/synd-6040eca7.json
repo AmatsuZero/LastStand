@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-6040eca7",
+  "source": "content/posts/ugreen-notes/ugreenhome-rn-ios-modularization/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "mainapp RN iOS 组件化与调试能力重建（阶段总结）",
+    "brief": "mainapp RN 依赖栈的阶段收口：清理重复入口、按单一职责拆组件、恢复原生符号与 Metro 调试，同时不破坏离线与发布链路。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

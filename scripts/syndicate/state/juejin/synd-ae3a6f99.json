@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-ae3a6f99",
+  "source": "content/posts/CocosTennis/part-five/index.md",
+  "phase": "published",
+  "nonce": "a5eb9d68ee01c49d",
+  "draft_id": "7717235391787696166",
+  "article_id": "7717237914372800562",
+  "url": "https://juejin.cn/post/7717237914372800562",
+  "output_hash": "a51f082ab35bde08ece6c63a6e521360999dd9f69facad619b0bb1fd7c214f3f",
+  "meta_hash": "38a4cc077aeae8c8b7bc68ebe50476639b7e858b432f97c8c0e3ec58f64c6c48",
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "3D球场项目 (五)",
+    "brief": "客户端拿到脚本之后怎么演：Native 推送 → DataManager 队列 → ScenePlayer 章节调度 → GameController 状态机 → 渲染层。",
+    "category": "前端",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}

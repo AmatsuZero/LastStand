@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-3ae6c05e",
+  "source": "content/posts/ugreen-notes/network-proxy-gradle-troubleshooting/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "网络 / 代理 / Gradle 问题修复记录",
+    "brief": "代理环境下 Gradle 与 IDE 的三类故障：大 jar 下载慢、Gradle 守护进程不读 IDE 代理设置、内网域名漏配 no_proxy；修复落在 init.d 统一注入镜像。",
+    "category": "后端",
+    "tags": [
+      "架构",
+      "安全"
+    ]
+  }
+}

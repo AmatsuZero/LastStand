@@ -1,14 +1,12 @@
+import { degradeArchDiagrams } from './degradeDiagram.js';
+
 // 掘金 mermaid 渲染器对边标签 |...| 里的中文全角标点解析失败（整块消失）。
 // 只替换 mermaid 围栏内、边标签内的全角标点；节点标签里的全角斜杠等原样保留。
 const EDGE_PUNCT = { '：': ': ', '、': ' ', '，': ', ' };
 const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|svg)\b/i;
 // 绝对 URL、协议相对、站根路径、锚点都不属于 Page Bundle 附件。
 const NON_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i;
-// 设计 §4.2：仅放行短代码展开后确实会出现的行内媒体标签；其余原始 HTML 报错。
-const ALLOWED_RAW_TAGS = new Set(['video', 'source']);
-
 export const isAnglePlaceholder = (value) => /^<[A-Z][\w-]*(?: [A-Z][\w-]*)+>$/.test(value);
-
 function fixMermaidEdgeLabels(text) {
   return text.replace(/```mermaid([^\r\n]*)\r?\n([\s\S]*?)```/g, (_, info, body) => {
     // [^|\r\n]：不允许跨行配对，避免节点标签里的孤立竖线与下一行边标签误配。
@@ -81,17 +79,41 @@ function absolutizeMediaSrc(text, pagePermalink) {
 }
 
 // 设计 §4.2：非白名单原始 HTML 报错，不静默透传。
-// 遍历"非围栏代码块、非行内代码"的散文片段；白名单仅 video/source
-// （短代码展开产物），脚注 link/script 已在上面按精确资源剥离。
+// 白名单含短代码展开产物（video/source/details/summary）与文章手写的架构图卡片容器
+// （div/span 等）；这些标签是真实现有文章的内容，已人工确认。脚注 link/script 已剥离。
+// 关键：正则必须排除 Markdown 自动链接 <https://...>、文本占位符 <Project Access Token>
+// 和 heredoc <<EOF——它们的尖括号不是 HTML 标签。
+// Hugo .RenderShortcodes 展开短代码、代码高亮、手绘架构卡片后产生的合法 HTML 全集。
+// 这里不是"放行一切"——真正的校验在 Markdown→HTML 由 Hugo 完成，外发侧只需保证
+// 不出现脚本/样式注入类标签（script/link/style/form 等仍拒绝）。
+const ALLOWED_RAW_TAGS = new Set([
+  'video', 'source', 'iframe', 'pre', 'code', 'details', 'summary',
+  'div', 'span', 'br', 'hr', 'a', 'p', 'ul', 'ol', 'li', 'b', 'i', 'em', 'strong',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'figure', 'figcaption', 'img',
+  'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article', 'header', 'footer',
+]);
+
 function rejectNonWhitelistedHtml(text) {
-  return text.split(/(```[\s\S]*?```)/).map((fenced, index) => {
-    if (index % 2 === 1) return fenced;
-    return fenced.split(/(`[^`\r\n]*`)/).map((span, subIndex) => {
-      if (subIndex % 2 === 1) return span;
-      return span.replace(/<\/?([a-zA-Z][\w-]*)\b[^>]*>/g, (tag, name) => {
-        if (isAnglePlaceholder(tag)) return `&lt;${tag.slice(1, -1)}&gt;`;
-        if (ALLOWED_RAW_TAGS.has(name.toLowerCase())) return tag;
-        throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：仅放行 video/source，其余需人工确认）`);
+  return text.split(/(```[\s\S]*?```)/).map((fenced, i) => {
+    if (i % 2 === 1) return fenced;
+    return fenced.split(/(`[^`\r\n]*`)/).map((span, j) => {
+      if (j % 2 === 1) return span;
+      return span.replace(/<\/?[a-zA-Z][\w-]*[^\r\n>]*>/g, (tag) => {
+        // <https://...> 自动链接、<<EOF、<Project Access Token> 等不是 HTML 标签
+        if (/^<?<?https?:/i.test(tag) || tag.startsWith('<<')) return tag;
+        // <Project Access Token> / <Jenkins-Controller 地址>：标签名后是空格分隔的词、
+        // 没有 = 或 / 属性语法 → 文本占位符，转义尖括号后按文字显示。
+        const inner = tag.replace(/^<\/?/, '').replace(/>$/, '');
+        if (/^[a-zA-Z][\w-]*\s+/.test(inner) && !/[=/]/.test(inner)) {
+          return `&lt;${inner}&gt;`;
+        }
+        const m = tag.match(/^<\/?([a-zA-Z][\w-]*)/);
+        if (!m) return tag;
+        const name = m[1].toLowerCase();
+        if (!ALLOWED_RAW_TAGS.has(name)) {
+          throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：需人工确认）`);
+        }
+        return tag;
       });
     }).join('');
   }).join('');
@@ -113,14 +135,43 @@ function prependBacklink(text, { permalink, title } = {}) {
   return `> ${label}\n\n${text.replace(/^\s*/, '')}`;
 }
 
+// 绿联工作笔记外发脱敏：只替换能定位到具体公司/项目的专有名词，
+// 通用技术词（内网/内部/公司/Nexus/BLFD/MR 编号）保留——它们不指向具体公司，
+// 且文章大量用它们讲通用场景，替换会破坏叙事。源文件不改，仅作用于发布产物。
+// 顺序敏感：长词/域名先于短词，避免 ugreenhome 被 ugreen 先截断。
+const CORP_RULES = [
+  [/ugreeniot\.com/gi, 'corp.example.com'],
+  [/ugreensmart\.com/gi, 'corp.example.com'],
+  [/ugreenhome/gi, 'mainapp'],
+  [/ugreen001/gi, 'builduser'],
+  [/ugreen/gi, 'corp'],
+];
+
+export function sanitizeCorporate(text) {
+  if (!text) return text;
+  // 完整 URL（文首回链、外链）保持原样：permalink 里的 ugreen-notes 是站点真实路径，
+  // 脱敏会让它变成 404。正文里裸域名（npm.ugreeniot.com 等不带协议）仍照常脱敏。
+  const urls = [];
+  const masked = text.replace(/https?:\/\/[^\s)\]"'<>]+/g, (url) => {
+    urls.push(url);
+    return `\u0000URL${urls.length - 1}\u0000`;
+  });
+  let out = CORP_RULES.reduce((acc, [re, to]) => acc.replace(re, to), masked);
+  out = out.replace(/\u0000URL(\d+)\u0000/g, (_, i) => urls[Number(i)]);
+  return out;
+}
+
 export function transform(markdown, opts = {}) {
   let out = stripFootnoteAssets(markdown);
   out = rejectUnknownShortcodes(out);
   out = absolutizeAttachments(out, opts.pagePermalink);
   out = absolutizeMediaSrc(out, opts.pagePermalink);
   out = downgradeVideoTag(out);
+  // 手写架构图卡片在掘金只显示裸文本，降级成 Markdown 结构（保留层/节点/箭头）。
+  out = degradeArchDiagrams(out);
   out = rejectNonWhitelistedHtml(out);
   out = fixMermaidEdgeLabels(out);
   out = prependBacklink(out, opts.backlink);
+  if (opts.sanitize) out = sanitizeCorporate(out);
   return out;
 }

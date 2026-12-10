@@ -388,15 +388,31 @@ npm run syndicate -- status --check  # 离线检查（CI 用），发现状态�
 
 CI 每次部署前执行 `npm test` 和两平台的离线 `status --check`。
 
+### 脱敏外发绿联工作笔记
+
+`content/posts/ugreen-notes/**` 原本被硬性排除（含公司语境）。确认要外发时，工具会在**发布产物层**自动脱敏（源文件不动、博客本站保留完整版）：公司名/项目名/内网域名等专有名词替换为通用名（`UgreenHome→mainapp`、`ugreeniot.com→corp.example.com`、`ugreen001→builduser`），通用技术词（内网/Nexus/BLFD/MR 编号）保留。文首回链的完整 URL 受保护，不会被脱敏改坏。
+
+```bash
+npm run syndicate -- select content/posts/ugreen-notes/<slug>/index.md \
+  --title "..." --brief "..." --category 后端 --tags "CI/CD,GitLab"
+npm run syndicate -- preview content/posts/ugreen-notes/<slug>/index.md
+# 检查 .cache/syndicate/<id>/article.md 无公司名残留后再发
+npm run syndicate -- publish content/posts/ugreen-notes/<slug>/index.md --yes
+```
+
+批量发布清单见 `docs/plans/2026-12-09-publish-manifest.md`（32 篇）；其中 category/tags 需用平台精确名，掘金没有「游戏开发」分类，Cocos 系列归「前端」。
+
 ### 掘金发布限制（实测，务必注意）
 
-1. **短时间连续发布可能触发账号限流。** 实测连续发布 3 篇时，第 3 篇被掘金 API 拒绝，网页也出现了账户限制提示。CLI 收到明确限流时保留草稿及 `draft_id`，按平台提示恢复。
+1. **短时间连续发布会触发账号限流**：实测连续发布 3 篇时，第 3 篇被掘金 API 拒绝——「抱歉，您的账户目前受到限制，暂时无法发布文章」。遇到这个错误时**不要立刻重跑**（会加重限制），等几小时到一天再发；工具会把状态停在 `publishing`，恢复后重跑同一条命令会复用已落盘的 `draft_id`，不会重复建草稿。
+   - **恢复后仍要控节奏**：实测账号恢复后发 1 篇成功、紧接着发第 2 篇立刻又受限。限流按"短窗口内发布次数"计，批量发布时**每篇之间要留足间隔**（清单建议每天 1–2 篇），不要一篇成功后马上连发。
    - **这是账号级限制，不是 CLI 的问题**：实测网页端点「发布」同样报这句话。所以遇到后不要换途径重试，CLI 和网页都发不了，只能等。
    - **不要用 `--dry-run` 判断限制是否解除**：`juejin article publish --draft <id> --dry-run` 是只读、不触发真实发布接口，即使账号仍受限也返回 `ok: true`，会误导。唯一可靠的验证是真发。
    - 公开提交超时会保留 `publishing` 或 `republishing` 状态。先到网页核对草稿和已发文章，再根据结果修正状态记录。CLI 会拦截这类结果未知的重复提交。
 2. **category/tags 必须是平台已存在的精确名称或 ID**，否则建草稿/发布被拒（实测「网络」不存在、「网络协议」才存在）。大小写也要注意：平台标签是 `Webkit` 不是 `WebKit`，CLI 大小写不敏感会让你误以为写对了。发布前用 `juejin tag search` / `category list` 核对。
 3. **掘金不渲染裸 HTML `<video>` 标签**（防 XSS 过滤），工具已降级为可点击链接；视频 URL 本身可访问不代表能内嵌。
 4. **mermaid 边标签 `|...|` 里的全角标点**（`：`/`、`/`，`）会让整块图不渲染，工具已自动替换为半角/空格。
+   - **手写 HTML 架构图卡片**（`<div class="arch-diagram">` 等）掘金不渲染 CSS 样式，会显示成没有层级的裸文本。工具已自动把这些 div 降级成 Markdown 结构（`####` 层标题 + 加粗节点 + `↓` 箭头，保留全部文字信息）；博客本站不受影响，仍是彩色架构图。
 5. **发布后文章可能短暂 404**：CLI 提示「提交后仍可能需要审核」，可用 `juejin article get <article_id> --json` 回读确认（`audit_status` 有值即已受理），不必因 URL 暂时 404 就重发。
 
 ### 已知边界

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-883dd840",
+  "source": "content/posts/ugreen-notes/ug-bin-resend-blfd/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "UG *-bin 重发与 BLFD 踩坑总结",
+    "brief": "开启 BLFD 后的 18 个 *-bin 组件重发：为什么必须开、tag 与 Specs 为何不可覆盖、Nexus 侧车校验怎么做，以及真机验证的收口口径。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

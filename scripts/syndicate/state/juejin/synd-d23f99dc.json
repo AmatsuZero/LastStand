@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-d23f99dc",
+  "source": "content/posts/ugreen-notes/gitlab-macos-runner-hang/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "GitLab macOS Runner 构建成功后卡死 27 分钟排查",
+    "brief": "构建 8 分钟、收尾清理卡 27 分钟：同机并发 3 的重 job 把 CPU 与 IO 打满，收尾清理被拖成假死；给出负载、concurrent 配置、builds 目录占用三个观察点。",
+    "category": "后端",
+    "tags": [
+      "CI/CD",
+      "GitLab"
+    ]
+  }
+}

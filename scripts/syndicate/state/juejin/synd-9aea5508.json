@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-9aea5508",
+  "source": "content/posts/ugreen-notes/rn-runtime-ios-publish/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "rn-runtime-ios Runtime 发布与接入踩坑复盘",
+    "brief": "RN Runtime 0.1.9.17 的发布复盘：依赖地址统一到内网域名、Lottie 内网修订版、tag 与 Podspec 校验、只保留 device slice 的取舍与真机验证。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

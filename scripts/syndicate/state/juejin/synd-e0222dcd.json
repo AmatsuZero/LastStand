@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-e0222dcd",
+  "source": "content/posts/ugreen-notes/ugreenhome-ios-jenkins-lfs/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Jenkins iOS Agent 的 Git LFS Checkout 失败排查",
+    "brief": "Jenkins iOS agent checkout LFS 内容失败：launchd 无 GUI 会话、keychain 解锁 -60008、smudge 拿不到临时令牌，附持久凭据配置。",
+    "category": "后端",
+    "tags": [
+      "CI/CD",
+      "GitLab"
+    ]
+  }
+}

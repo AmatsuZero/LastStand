@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-f556c7e6",
+  "source": "content/posts/ugreen-notes/gitlab-kmp-build/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "GitLab 上 KMP 二进制的发布链路与踩坑",
+    "brief": "KMP 共享库以 XCFramework 发布到 iOS 的完整链路：构建、二进制 Podspec、私有 Specs 与 Package Registry，以及版本不可覆盖、发布后必须远端回读。",
+    "category": "后端",
+    "tags": [
+      "CI/CD",
+      "GitLab"
+    ]
+  }
+}

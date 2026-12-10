@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-04c20f8b",
+  "source": "content/posts/wkwebview-instead-of-desktop-browser-automation/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "我们是怎么在 iOS 上用 WKWebView 嗅探资源的？",
+    "brief": "为了在 iPhone 上找到播放器用的资源，我们先测能否接管 WebView 请求。一份到站变空的 POST 说明了代价：只为找资源，需要接管请求吗？",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

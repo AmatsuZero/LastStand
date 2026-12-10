@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-da91cf96",
+  "source": "content/posts/ugreen-notes/rn-runtime-xcode26-27-incompat/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "RN Runtime：Xcode 26 ↔ 27 二进制不兼容的原因",
+    "brief": "Xcode 26 与 27 编译的 RN Runtime 不能互换：Swift–C++ 互操作的方法描述符随 overlay ABI 变化，BLFD 也覆盖不到；结论是按工具链分别出包。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

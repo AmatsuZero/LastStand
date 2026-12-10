@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-8602d095",
+  "source": "content/posts/CocosTennis/part-three/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "3D球场项目 (三)",
+    "brief": "3D 球场的驱动数据从哪来？Opta 事件流如何转成可播放脚本，以及用一次 LLM 调用跑通导演 Agent 的 demo 形态。",
+    "category": "前端",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}

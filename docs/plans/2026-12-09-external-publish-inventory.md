@@ -1,25 +1,43 @@
-# 「自己的工作」外发内容盘点（v3）
+# 「自己的工作」外发内容盘点（v4）
 
 - 日期：2026-12-09
 - 口径调整：只收原创工程实践与项目复盘；面经题集、OC 源码学习笔记、AI Agent 书、AITools 这类学习笔记全部排除
 - 上一版（全站盘点含 OC / AI 书）作废，以本版为准
 - v3：38 篇已完成发布前整备（摘要 / 导语 / 原创标签 / 格式 / 脱敏），规范见 `docs/article-style.md`
+- v4：二次筛选剔除 6 篇低技术密度文章，池子收窄到 **32 篇**（绿联 15 + 独立 11 + Cocos 6）
 
-## 1. 池子：38 篇
+## 1. 池子：32 篇（v4 收窄）
 
 | 分组 | 篇数 | 站内状态 |
 |---|---|---|
-| 绿联工作笔记 | 21 | 已发布（另 115 篇仍是草稿，不进池） |
+| 绿联工作笔记 | 15（原 21，剔除 6） | 已发布（另 115 篇仍是草稿，不进池） |
 | 独立工程复盘（腾讯体育 / 绿联项目） | 11 | 已发布 |
 | Cocos 3D 球场项目系列（原公司项目） | 6 | 已发布 |
 
 排除：OC 源码分析 17（objc4 学习笔记）、AI Agent 书 18、Cocos 引擎渲染解析 1、AITools（Function Calling 学习笔记）1。
 
-## 2. 已整备、可直接发（38 篇）
+## 1.1 二次筛选：剔除 6 篇
 
-### 绿联工作笔记 21 篇
+判据三条：① 有没有可复用的技术机制解释，而不只是「改配置 / 换参数」；② 有没有实测数据或可复现证据；③ 外部读者离开公司内部环境后还能不能用。
 
-`crash-collection-governance`、`gitlab-runner-nas-cache-migration-retrospective`、`ios-mr-app-size-analysis`、`swift-macro-appversionkit`、`gitlab-sast-arm64-runner`、`ug-bin-resend-blfd`、`ugreenhome-rn-ios-modularization`、`ugreenhome-shared-ci-sca`、`uhplayersdk-tag-build-failure`、`gitlab-macos-runner-hang`、`udc-mirror-migration`、`gitlab-kmp-build`、`hf-auth-login-token-crash`、`rn-runtime-xcode26-27-incompat`、`rn-runtime-ios-publish`、`ugreenhome-cocoapods-spec-mirror`、`ugreenhome-ios-jenkins-lfs`、`iot-communication-basics`、`cc-switch-codex-provider`、`gitlab-migration-pitfalls`、`network-proxy-gradle-troubleshooting`
+| 剔除 | 体量 | 判据落点 |
+|---|---|---|
+| `cc-switch-codex-provider` | 2.8KB、1 代码块、0 数据 | 个人工具链配置问答，结论是「杀掉 daemon + 关 `requires_openai_auth`」，受众窄 |
+| `hf-auth-login-token-crash` | 2.1KB、3 代码块、0 数据 | 单机环境个案（`~/.zshenv` 代理 + 缺 `socksio`），一次性修复，无机制展开 |
+| `iot-communication-basics` | 4.2KB、2 代码块、0 数据 | 配网 / MQTT / P2P 综述科普，无原创实测，同类文章多 |
+| `udc-mirror-migration` | 4.3KB、0 代码块、内部词 18 | 内部 Nexus + 同步脚本运维清单，离开内网无法复现 |
+| `ugreenhome-cocoapods-spec-mirror` | 4.9KB、1 代码块、内部词 14 | 内部 Specs 仓库运维，结论绑定公司私有源 |
+| `gitlab-migration-pitfalls` | 2.4KB、0 代码块、3 章节 | 清单式踩坑，深度薄（LFS 指针、Podfile.lock 漂移两点可并入他篇） |
+
+保留下来的 15 篇绿联笔记，共同点是都有「现象 → 机制 → 实测或日志证据 → 边界」的完整链条；体量 3–10KB，`swift-macro-appversionkit` 与 `ios-mr-app-size-analysis` 最厚。
+
+`ugreenhome-shared-ci-sca` 内部标识最密（32 处），但 SBOM / SCA / Grype 的主题外部可复用，暂留；外发时把 MR / Pipeline 编号压到最小。
+
+## 2. 已整备、可直接发（32 篇）
+
+### 绿联工作笔记 15 篇
+
+`crash-collection-governance`、`gitlab-runner-nas-cache-migration-retrospective`、`ios-mr-app-size-analysis`、`swift-macro-appversionkit`、`gitlab-sast-arm64-runner`、`ug-bin-resend-blfd`、`ugreenhome-rn-ios-modularization`、`ugreenhome-shared-ci-sca`、`uhplayersdk-tag-build-failure`、`gitlab-macos-runner-hang`、`gitlab-kmp-build`、`rn-runtime-xcode26-27-incompat`、`rn-runtime-ios-publish`、`ugreenhome-ios-jenkins-lfs`、`network-proxy-gradle-troubleshooting`
 
 （这批体量 1–9KB，结构统一为「现象 → 已验证成因 → 恢复动作 → 边界」，本身就是可发的复盘体。）
 
@@ -58,6 +76,6 @@
 
 ## 6. 下一步
 
-1. 发布：38 篇按分组排期（绿联 21 → 独立 11 → Cocos 6），摘要直接取 front matter 的 `description`。
+1. 发布：32 篇按分组排期（绿联 15 → 独立 11 → Cocos 6），摘要直接取 front matter 的 `description`。
 2. 可选拆篇：`KMM`（36KB）、`CocosTennis` part-five（56KB、30 图），拆篇会牵动图片与脚注，单独排期。
 3. 草稿 115 篇先定稿，再谈发布。

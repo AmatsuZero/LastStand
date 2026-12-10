@@ -345,7 +345,7 @@ FOUNDATION_EXPORT const unsigned char MagicDanmakuiOSVersionString[];
 #import <MagicDanmakuiOS/CocosMessageInvoker.h>
 ```
 
-```
+```text
 # MagicDanmakuiOS/Headers/module.modulemap
 framework module MagicDanmakuiOS {
     umbrella header "MagicDanmakuiOS.h"
@@ -671,7 +671,7 @@ shader 路线绕不开一个坎：**fragment shader 拿到的世界坐标单位�
 
 实现这一点要靠 GLSL 的 `fwidth(x) = |dFdx(x)| + |dFdy(x)|`[^fwidth-fn]。它返回的是"该像素与水平/ 垂直相邻像素之间，`x` 的世界空间差量之和"——几何意义就是 **"一个像素覆盖多少米"**。画成图就是这样：
 
-```
+```text
 屏幕空间相邻三像素             各自落在球场平面的世界坐标
 ┌─────┬─────┐                 P1: world.x = 1.00 m
 │ P1  │ P2  │                 P2: world.x = 1.10 m   →  dFdx = |1.10 - 1.00| = 0.10 m
@@ -802,4 +802,19 @@ PartFive 把客户端核心业务讲完，PartSix 把工程化和性能两块都
 
 回看从 PartOne 到 PartSix 这一系列：（一）资产、（二）引擎、（三）Demo、（四）服务端、 （五）客户端业务、（六）客户端工程化与优化——一个完整的 3D 实时直播系统的全栈工程实践。
 
-[^vat]: VAT（Vertex Animation Texture）指把骨骼动画烘焙到纹理，运行时通过采样驱动顶点动画。 [^gpu-instancing]: GPU Instancing 指同网格、同材质的多实例合批绘制，用一次提交渲染多个对象。 [^drawcall]: DrawCall 指 CPU 向 GPU 提交一次绘制命令；移动端通常对 DrawCall 数量非常敏感。 [^material-slot]: Material Slot（材质槽）是模型上的材质绑定位；一个 Mesh 挂多个槽通常对应多次绘制。 [^dcc]: DCC（Digital Content Creation）是数字内容制作工具；本项目统一使用 Blender。 [^atlas]: Atlas（图集）是把多张贴图拼成一张大图，以减少材质切换与 DrawCall。 [^glb]: glb 是 glTF 的二进制封装格式，常用于运行时分发 3D 资产。 [^fbx]: FBX 是常见 DCC 交换格式，常用于模型/骨骼/动画在制作链路中的传递。 [^astc]: ASTC 是移动端常用纹理压缩格式，可显著降低显存与纹理带宽占用。 [^fwidth-fn]: `fwidth(x)` 是 GLSL 内置导数函数，近似表示当前像素上 `x` 在屏幕空间的一阶变化量（可理解为“每像素对应多少单位变化”）。 [^smoothstep-fn]: `smoothstep(edge0, edge1, x)` 会在区间 `[edge0, edge1]` 内做平滑插值（S 曲线），常用于抗锯齿和软边过渡。 [^msaa]: MSAA（Multisample Anti-Aliasing）是多重采样抗锯齿，在光栅化阶段对几何边缘做多采样以减轻锯齿。 [^fxaa]: FXAA（Fast Approximate Anti-Aliasing）是屏幕空间后处理抗锯齿，按颜色梯度快速平滑边缘，开销低于 MSAA。 [^lod]: LOD（Level of Detail）是按距离切换模型精度的策略：近处高模、远处低模，用画质换性能。 [^render-pass]: Pass（渲染通道）可理解为一次独立绘制流程；“多一个 Pass”通常意味着多一次全屏或局部绘制开销。 [^fragment-shader]: fragment shader（片元着色器）在像素级执行，决定每个像素的最终颜色，常用于抗锯齿、光照与后处理效果。
+[^vat]: VAT（Vertex Animation Texture）指把骨骼动画烘焙到纹理，运行时通过采样驱动顶点动画。
+[^gpu-instancing]: GPU Instancing 指同网格、同材质的多实例合批绘制，用一次提交渲染多个对象。
+[^drawcall]: DrawCall 指 CPU 向 GPU 提交一次绘制命令；移动端通常对 DrawCall 数量非常敏感。
+[^material-slot]: Material Slot（材质槽）是模型上的材质绑定位；一个 Mesh 挂多个槽通常对应多次绘制。
+[^dcc]: DCC（Digital Content Creation）是数字内容制作工具；本项目统一使用 Blender。
+[^atlas]: Atlas（图集）是把多张贴图拼成一张大图，以减少材质切换与 DrawCall。
+[^glb]: glb 是 glTF 的二进制封装格式，常用于运行时分发 3D 资产。
+[^fbx]: FBX 是常见 DCC 交换格式，常用于模型/骨骼/动画在制作链路中的传递。
+[^astc]: ASTC 是移动端常用纹理压缩格式，可显著降低显存与纹理带宽占用。
+[^fwidth-fn]: `fwidth(x)` 是 GLSL 内置导数函数，近似表示当前像素上 `x` 在屏幕空间的一阶变化量（可理解为“每像素对应多少单位变化”）。
+[^smoothstep-fn]: `smoothstep(edge0, edge1, x)` 会在区间 `[edge0, edge1]` 内做平滑插值（S 曲线），常用于抗锯齿和软边过渡。
+[^msaa]: MSAA（Multisample Anti-Aliasing）是多重采样抗锯齿，在光栅化阶段对几何边缘做多采样以减轻锯齿。
+[^fxaa]: FXAA（Fast Approximate Anti-Aliasing）是屏幕空间后处理抗锯齿，按颜色梯度快速平滑边缘，开销低于 MSAA。
+[^lod]: LOD（Level of Detail）是按距离切换模型精度的策略：近处高模、远处低模，用画质换性能。
+[^render-pass]: Pass（渲染通道）可理解为一次独立绘制流程；“多一个 Pass”通常意味着多一次全屏或局部绘制开销。
+[^fragment-shader]: fragment shader（片元着色器）在像素级执行，决定每个像素的最终颜色，常用于抗锯齿、光照与后处理效果。

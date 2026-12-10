@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-269bdf33",
+  "source": "content/posts/PCHelper/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "PC 开播助手的比赛陪看改造：Electron + OBS Node 接入 TRTC",
+    "brief": "在现成的 PC 开播助手上二次开发比赛陪看：Electron 与 OBS Node 接入 TRTC 推流、跨进程渲染，以及陪看能力的设计取舍。",
+    "category": "前端",
+    "tags": [
+      "架构",
+      "性能优化"
+    ]
+  }
+}
