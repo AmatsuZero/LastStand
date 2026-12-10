@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-3ff93e44",
+  "source": "content/posts/hunyuan3d-macos-mlx/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114389325953634915",
+  "article_id": "2114389325953634915",
+  "url": "https://zhuanlan.zhihu.com/p/2114389325953634915",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "在 Apple Silicon 上重写混元 3D：完整生成从 319 秒到 175 秒"
+  }
+}
