@@ -30,3 +30,4 @@ hideMeta: false
 - 💼 LinkedIn：[jiangzhenhua](https://www.linkedin.com/in/jiangzhenhua/)
 - 🔍 知乎：[jiang-zhen-hua-86](https://www.zhihu.com/people/jiang-zhen-hua-86)
 - ✈️ Telegram：[@AMATSUZERO](https://t.me/AMATSUZERO)
+- ⛏️ 掘金：[Daubert](https://juejin.cn/user/835284566018023)
