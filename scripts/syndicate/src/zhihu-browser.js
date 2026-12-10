@@ -131,7 +131,8 @@ const TITLE = 'textarea[placeholder*="请输入标题"]';
 const readPage = `${contentShape.toString()}
 const editor = document.querySelector(${JSON.stringify(EDITOR)});
 const article = document.querySelector('article');
-const root = editor || article?.querySelector('.Post-RichTextContainer,.RichText') || article;
+const bodyRoot = !editor && (article?.querySelector('.Post-RichTextContainer,.RichText') || article);
+const root = editor || bodyRoot;
 const id = location.pathname.match(/^\\/p\\/(\\d+)(?:\\/edit)?\\/?$/)?.[1] ?? null;
 const title = document.querySelector(${JSON.stringify(TITLE)})?.value ?? article?.querySelector('h1')?.innerText ?? document.querySelector('h1')?.innerText ?? '';
 const text = document.body?.innerText ?? '';
@@ -139,7 +140,8 @@ const buttons = [...document.querySelectorAll('button')].filter(button => button
 const notices = [...document.querySelectorAll('[role="alert"],[role="dialog"],.Toast,.Modal')].map(node => node.innerText.trim()).filter(Boolean);
 const expectedZhihu = location.origin === ${JSON.stringify(ZHIHU)};
 return {
-  url: location.origin + location.pathname, id, editor: expectedZhihu && !!editor, title,
+  url: location.origin + location.pathname, id, editor: expectedZhihu && !!editor,
+  bodyRoot: expectedZhihu && !!bodyRoot, title,
   visible: document.visibilityState === 'visible', login: location.hostname === 'www.zhihu.com' && location.pathname === '/signin',
   published: !!(expectedZhihu && (article && id && !location.pathname.endsWith('/edit') || editor && buttons.includes('更新'))),
   missing: expectedZhihu && /没有知识存在的荒原|内容已被删除|页面不存在/.test(document.title + '\\n' + text.slice(0, 300)),
@@ -158,6 +160,35 @@ function projected(page, id, owned = page.editor) {
   if (page.id !== id || !page.shape) throw new CliError(`知乎回读未找到文章 ${id}`);
   const snapshot = { id, url: page.url, published: page.published, owned, title: page.title, links: page.shape.links, shape: page.shape };
   return { ...snapshot, fingerprint: fingerprint(snapshot) };
+}
+
+// 正式页判定复用 readPage 已有的 url / id / editor / bodyRoot，不引入新框架。
+// missing 短路要求归属到目标（同 origin 与同 ID），错标签的 missing 不算目标已删除。
+export function publicPageEvidence(value, id) {
+  if (!value || typeof value !== 'object') return { kind: 'incomplete', reason: '采样为空' };
+  const expected = `${ZHIHU}/p/${id}`;
+  const url = typeof value.url === 'string' ? value.url.replace(/\/$/, '') : '';
+  if (url !== expected) return { kind: 'other', reason: `url=${url || '无'} 不是 ${expected}` };
+  if (value.missing) return { kind: 'missing', reason: null };
+  if (value.id !== id) return { kind: 'other', reason: `id=${value.id ?? '无'} 不是 ${id}` };
+  const unmet = [];
+  if (value.editor !== false) unmet.push(`editor=${value.editor}`);
+  if (value.bodyRoot !== true) unmet.push(`bodyRoot=${value.bodyRoot}`);
+  if (value.published !== true) unmet.push(`published=${value.published}`);
+  if (!value.title) unmet.push('标题为空');
+  if (!value.shape?.text) unmet.push('正文为空');
+  const images = value.shape?.images ?? [];
+  if (!images.every((image) => image.loaded)) unmet.push(`图片 ${images.filter((image) => image.loaded).length}/${images.length} 已加载`);
+  return { kind: unmet.length ? 'incomplete' : 'ready', reason: unmet.join('、') || null };
+}
+
+function sampleSummary(value, evidence) {
+  if (!value || typeof value !== 'object') return `最后采样 ${JSON.stringify(value) ?? '无'}`;
+  const url = typeof value.url === 'string' ? value.url.replace(/\/$/, '') : '无';
+  const images = value.shape?.images ?? [];
+  return `最后采样 url=${url} id=${value.id ?? '无'} login=${value.login === true} editor=${value.editor === true} `
+    + `bodyRoot=${value.bodyRoot === true} text=${value.shape?.text ? '有' : '无'} `
+    + `图片 ${images.filter((image) => image.loaded).length}/${images.length}${evidence?.reason ? ` 未满足 ${evidence.reason}` : ''}`;
 }
 
 function guardedEditor(id) {
@@ -274,11 +305,13 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
     await tool('close_tab', { handle });
   }
 
-  async function waitFor(test, message, { duration = timeout, login = false, foreground = false, allowTimeout = false } = {}) {
+  async function waitFor(test, message, { duration = timeout, login = false, foreground = false, allowTimeout = false, explain } = {}) {
     const end = Date.now() + duration;
     let prompted = false;
+    let last;
     do {
       const value = await page();
+      last = value;
       if (value && typeof value === 'object') {
         pageError(value);
         if (test(value) && (!foreground || value.visible)) return value;
@@ -290,7 +323,8 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
       if (Date.now() < end) await pause(interval);
     } while (Date.now() < end);
     if (allowTimeout) return null;
-    throw new CliError(message);
+    const detail = explain ? sampleSummary(last, explain(last)) : '';
+    throw new CliError(detail ? `${message}；${detail}` : message);
   }
 
   async function openEditor(id) {
@@ -300,13 +334,24 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
       '知乎编辑页未就绪，请检查登录、文章归属和 Safari 前台状态', { login: true, foreground: true });
   }
 
-  async function inspectPublic(id) {
+  async function inspectPublic(id, { sourceUrl } = {}) {
     if (reader) await closeTab(reader);
     reader = await openTab(zhihuUrl(id));
-    const value = await waitFor((item) => item.missing || item.id === id && item.published && item.title
-      && item.shape?.text && item.shape.images.every((image) => image.loaded),
-      `知乎正式页未能回读 ${id}`, { duration: Math.min(timeout, 35_000) });
-    return value.missing ? null : projected(value, id, false);
+    // 同一份采样同时给出就绪判定与失败原因，避免把编辑页误收为正式页。
+    const check = (item) => {
+      const evidence = publicPageEvidence(item, id);
+      if (evidence.kind === 'missing') return { ok: true, evidence };
+      if (evidence.kind === 'ready' && sourceUrl && !item.shape.links.includes(sourceUrl)) {
+        return { ok: false, evidence: { ...evidence, kind: 'incomplete', reason: '正文缺少原文回链' } };
+      }
+      return { ok: evidence.kind === 'ready', evidence };
+    };
+    const value = await waitFor(
+      (item) => check(item).ok,
+      `知乎正式页未能回读 ${id}`,
+      { duration: Math.min(timeout, 35_000), explain: (item) => check(item).evidence },
+    );
+    return publicPageEvidence(value, id).kind === 'missing' ? null : projected(value, id, false);
   }
 
   async function matches(snapshot, article) {
@@ -414,11 +459,11 @@ return true;`)) throw new CliError(`知乎${label}按钮未就绪`);
       return verified;
     },
 
-    async inspect(id, { publicOnly = false } = {}) {
-      if (publicOnly) return inspectPublic(id);
+    async inspect(id, { publicOnly = false, sourceUrl } = {}) {
+      if (publicOnly) return inspectPublic(id, { sourceUrl });
       const editor = await openEditor(id);
       if (!editor.published) return projected(editor, id);
-      const published = await inspectPublic(id);
+      const published = await inspectPublic(id, { sourceUrl });
       if (!published) throw new CliError('知乎已发布条目无法在正式页回读');
       return { ...published, owned: true };
     },

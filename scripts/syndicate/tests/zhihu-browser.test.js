@@ -1,27 +1,58 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createZhihuClient, fingerprint } from '../src/zhihu-browser.js';
+import { createZhihuClient, fingerprint, publicPageEvidence } from '../src/zhihu-browser.js';
 
 const origin = 'https://zhuanlan.zhihu.com';
 const shape = {text: '正文429', markers: 0, links: ['https://example.com/'], references: [], headings: [], tables: [], code: [], images: []};
 const article = {title: '标题', html: '<p>正文 429 <a href="https://example.com/">链接</a></p>', assets: []};
-const editor = {id: '12', url: `${origin}/p/12/edit`, editor: true, visible: true, published: false, saved: true, title: article.title, shape};
-const published = {...editor, url: `${origin}/p/12`, editor: false, published: true};
+const editor = {id: '12', url: `${origin}/p/12/edit`, pathname: '/p/12/edit', editor: true, bodyRoot: false, visible: true, published: false, saved: true, title: article.title, shape};
+const published = {...editor, url: `${origin}/p/12`, pathname: '/p/12', editor: false, bodyRoot: true, published: true};
 
-function fakeTransport(pages, { parsedShape = shape, reject } = {}) {
+// 每个 handle 持有独立采样序列；switch_tab 切当前 handle，evaluate 读当前 handle。
+// scripts: { create_tab 的 url -> 采样数组 }。这样"选错标签"在测试里会真实失败。
+function fakeTransport(scripts, { parsedShape = shape, reject } = {}) {
   const calls = [];
+  const tabs = new Map();
+  const shared = Array.isArray(scripts) ? scripts : null; // 数组：全局共享队列（兼容旧用例的跨 tab 顺序消费）
+  let current;
+  let handleSeq = 0;
   return {
     calls,
+    tabs,
+    get current() { return current; },
     notify(method) { calls.push({ method }); },
     async request(method, params) {
       calls.push({ method, params });
       if (method === 'initialize') return { protocolVersion: '2024-11-05' };
       const { name, arguments: args } = params;
       if (reject) return { isError: true, content: [{ type: 'text', text: reject }] };
-      if (name === 'create_tab') return { structuredContent: { handle: `tab-${calls.length}` } };
+      if (name === 'create_tab') {
+        const handle = `tab-${++handleSeq}`;
+        const queue = shared ?? [...(scripts[args.url] ?? scripts.default ?? [])];
+        tabs.set(handle, { url: args.url, queue, shared: !!shared });
+        current = handle;
+        return { structuredContent: { handle } };
+      }
+      if (name === 'switch_tab') {
+        assert.ok(tabs.has(args.handle), `switch_tab 到不存在的 handle ${args.handle}`);
+        current = args.handle;
+        return {};
+      }
+      if (name === 'close_tab') {
+        assert.ok(tabs.delete(args.handle), `close_tab 不存在的 handle ${args.handle}`);
+        if (current === args.handle) current = undefined;
+        return {};
+      }
       if (name === 'evaluate_javascript') {
         assert.equal(typeof args.expression, 'string');
-        if (args.expression.includes('const notices =')) return { structuredContent: pages.shift() };
+        if (args.expression.includes('const notices =')) {
+          assert.ok(current && tabs.has(current), 'evaluate_javascript 时没有选中的标签页');
+          const tab = tabs.get(current);
+          const queue = tab.shared ? shared : tab.queue;
+          // 队列耗尽后重复最后一帧：真实浏览器页面状态持续存在，不会变成空采样。
+          if (queue.length) { tab.last = queue.shift(); return { structuredContent: tab.last }; }
+          return { structuredContent: tab.last ?? null };
+        }
         if (args.expression.startsWith('function contentShape')) return { structuredContent: parsedShape };
         return { structuredContent: true };
       }
@@ -47,7 +78,7 @@ test('public inspection requires a real reader or a confirmed missing page and f
   const snapshot = await client(fakeTransport([published])).inspect('12', { publicOnly: true });
   assert.equal(snapshot.fingerprint, fingerprint(snapshot));
   assert.equal(snapshot.published, true);
-  assert.equal(await client(fakeTransport([{ missing: true }])).inspect('12', { publicOnly: true }), null);
+  assert.equal(await client(fakeTransport([{ missing: true, url: `${origin}/p/12` }])).inspect('12', { publicOnly: true }), null);
   await assert.rejects(client(fakeTransport([{ login: true }])).inspect('12', { publicOnly: true }), /正式页未能回读/);
 });
 
@@ -120,4 +151,55 @@ test('publishing checks the public URL when Zhihu keeps the editor open', async 
   assert.equal((await client(transport).publish('12', article)).url, published.url);
   const expressions = transport.calls.map((entry) => entry.params?.arguments?.expression ?? '');
   assert.equal(expressions.filter((expression) => expression.includes('buttons[0].click()')).length, 1);
+});
+
+// ---- 页面类型判定与回链等待（修复 adopt 误收编辑页 / 缺现场）----
+
+const sourceUrl = 'https://amatsuzero.github.io/LastStand/posts/a/';
+const withLinks = (links) => ({ ...published, shape: { ...shape, links } });
+
+test('publicPageEvidence 把同 ID 编辑页、错 origin、错 ID 判为不可用，缺页须归属目标', () => {
+  assert.equal(publicPageEvidence(published, '12').kind, 'ready');
+  // 同 ID 编辑页冒充正式页：editor=true / bodyRoot=false / 路径带 /edit
+  assert.equal(publicPageEvidence(editor, '12').kind, 'other'); // 路径是 /p/12/edit，不是 /p/12
+  assert.equal(publicPageEvidence({ ...published, url: 'https://evil.example/p/12' }, '12').kind, 'other');
+  assert.equal(publicPageEvidence({ ...published, id: '99' }, '12').kind, 'other');
+  // 缺页：同 origin + 同 ID 才算目标已删除；错标签的 missing 不算
+  assert.equal(publicPageEvidence({ missing: true, url: `${origin}/p/12` }, '12').kind, 'missing');
+  assert.equal(publicPageEvidence({ missing: true, url: `${origin}/p/99` }, '12').kind, 'other');
+  // 图片未全加载 / 无正文 → incomplete，带可读原因
+  const pending = publicPageEvidence({ ...published, shape: { ...shape, images: [
+    { url: 'https://pic1.zhimg.com/v2-a.jpg', loaded: true },
+    { url: 'https://pic1.zhimg.com/v2-b.jpg', loaded: false },
+  ] } }, '12');
+  assert.equal(pending.kind, 'incomplete');
+  assert.match(pending.reason, /1\/2/);
+});
+
+test('adopt 等含原文回链的正文，回链迟到才成功，永久缺失给出专门原因', async () => {
+  const noBacklink = withLinks([]);
+  const withBacklink = withLinks([sourceUrl]);
+  // 正文先出现、回链后出现：第一帧缺回链，第二帧有回链
+  const transport = fakeTransport({ [published.url]: [noBacklink, withBacklink] });
+  const adapter = createZhihuClient({ transport, timeout: 100, interval: 0 });
+  const snapshot = await adapter.inspect('12', { publicOnly: true, sourceUrl });
+  assert.deepEqual(snapshot.links, [sourceUrl]);
+
+  // 永久缺回链：超时，且现场点明缺回链
+  const stuck = fakeTransport({ [published.url]: [noBacklink] });
+  await assert.rejects(
+    createZhihuClient({ transport: stuck, timeout: 100, interval: 0 }).inspect('12', { publicOnly: true, sourceUrl }),
+    /正文缺少原文回链/,
+  );
+});
+
+test('reader 误读同 ID 编辑页不会被当成正式页，错误带出路径现场', async () => {
+  // 多给几帧，避免轮询耗尽后 last=null；每帧都是编辑页采样。
+  const transport = fakeTransport({ [published.url]: [editor, editor, editor, editor, editor] });
+  await assert.rejects(
+    createZhihuClient({ transport, timeout: 100, interval: 0 }).inspect('12', { publicOnly: true }),
+    (err) => /正式页未能回读 12/.test(err.message)
+      && /url=https:\/\/zhuanlan\.zhihu\.com\/p\/12\/edit/.test(err.message)
+      && /editor=true/.test(err.message),
+  );
 });

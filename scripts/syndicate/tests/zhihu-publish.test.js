@@ -19,11 +19,13 @@ async function scenario(t) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const entry = createEntry({ id: 'synd-0123abcd', source: 'content/posts/a/index.md' });
   const calls = [];
+  const inspectArgs = [];
   const client = {
+    inspectArgs,
     async createDraft() { calls.push('create'); return id; },
     async writeDraft() { calls.push('write'); return snapshot({ published: false, url: `${url}/edit` }); },
     async publish() { calls.push('publish'); return snapshot(); },
-    async inspect() { calls.push('inspect'); return snapshot(); },
+    async inspect(...args) { calls.push('inspect'); inspectArgs.push(args); return snapshot(); },
     matches() { return true; },
   };
   const read = () => loadEntry(dir, entry.id);
@@ -121,13 +123,61 @@ test('an uncertain update cannot be reconciled using the old image at the same p
 });
 
 test('adoption recognizes an owned article with the source link and rejects duplicate mappings', async t => {
-  const { entry, read, run, dir } = await scenario(t);
+  const { entry, read, run, dir, client } = await scenario(t);
   assert.equal(parseZhihuId(`${url}/edit`), id);
   assert.throws(() => parseZhihuId(`https://not-zhihu.example/p/${id}`), /知乎/);
   assert.equal((await run('adopt', { remoteId: id })).article_id, id);
   assert.equal((await read()).remote_content_hash, 'remote');
+  // adopt 必须把精确的 sourceUrl 传给 inspect，供正式页等回链就绪
+  assert.deepEqual(client.inspectArgs.at(-1), [id, { sourceUrl }]);
   const another = createEntry({ id: 'synd-0123abce', source: 'content/posts/b/index.md' });
   await saveEntry(dir, another);
   await assert.rejects(run('adopt', { remoteId: id, entry: another }), /已绑定/);
   assert.equal(entry.article_id, id);
+});
+
+test('adopt from the hand-written published state writes back remote fingerprint, images and keeps output_hash null', async t => {
+  const { entry, read, run } = await scenario(t);
+  // 复刻本次本地初态：同 ID 已 published，但远端摘要与图片为空
+  Object.assign(entry, { phase: 'published', article_id: id, draft_id: id, url,
+    remote_content_hash: null, images: {}, output_hash: null });
+  const imageKeys = { 0: 'v2-1b5cdd0f34187dbb3d8dc7af3edf17d4', 1: 'v2-85ba57817a3df53d8e8b887888001d3c' };
+  const remoteShape = { text: '正文', links: [sourceUrl], references: [], headings: [], tables: [], code: [], markers: 0, images: [
+    { url: `https://pica.zhimg.com/${imageKeys[0]}_r.jpg`, loaded: true },
+    { url: `https://pic3.zhimg.com/${imageKeys[1]}_r.jpg`, loaded: true },
+  ] };
+  const client = {
+    async inspect(target, opts) {
+      assert.equal(target, id);
+      assert.deepEqual(opts, { sourceUrl });
+      return snapshot({ shape: remoteShape });
+    },
+    matches() { return true; },
+  };
+  const result = await run('adopt', { remoteId: id, client });
+  assert.equal(result.phase, 'published');
+  assert.equal(result.article_id, id);
+  assert.equal(result.draft_id, id);
+  assert.equal(result.url, url);
+  assert.equal(result.remote_content_hash, 'remote');
+  assert.deepEqual(result.images, imageKeys);
+  assert.equal(result.output_hash, null);
+  const persisted = await read();
+  assert.deepEqual(persisted.images, imageKeys);
+  assert.equal(persisted.output_hash, null);
+});
+
+test('adopt rejects unowned article and missing backlink without touching state', async t => {
+  for (const bad of [
+    { label: '未持有编辑权限', snapshot: snapshot({ owned: false }) },
+    { label: '缺原文回链', snapshot: snapshot({ links: ['https://elsewhere.example/'] }) },
+  ]) {
+    const { entry, read, run, dir } = await scenario(t);
+    Object.assign(entry, { phase: 'published', article_id: id, draft_id: id, url });
+    await saveEntry(dir, entry);
+    const before = await read();
+    const client = { async inspect() { return bad.snapshot; }, matches() { return true; } };
+    await assert.rejects(run('adopt', { remoteId: id, client }), bad.label === '未持有编辑权限' ? /编辑权限|归属|owner/ : /原文链接/);
+    assert.deepEqual(await read(), before, `${bad.label} 不应改写状态文件`);
+  }
 });

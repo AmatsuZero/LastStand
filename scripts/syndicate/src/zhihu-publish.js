@@ -66,7 +66,7 @@ async function adopt({ dir, entry, client, remoteId, sourceUrl }) {
       throw new CliError(`知乎文章 ${remoteId} 已绑定至 ${item.entry.source}`);
     }
   }
-  const current = await client.inspect(remoteId);
+  const current = await client.inspect(remoteId, { sourceUrl });
   checkSnapshot(current, remoteId, { owner: true, published: entry.article_id ? true : undefined });
   if (!current.links?.includes(sourceUrl)) throw new CliError('知乎文章缺少匹配的原文链接，无法认领');
   if (current.published) return finish(dir, entry, current, null);
