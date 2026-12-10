@@ -7,7 +7,15 @@ categories: ["工程化"]
 tags: ["Apple Silicon", "MLX", "Metal", "计算机视觉", "3D", "原创"]
 ---
 
-我 clone 这份 [Hunyuan3D-2.1 仓库](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/tree/e644522)，是因为它的 README 写着支持 Mac。我想把一张照片放进去，在自己的机器上拿到一个能转动、能看材质的模型。顺着形状生成的代码查下去，却碰到一个反常现象：程序平时能吐出网格，可一旦明确告诉模型“现在做推理”，第一层[混合专家网络（MoE）](https://arxiv.org/abs/1701.06538)就跑不下去。[^upstream][^pr1]
+2025 年 6 月 13 日，腾讯开源了 [Hunyuan3D-2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1)，给它一张照片，就能生成带材质的三维模型。拿我们后来实测的咖啡杯来说，Shape 先生成杯身和杯托的网格，Paint 再给杯壁上色，并生成描述勺子金属度和粗糙度的贴图。我想在自己的 Mac 上跑完这两步，把杯子转个角度，看看照片里看不到的那一面。[^tencent-release]
+
+## 为什么从社区的 macOS 版开始 {#why-macos-fork}
+
+腾讯首发时就把 macOS 列在了支持平台里，但同一页安装说明写的测试机器是 NVIDIA A100，第一条命令装的是为 [CUDA](https://developer.nvidia.com/cuda-zone) 12.4 构建的 PyTorch。再往下，贴图用的光栅器直接调用 `CUDAExtension` 编译 `.cu` 文件。Apple Silicon 的 GPU 用不了这套 CUDA 扩展，照着首发说明，走不完从照片到带材质模型的流程。[^tencent-install][^tencent-raster]
+
+2026 年 3 月，noahcorona 在腾讯代码的基础上做了 [Hunyuan3D-2.1-macOS](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/tree/e644522)。这个社区版本让 [PyTorch](https://github.com/pytorch/pytorch) 通过 [MPS（Metal Performance Shaders）后端](https://docs.pytorch.org/docs/2.5/notes/mps.html) 使用苹果 GPU，给光栅器写了 [Metal](https://developer.apple.com/metal/) 实现，后来还用 [MLX](#what-is-mlx) 加速了部分形状和贴图计算。README 里还列出了在 M4 Max 上生成贴图的分段计时，我于是把这个版本克隆到了自己的 Mac 上。[^mac-port][^upstream]
+
+我遇到的第一个问题出在形状生成。用 PyTorch 的 MPS 后端跑，原代码能生成网格，可一把模型切到推理模式，程序就在第一层[混合专家网络（MoE）](https://arxiv.org/abs/1701.06538)报错。查下来才知道，先前能出网格，是因为这层一直走训练分支。2026 年 10 月 26 日，我向 noahcorona 的仓库提了两个 PR，一个修这条推理路径，另一个解决同一套 MLX 配置有时要多跑好几分钟的问题。这两处修好后，我们想看看每次生成都要跑 15 步的贴图还能快多少，于是在[自己的 fork](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS) 里继续用 MLX 改写贴图推理。[^pr1][^pr2][^loop]
 
 ## MLX 在这条流水线里做什么 {#what-is-mlx}
 
@@ -16,8 +24,6 @@ tags: ["Apple Silicon", "MLX", "Metal", "计算机视觉", "3D", "原创"]
 读取仍然有等待成本。MLX 采用[延迟求值](https://ml-explore.github.io/mlx/build/html/usage/lazy_evaluation.html)，写下一串数组运算时，框架可以先记下它们之间的依赖。等 Python 要把计算结果读成列表，相关运算就必须完成。后面第二个 PR 里，拖慢形状生成的正是这样一行看似便宜的 `.tolist()`。
 
 ## 10 月 26 日，先给上游提了两个 PR
-
-接手时，上游已经做了相当一部分 Mac 移植。[PyTorch](https://github.com/pytorch/pytorch) 可以通过 [MPS（Metal Performance Shaders）后端](https://docs.pytorch.org/docs/2.5/notes/mps.html)使用苹果 GPU，光栅化也有 [Metal](https://developer.apple.com/metal/) 实现。形状和贴图两条路径都已经有一部分能用 MLX 跑。[^upstream]
 
 形状这边，[DiT（Diffusion Transformer）](https://openaccess.thecvf.com/content/ICCV2023/html/Peebles_Scalable_Diffusion_Models_with_Transformers_ICCV_2023_paper.html) 用 [Transformer](https://arxiv.org/abs/1706.03762) 的注意力机制建模形状各部分之间的关系。每一步，它都读取当前的形状表示、时间步和照片特征，预测这一轮该怎样调整形状。调度器据此更新表示，最后由[变分自编码器（VAE）](https://arxiv.org/abs/1312.6114)的解码器把它还原成几何。[^shape]
 
@@ -133,7 +139,11 @@ Vision 成品的网格、UV 和两张内嵌纹理都与历史 Vision 成品一�
 
 质量上，咖啡杯留下了一个比“再换一种分割模型”更小的问题。可以用两种前景各生成一份固定白模，再给每份白模分别喂 rembg 和 Vision 的贴图参考，组成四种组合。固定随机种子、视角和光照，重跑同引擎作对照，观察浅斑是随着白模变化，还是随着贴图参考变化。等说得清杯壁上那块颜色从哪一步出现，再决定混合模式要不要换默认引擎。
 
-[^upstream]: [接手时的上游 README，含形状与贴图的混合 MLX 路径](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/README.md)
+[^tencent-release]: [腾讯首发 README 中的 2.1 发布记录](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/c88bee648e11067d3be6676beb0ea2f3b9afbb8f/README.md#L25-L27)；[从输入图片生成网格、再生成材质的官方示例](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/c88bee648e11067d3be6676beb0ea2f3b9afbb8f/README.md#L104-L120)
+[^tencent-install]: [腾讯首发安装说明，同一页的平台声明、A100 测试环境和 CUDA 安装命令](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/c88bee648e11067d3be6676beb0ea2f3b9afbb8f/README.md#L84-L100)
+[^tencent-raster]: [首发版光栅器的构建脚本，直接编译 CUDA 内核](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/c88bee648e11067d3be6676beb0ea2f3b9afbb8f/hy3dpaint/custom_rasterizer/setup.py#L15-L28)
+[^mac-port]: [noahcorona 加入 Apple Silicon 的 MPS 与 Metal 支持的提交](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/commit/8c866a2c8a6ccc7aee15a8317a96a01e00cc1090)
+[^upstream]: [接手时社区 macOS 版的 README，含形状与贴图的混合 MLX 路径](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/README.md)
 [^old-demo]: [接手时的命令行示例及写死的输入、输出路径](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/demo.py)
 [^old-deps]: [接手时上游共用的安装清单](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/requirements.txt)
 [^env]: [项目的 uv 依赖组、互斥环境与命令入口定义](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/pyproject.toml)
