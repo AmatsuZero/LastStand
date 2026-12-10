@@ -11,6 +11,8 @@ tags: ["Apple Silicon", "MLX", "Metal", "计算机视觉", "3D", "原创"]
 
 想在 Apple Silicon 上走完「一张照片 → 带材质的 GLB」，得先把这条流水线里跑不动的那几段换掉。这篇记录换的过程：两处推理路径的修复、一次把 15 步去噪整体搬进 MLX 的改写，以及一次被肉眼可见的色斑否决的优化。
 
+这次移植的代码和 macOS 安装步骤都在我们的 GitHub 仓库 [AmatsuZero/Hunyuan3D-2.1-macOS](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS)。
+
 > **结论**：M5 Pro、48 GB 统一内存上，三张图的完整生成从 319 秒降到 154–178 秒，收益的大头来自把 15 步去噪留在 MLX（贴图推理 189 → 73 秒），另有约 18 秒来自不再加载 Torch 权重。混合模式仍默认 rembg，因为 Vision 抠图的成品在杯壁上有可复现的浅斑。
 
 ## 一条照片到 GLB 的流水线
