@@ -1,0 +1,117 @@
+---
+title: "在 Mac 上跑混元 3D，从两个 PR 开始"
+description: "从推理模式下报错的第一层专家网络，到用 MLX 从照片生成带材质的模型，三张图的分段计时解释了时间省在哪里，一只咖啡杯解释了我们为什么保留两种抠图方案。"
+date: 2026-12-10T14:08:00+08:00
+draft: true
+categories: ["工程化"]
+tags: ["Apple Silicon", "MLX", "Metal", "计算机视觉", "3D", "原创"]
+---
+
+我 clone 这份 Hunyuan3D-2.1 仓库，是因为它的 README 写着支持 Mac。我想把一张照片放进去，在自己的机器上拿到一个能转动、能看材质的模型。顺着形状生成的代码查下去，却碰到一个反常现象：程序平时能吐出网格，可一旦明确告诉模型“现在做推理”，第一层混合专家网络就跑不下去。[^upstream][^pr1]
+
+## 10 月 26 日，先给上游提了两个 PR
+
+接手时，上游已经做了相当一部分 Mac 移植。PyTorch 可以通过 MPS（Metal Performance Shaders）使用苹果 GPU，光栅化也有 Metal 实现。形状生成的去噪网络 DiT、把潜在表示还原为几何的 VAE 解码器，以及贴图网络内部的 UNet，都已经可以用苹果的机器学习框架 MLX 运行。我们想知道的是，这些代码在自己的 Mac 上实际走了哪条路，花了多少时间。[^upstream]
+
+第一个 PR 修的是形状生成。加载 DiT 后，代码漏掉了一次 `model.eval()`，混合专家网络（MoE）一直按训练分支分配和汇总计算。真正的推理分支要用 `scatter_reduce_` 把各个专家的结果按行加回来；当时的 PyTorch 2.5.1 没有实现对应的 MPS 算子。两个问题恰好把彼此藏住了。[^pr1]
+
+我们补上 `eval()`，把同一项求和改写为 MPS 支持的 `index_add_`。为防止“能跑了，形状却悄悄变了”，我们拿同一批 4,096 个 token 跑了一次完整的 FP32 DiT 前向。六层 MoE 全部经过，两条分支的最大绝对差为 **0**。在这台 48 GB 统一内存的 Mac 上，纯 MPS 生成白模也从约 250 秒降到了 171 秒。[^pr1][^shape-bench]
+
+第二个 PR 起于同一份配置的两次计时。形状生成都启用 MLX DiT 和 MLX 解码器，一次用了 **165.8 秒**，另一次用了 **655.7 秒**。原实现会在每层用 `.tolist()` 把“每个专家分到了多少 token”从 GPU 读回 CPU。每个去噪步要等六次，接下来的矩阵乘法还会随分配量改变形状。[^pr2]
+
+改法是给每个专家预留固定数量的槽位，让 GPU 自己完成分配。这里的容量得拿真权重试：余量系数设为 2.0 时，有一层的 16,388 次分配里溢出了 113 次；调到 2.5，记录下来的实际运行才没有溢出。改完后，同样的 FP16 形状配置在串行独占 GPU 的两轮里分别用了 **70.3 秒和 74.6 秒**。计时到白模为止，贴图还没开始。两个 PR 后来在上游关闭，这两份修改都进入了我们 fork 的主分支。[^pr2][^shape-bench][^fork]
+
+## 为什么继续重写贴图的 15 步
+
+白模决定杯子长什么样，贴图决定转动它时能不能看到杯壁的红色、杯托的花纹和金属勺子的反光。上游已经把贴图的内层 UNet 搬到了 MLX：第 1 步由 PyTorch 建立参考图缓存，第 2 到 15 步可以用 MLX 做内层预测。可一次预测算完，下一步还要用预测结果更新中间图像表示，也就是 latent。只加速 UNet，中间数据仍会在框架之间往返。[^upstream][^loop]
+
+我们先把权重离线转成 MLX 能直接加载的文件，随后把引导计算（CFG，用不同条件的预测控制生成方向）和 UniPC 调度器也搬过去。这样在第 2 到 15 步之间，latent、预测结果和求解器需要的前几步历史都留在 MLX。这一版仍由 Torch 准备外层参考条件，最后再把 latent 交回原有图像解码器。把范围限制在循环内部，好处是能固定输入，从第一个出现偏差的步骤往回查。[^weights][^loop]
+
+同一时期，我们也试过用 MLX 重写 RealESRGAN 超分。它在一张 512 × 512 的基础色贴图上生成了 2048 × 2048 的结果，和 Torch/MPS 对照，8 位颜色通道的平均绝对误差只有 0.114。可看三次稳态计时，MLX 用了 **2.131、2.135、2.159 秒**，Torch/MPS 只用了 **0.859、0.865、0.940 秒**。这次移植留下了可用的实现和对照样本，混合模式仍沿用原来的超分路径。我们把后续精力投给了每次贴图都会重复执行的去噪循环。[^sr]
+
+## 12 月，把一张照片接到带材质的 GLB
+
+到 12 月 9 日，剩余工作可以沿着照片的去向讲清楚。Shape 这侧复用已有的 DiT/MoE，补齐 DINOv2-L 图像特征、FlowMatch 调度和 ShapeVAE 几何解码。网络回答空间里的哪些位置构成物体表面；八叉树采样和等值面提取把这些答案变成三角网格。接下来 CPU 整理网格并展开 UV，给表面的每个位置分配纹理坐标。Metal 从六个相机角度画出法线图和位置图，告诉贴图网络各处表面朝哪儿、在哪里。[^shape][^runtime]
+
+```mermaid
+flowchart TD
+    I["输入照片或透明 PNG"] --> F["准备前景 RGBA"]
+    F --> S["MLX · Shape 生成白模"]
+    S --> U["CPU · 整理网格、展开 UV"]
+    U --> R["Metal · 渲染六视角法线和位置"]
+    F --> P["MLX · Paint 生成六视角材质"]
+    R --> P
+    P --> B["投影到 UV、补洞并烘焙"]
+    U --> B
+    B --> G["GLB · 网格与内嵌材质"]
+```
+
+Paint 还需要知道原图里是什么。我们补齐了 DINOv2-giant、参考 UNet 及其缓存，以及贴图 VAE 的编码和解码。15 步去噪结束后，六个视角各输出一张基础色图和一张金属度／粗糙度图，再把它们烘焙回同一套 UV，写进 GLB。这个文件把网格和材质打在一起，能直接交给 3D 查看器。至此，独立 CLI 和 Gradio 界面都能在没有安装 Torch 的环境中完成推理；原始权重的一次性离线转换仍用 Torch。用户通过 `--backend mlx-standalone` 选择这条路径，默认入口继续使用 Torch/MPS 混合模式。[^paint][^runtime]
+
+## 时间省在哪里：三张图，六次完整生成
+
+我们在 **M5 Pro、48 GB 统一内存**上测了金属机器人、咖啡杯和细叶芦荟。每张图在纯 Torch/MPS 和独立 MLX 上各跑一次，两边都关闭抠图、配对初始噪声，使用相同的 Metal 光栅器，Shape 30 步、Paint 15 步、六个视角。Torch 对照关闭 MLX 加速；默认混合模式的用时仍待单独对照。[^pairs]
+
+下表单位为秒，每格均为 **纯 Torch/MPS → 独立 MLX**。Shape 和 Paint 两列只计各自推理；完整生成另含模型加载、网格处理、渲染、烘焙、导出和预览。[下载六次运行的分段计时和进程 RSS（CSV）](paired-measurements.csv)
+
+| 输入 | Shape 推理 | Paint 推理 | 完整生成 |
+|---|---:|---:|---:|
+| 机器人 | 94.62 → 66.51 | 188.96 → 73.49 | 317.88 → 154.26 |
+| 咖啡 | 86.85 → 79.79 | 195.80 → 80.09 | 318.98 → 178.12 |
+| 芦荟 | 86.15 → 81.66 | 199.62 → 77.66 | 319.20 → 175.01 |
+
+三张图都是 **Paint 省下的时间最多**。咖啡在 Shape 上省了约 7 秒，在 Paint 上省了约 116 秒；改完以后，80.09 秒贴图推理中仍有 **69.51 秒**用在那 15 步去噪上。同一组运行里，按机器人、咖啡、芦荟的顺序，纯 Torch/MPS 的进程峰值 RSS 为 17.59、16.46、17.95 GiB，独立 MLX 为 7.91、7.91、7.94 GiB。这里测的是进程的驻留内存，GPU 分配器有自己的统计口径。[^pairs]
+
+![同一张芦荟照片在两种后端的成品；从左到右为输入、独立 MLX 四视图、纯 Torch/MPS 四视图](aloe-paired-review.png)
+
+*从左到右是原图、独立 MLX、纯 Torch/MPS。两边都关闭了抠图。对着花盆上沿看，两边都把盆做出来了；沿着细叶往叶尖看，轮廓已有分岔。*
+
+六次运行都导出了基础色和金属度／粗糙度纹理，质量检查还揪出了计时表看不见的问题。最初的 MLX 芦荟白模没通过网格闭合检查；修掉退化三角形后，三个 MLX 白模复跑都通过了。芦荟在修复前后的四个固定视角轮廓逐像素相同，而它与 Torch 白模之间的叶缘差异仍在。网格是否闭合、叶尖是否像照片，是两件可以分别检查的事。[^pairs]
+
+## 从独立运行环境里移走 OpenCV
+
+有了可重复运行的成品，我们才开始逐项换图像依赖。macOS 14 及以上，独立模式让 Vision 为不透明照片提取前景，遇到已有有效 alpha 的 PNG 就保留透明度。过去经 OpenCV 处理的操作则逐个核对：Accelerate 的掩膜膨胀在 72 次真实烘焙调用中与原实现一致，原生 C++ 内核负责形状输入缩放、深度边缘和 UV 补洞，Pillow 负责最终的 JPEG 编码。[^imageops]
+
+苹果框架里有现成的 Canny 边缘检测器，我们也试过。把它用在深度图上，即使调整阈值，实际模型上仍有一部分纹理像素改变了“这个视角能否给它上色”的判断。UV 补洞如果简单取最近的已知颜色，也会改写材质。最后保留了原算法的行为，移植必要的 C++ 路径：三种模型的六张基础色和材质图，共 **75,497,472 个通道值**，补洞结果全部和归档对上。独立 CLI 和 UI 才由此去掉了 OpenCV 安装依赖。[^imageops]
+
+## 咖啡杯上那块斑，让混合模式保留了 rembg
+
+12 月 10 日，我们想把混合模式的默认抠图也从 rembg/ONNX 换成 Vision。第一轮先撞到了一个跟抠图无关的故障：在同一个 Gradio 进程里先传咖啡、再传芦荟，第二次已经算出了芦荟的图像特征，出来的顶点和面索引却还是咖啡的。直接喂抠好的图片也能复现。DiT 条件缓存和几何解码器缓存都改为按请求重置后，“咖啡 → 芦荟 → 咖啡”才逐次对上各自的新进程基准。我们把修复前那组芦荟结果从引擎对照里剔除了。[^cache][^vision]
+
+还有一个容易漏掉的变量。旧 CLI 的 rembg 路径通常让 Paint 读原图，Vision 候选让它读抠好的图。我们重新跑咖啡，让每个引擎先保存自己的 RGBA，再让 Shape 和 Paint 都读这一份。两套结果各由一个新进程从原始照片跑到成品，固定种子 42，Shape 50 步。rembg 的前景提取使用 ONNX Runtime 的 CPU 后端。[^vision]
+
+| 咖啡，各一次 | rembg | Vision |
+|---|---:|---:|
+| 前景提取（秒） | 2.95 | 0.62 |
+| 完整生成（秒） | 398.92 | 426.86 |
+| 峰值 RSS（GiB） | 21.46 | 14.87 |
+
+这一次 Vision 抠图快了 2.33 秒，完整生成却多花了约 28 秒；单次计时不足以给两种引擎排快慢。两张输入掩膜的交并比（IoU，交集面积除以并集面积）高达 **0.99364**。只看抠图和内存，Vision 很有吸引力。但把两份成品转到相同角度，差异就在杯壁上。[^vision]
+
+![咖啡原图、rembg 成品和 Vision 成品；Vision 栏下排两个视角的红框标出红杯壁上的浅色斑](coffee-review-annotated.png)
+
+*左为咖啡原图，中为 rembg，右为 Vision。看右栏下排两个红框，同一块浅斑在一个角度位于杯壁右缘，换个角度出现在左缘。中栏相同角度没有这块斑。*
+
+Vision 成品的网格、UV 和两张内嵌纹理都与历史 Vision 成品一致，这块浅斑可以复现。单张照片没有背面真值，我们能确认的是一项肉眼可见的外观风险。芦荟沿用核过哈希的归档成品；透明机器人只验证了原始 alpha 透传，以及送给 Paint 的参考图逐像素一致。按当时定下的成品验收条件，**混合模式继续默认 rembg，独立 MLX 保留 Vision**。想自己转动咖啡杯，可以从实验 Wiki 下载两份 GLB、固定机位的四视图和测量数据。[^vision]
+
+## 小结：下一轮把时间花在哪里
+
+性能上，下一轮最值得先补默认混合模式的数据。用相同的三张原图、步数和初始噪声，把它与纯 Torch/MPS、独立 MLX 放到同机比较；分别记录新进程首轮和同进程后续请求的 Shape、Paint、整机耗时及峰值 RSS。然后固定咖啡的贴图输入，再拆那 69.51 秒的去噪计时，才能决定下一处值得移植或优化的计算。
+
+质量上，咖啡杯留下了一个比“再换一种分割模型”更小的问题。可以用两种前景各生成一份固定白模，再给每份白模分别喂 rembg 和 Vision 的贴图参考，组成四种组合。固定随机种子、视角和光照，重跑同引擎作对照，观察浅斑是随着白模变化，还是随着贴图参考变化。等说得清杯壁上那块颜色从哪一步出现，再决定混合模式要不要换默认引擎。
+
+[^upstream]: [接手时的上游 README，含形状与贴图的混合 MLX 路径](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/blob/e644522/README.md)
+[^pr1]: [上游 PR #1：DiT 的推理模式与 MPS 专家输出累加](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/pull/1)
+[^pr2]: [上游 PR #2：MLX MoE 固定容量路由与两轮运行记录](https://github.com/noahcorona/Hunyuan3D-2.1-macOS/pull/2)
+[^shape-bench]: [10 月 26 日形状生成的硬件、配置与计时范围](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/2026-shape-demos/HANDOFF-mlx-evaluation.md)
+[^fork]: [本 fork 的主分支历史，截至本次复盘](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/commits/e897ff3/)
+[^weights]: [MLX 权重离线转换、加载和校验](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/HANDOFF-r1-mlx-weight-bundle-20261028.md)
+[^loop]: [中间张量驻留在 MLX 的 15 步去噪实验](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/HANDOFF-r3-resident-loop-20261028.md)
+[^sr]: [RealESRGAN 四倍超分在同一张贴图上的像素对照和稳态计时](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/handoffs/HANDOFF-r2-realesrgan-20261028.md)
+[^shape]: [独立 Shape 实现与验证](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/commit/1f26867)
+[^paint]: [独立 Paint 实现与验证](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/commit/0fc1c4b)
+[^runtime]: [从原始权重到独立 CLI、Gradio 和 GLB](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/mlx-torch-free-runtime.md)
+[^pairs]: [三图配对实测、网格闭合修复及固定视角复验](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/mlx-productization-plan.md#step-2-evidence)
+[^imageops]: [独立 MLX 环境的原生图像算子与 OpenCV 对照](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/blob/e897ff3/docs/macos-native-image-operations.md)
+[^cache]: [按请求隔离混合模式 Shape 缓存的修复](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/commit/e897ff3)
+[^vision]: [Vision 与 rembg 三图实机对照，含原图、四视图、GLB 与证据包](https://github.com/AmatsuZero/Hunyuan3D-2.1-macOS/wiki/Vision-rembg-macOS-2026-12-10)
