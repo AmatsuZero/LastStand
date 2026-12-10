@@ -82,6 +82,8 @@ function unwrapResult(result) {
 function contentShape(root) {
   const normalized = (value) => (value ?? '').replace(/[\s\u200b\u200c\u200d\ufeff]/g, '');
   const clone = root.cloneNode(true);
+  const findImages = (node) => [...node.querySelectorAll('img')].filter((img) => !img.closest('a') || img.classList.contains('origin_image'));
+  clone.querySelectorAll('figcaption.Image-caption.is-placeholder').forEach((node) => node.remove());
   const references = [...clone.querySelectorAll('sup[data-draft-type="reference"]')].map((node) => {
     const ref = [node.dataset.numero, node.dataset.text, node.dataset.url ?? ''];
     node.remove();
@@ -93,11 +95,20 @@ function contentShape(root) {
     const target = url.hostname === 'link.zhihu.com' ? url.searchParams.get('target') : null;
     return [target ? new URL(target).href : url.href];
   });
-  const images = [...root.querySelectorAll('img')].filter((node) => !node.closest('a') || node.classList.contains('origin_image'))
-    .map((node) => ({ url: node.currentSrc || node.getAttribute('src'), loaded: node.complete && node.naturalWidth > 0 }));
+  const images = findImages(root).map((node) => {
+    if (node.loading === 'lazy') node.loading = 'eager';
+    return { url: node.currentSrc || node.getAttribute('src'), loaded: node.complete && node.naturalWidth > 0,
+      width: Number(node.dataset.rawwidth || node.getAttribute('width') || node.naturalWidth),
+      height: Number(node.dataset.rawheight || node.getAttribute('height') || node.naturalHeight) };
+  });
+  const markers = (clone.textContent?.match(/SYNDICATE_ASSET_\d+/g) ?? []).length;
+  findImages(clone).forEach((node, index) => node.before(`SYNDICATE_ASSET_${index + 1}`));
+  const positionedText = normalized(clone.textContent);
+  const imagePositions = [...positionedText.matchAll(/SYNDICATE_ASSET_\d+/g)].map((match) => match.index);
   return {
-    text: normalized(clone.textContent?.replace(/SYNDICATE_ASSET_\d+/g, '')),
-    markers: (clone.textContent?.match(/SYNDICATE_ASSET_\d+/g) ?? []).length,
+    text: positionedText.replace(/SYNDICATE_ASSET_\d+/g, ''),
+    markers,
+    ...(imagePositions.length ? { imagePositions } : {}),
     links,
     references,
     headings: [...clone.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((node) => normalized(node.textContent)),
@@ -108,7 +119,7 @@ function contentShape(root) {
 }
 
 export function fingerprint(snapshot) {
-  const { images = [], ...shape } = snapshot.shape ?? {};
+  const { images = [], imagePositions: _imagePositions, ...shape } = snapshot.shape ?? {};
   return createHash('sha256').update(JSON.stringify({ title: snapshot.title, ...shape,
     images: images.map(({ url }) => url?.split('?')[0]),
   })).digest('hex');
@@ -134,6 +145,7 @@ return {
   missing: expectedZhihu && /没有知识存在的荒原|内容已被删除|页面不存在/.test(document.title + '\\n' + text.slice(0, 300)),
   saved: /·\\s*草稿/.test(text) && !/草稿保存中|图片上传中/.test(text.split('创作助手').at(-1)),
   busy: buttons.includes('发布中...') || buttons.includes('更新中...'),
+  failedUpload: !!editor?.querySelector('.Editable-imageUploader-status.is-error'),
   notices, shape: root ? contentShape(root) : null,
 };`;
 
@@ -160,7 +172,7 @@ function setTitle(value) {
 title.dispatchEvent(new Event('input', { bubbles: true }));`;
 }
 
-function pasteHtml(id, article) {
+function selectBody(id, article) {
   return `${guardedEditor(id)}
 if (title.value !== ${JSON.stringify(article.title)}) { ${setTitle(article.title)} }
 editor.focus();
@@ -172,6 +184,11 @@ if (leaves.length) {
   getSelection().removeAllRanges();
   getSelection().addRange(range);
 }
+return true;`;
+}
+
+function pasteHtml(id, article) {
+  return `${guardedEditor(id)}
 const html = ${JSON.stringify(article.html)};
 const transfer = new DataTransfer();
 transfer.setData('text/html', html);
@@ -181,10 +198,10 @@ editor.dispatchEvent(event);
 return event.defaultPrevented;`;
 }
 
-function pasteImage(id, asset) {
+function selectImage(id, marker) {
   return `${guardedEditor(id)}
-const marker = ${JSON.stringify(asset.marker)};
-const leaves = [...editor.querySelectorAll('[data-text="true"]')].filter(node => node.textContent.includes(marker));
+const marker = ${JSON.stringify(marker)};
+const leaves = [...editor.querySelectorAll('[data-text="true"]')].filter(node => node.textContent.match(/SYNDICATE_ASSET_\\d+/g)?.includes(marker));
 if (leaves.length !== 1) return false;
 const leaf = leaves[0].firstChild;
 const offset = leaf?.textContent.indexOf(marker) ?? -1;
@@ -195,7 +212,13 @@ range.setStart(leaf, offset);
 range.setEnd(leaf, offset + marker.length);
 getSelection().removeAllRanges();
 getSelection().addRange(range);
-if (!document.execCommand('delete') || editor.textContent.includes(marker)) return false;
+return getSelection().toString() === marker;`;
+}
+
+function pasteImage(id, asset) {
+  return `${guardedEditor(id)}
+const marker = ${JSON.stringify(asset.marker)};
+if (getSelection().toString() !== marker) return false;
 const file = new File([Uint8Array.from(atob(${JSON.stringify(asset.base64)}), c => c.charCodeAt(0))],
   ${JSON.stringify(asset.filename)}, { type: ${JSON.stringify(asset.mime)} });
 const transfer = new DataTransfer();
@@ -203,6 +226,17 @@ transfer.items.add(file);
 const event = new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true });
 editor.dispatchEvent(event);
 return event.defaultPrevented;`;
+}
+
+function undoFailedUpload(id, uploaded) {
+  return `${guardedEditor(id)}
+const figures = [...editor.querySelectorAll('figure')].filter(figure => figure.querySelector('img'));
+const failed = figures.at(-1);
+const undo = [...document.querySelectorAll('button[aria-label="撤销"]')].filter(button => !button.disabled && button.getClientRects().length);
+if (figures.length !== ${uploaded + 1} || undo.length !== 1 || !failed?.querySelector('img')?.src.startsWith('blob:') ||
+    !failed.querySelector('.Editable-imageUploader-status.is-error')) return false;
+undo[0].click();
+return true;`;
 }
 
 const hostedImage = ({ url, loaded }) => loaded && /^https:\/\/(?:[^/]+\.zhimg\.com|pic(?:-private)?\.zhihu\.com)\//.test(url ?? '');
@@ -240,7 +274,7 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
     await tool('close_tab', { handle });
   }
 
-  async function waitFor(test, message, { duration = timeout, login = false, foreground = false } = {}) {
+  async function waitFor(test, message, { duration = timeout, login = false, foreground = false, allowTimeout = false } = {}) {
     const end = Date.now() + duration;
     let prompted = false;
     do {
@@ -255,6 +289,7 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
       }
       if (Date.now() < end) await pause(interval);
     } while (Date.now() < end);
+    if (allowTimeout) return null;
     throw new CliError(message);
   }
 
@@ -268,7 +303,8 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
   async function inspectPublic(id) {
     if (reader) await closeTab(reader);
     reader = await openTab(zhihuUrl(id));
-    const value = await waitFor((item) => item.missing || item.id === id && item.published && item.shape && item.title,
+    const value = await waitFor((item) => item.missing || item.id === id && item.published && item.title
+      && item.shape?.text && item.shape.images.every((image) => image.loaded),
       `知乎正式页未能回读 ${id}`, { duration: Math.min(timeout, 35_000) });
     return value.missing ? null : projected(value, id, false);
   }
@@ -308,6 +344,9 @@ return true;`);
     async writeDraft(id, article, { update = false } = {}) {
       const initial = await openEditor(id);
       if (initial.published !== update) throw new CliError('知乎编辑页发布状态与操作不匹配');
+      if (!await evaluate(selectBody(id, article))) throw new CliError('无法选中知乎正文');
+      // Draft.js updates its clipboard selection asynchronously through selectionchange.
+      await pause(Math.min(interval, 450));
       if (!await evaluate(pasteHtml(id, article))) throw new CliError('知乎编辑器未接收正文');
       let uploaded = 0;
       for (const entry of article.assets ?? []) {
@@ -321,18 +360,29 @@ return true;`);
             await selectTab(writer);
           }
         }
-        await waitFor((value) => value.id === id && value.editor, '请切回知乎编辑页后再上传', { foreground: true });
-        if (!await evaluate(pasteImage(id, asset))) throw new CliError(`知乎未接收图片 ${entry.marker}`);
-        uploaded++;
-        await waitFor((value) => value.id === id && value.shape?.images?.filter(hostedImage).length >= uploaded,
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await waitFor((value) => value.id === id && value.editor, '请切回知乎编辑页后再上传', { foreground: true });
+          if (!await evaluate(selectImage(id, entry.marker))) throw new CliError(`无法选中知乎图片占位 ${entry.marker}`);
+          await pause(Math.min(interval, 450));
+          if (!await evaluate(pasteImage(id, asset))) throw new CliError(`知乎未接收图片 ${entry.marker}`);
+          const result = await waitFor((value) => value.id === id && (value.failedUpload ||
+            value.shape?.images.filter(hostedImage).length === uploaded + 1 && value.shape.markers === article.assets.length - uploaded - 1),
           `知乎图片 ${entry.marker} 上传未完成`);
+          if (!result.failedUpload) break;
+          if (attempt || !await evaluate(undoFailedUpload(id, uploaded))) throw new CliError(`知乎图片 ${entry.marker} 上传失败`);
+          await waitFor((value) => value.id === id && value.shape?.images.length === uploaded
+            && value.shape.markers === article.assets.length - uploaded,
+          `知乎未恢复图片占位 ${entry.marker}`);
+        }
+        uploaded++;
       }
       const staged = await waitFor((value) => value.id === id && value.editor && value.saved && value.title === article.title,
         '知乎尚未显示草稿已保存');
       if (!await matches(projected(staged, id), article)) throw new CliError('知乎当前编辑稿与预览不一致');
       const previousTab = writer;
       const readbackTab = await openTab(zhihuUrl(id, false));
-      const restored = await waitFor((value) => value.id === id && value.editor && value.title === article.title && value.saved,
+      const restored = await waitFor((value) => value.id === id && value.editor && value.title === article.title && value.saved
+        && value.shape?.images.filter(hostedImage).length >= uploaded,
         '知乎草稿重新打开后未完成回读');
       const snapshot = projected(restored, id);
       if (!await matches(snapshot, article)) throw new CliError('知乎草稿重新打开后与预览不一致');
@@ -356,9 +406,9 @@ const buttons = [...document.querySelectorAll('button')].filter(button => button
 if (buttons.length !== 1) return false;
 buttons[0].click();
 return true;`)) throw new CliError(`知乎${label}按钮未就绪`);
-      // shortcut: 未知结果留给状态机回读，同一次调用只触发一次公开提交。
+      // 知乎可能留在编辑页。短暂等待提示后，独立检查文章地址。
       await waitFor((value) => value.id === id && value.published && !value.editor && value.shape,
-        '知乎提交等待超时，请先回读正式页');
+        '知乎提交等待超时，请先回读正式页', { duration: Math.min(timeout, 12_000), allowTimeout: true });
       const verified = await inspectPublic(id);
       if (!await matches(verified, article)) throw new CliError('知乎正式页与预览不一致，提交待核对');
       return verified;

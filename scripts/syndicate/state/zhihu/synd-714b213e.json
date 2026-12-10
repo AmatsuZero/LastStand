@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-714b213e",
+  "source": "content/posts/ugreen-notes/ug-bin-resend-blfd/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114283300521092673",
+  "article_id": "2114283300521092673",
+  "url": "https://zhuanlan.zhihu.com/p/2114283300521092673",
+  "output_hash": "ed21eba0613a17c7a0bd657e85d2ca88117cf21cea4c615fede93d69e1284db1",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "5496b84a9d80609b42fa2d3331cc39bb226e997df60e6bc80f3726c1af64a662",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "UG *-bin 重发与 BLFD 踩坑总结"
+  }
+}

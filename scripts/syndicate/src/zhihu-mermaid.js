@@ -1,6 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
 
 export const MERMAID_MODULE = 'https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.esm.min.mjs';
+export const MERMAID_RENDER_VERSION = 2;
 
 function renderPage(source) {
   const encoded = Buffer.from(source).toString('base64');
@@ -25,16 +26,39 @@ function renderPage(source) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.ceil(width * scale));
     canvas.height = Math.max(1, Math.ceil(height * scale));
+    // Mermaid's responsive width cap would leave the scaled PNG partly blank.
+    graph.style.removeProperty('max-width');
     graph.setAttribute('width', canvas.width);
     graph.setAttribute('height', canvas.height);
     const image = new Image();
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(graph));
     await image.decode();
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0);
-    window.syndicateDiagram = { png: canvas.toDataURL('image/png').split(',')[1] };
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let left = canvas.width, top = canvas.height, right = 0, bottom = 0;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const pixel = 4 * (y * canvas.width + x);
+        if (data[pixel + 3] === 0 || (data[pixel] === 255 && data[pixel + 1] === 255 && data[pixel + 2] === 255)) continue;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x + 1);
+        bottom = Math.max(bottom, y + 1);
+      }
+    }
+    if (right === 0) throw new Error('Mermaid 未绘制出可见内容');
+    const contentWidth = right - left, contentHeight = bottom - top;
+    const padX = Math.min(16, Math.floor((canvas.width - contentWidth) / 2));
+    const padY = Math.min(16, Math.floor((canvas.height - contentHeight) / 2));
+    const output = document.createElement('canvas');
+    output.width = contentWidth + 2 * padX;
+    output.height = contentHeight + 2 * padY;
+    const outputCtx = output.getContext('2d');
+    outputCtx.fillStyle = '#fff';
+    outputCtx.fillRect(0, 0, output.width, output.height);
+    outputCtx.drawImage(canvas, left, top, contentWidth, contentHeight, padX, padY, contentWidth, contentHeight);
+    window.syndicateDiagram = { png: output.toDataURL('image/png').split(',')[1] };
   } catch (error) {
     window.syndicateDiagram = { error: String(error.message || error) };
   }

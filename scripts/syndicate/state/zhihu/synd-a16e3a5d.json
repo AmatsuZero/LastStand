@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-a16e3a5d",
+  "source": "content/posts/ugreen-notes/network-proxy-gradle-troubleshooting/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114336990351180865",
+  "article_id": "2114336990351180865",
+  "url": "https://zhuanlan.zhihu.com/p/2114336990351180865",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "ec070c8e11bcee6e373a0b10416139f9e013905267f8096772ef04567dacb5af",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "网络 / 代理 / Gradle 问题修复记录"
+  }
+}

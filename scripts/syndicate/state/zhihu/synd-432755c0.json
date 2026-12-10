@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-432755c0",
+  "source": "content/posts/ios-keyboard-webkit-microphone-boundary/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114337693706539461",
+  "article_id": "2114337693706539461",
+  "url": "https://zhuanlan.zhihu.com/p/2114337693706539461",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "76d3105fe20305a10fe03bf986c0efeaf3fa496941ce03b46bdde54be5f633fc",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-901882cc8d0bc9f886b410e6678f0888",
+    "1": "v2-6f2bcf1477cec11f189765eb12338fb6",
+    "2": "v2-1dad66a4402161f68fb59526f25dd0bf",
+    "3": "v2-8ec8a84eccde6ce529d62d3dcb38331a"
+  },
+  "overrides": {
+    "title": "iOS 语音输入法为什么要在键盘里放一个 WKWebView？"
+  }
+}

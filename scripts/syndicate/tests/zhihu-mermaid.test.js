@@ -13,6 +13,7 @@ test('Mermaid uses an isolated render page and always closes its tab', async () 
       const page = Buffer.from(url.split(',')[1], 'base64').toString('utf8');
       assert.match(page, /mermaid@11\.12\.0/);
       assert.ok(page.includes(Buffer.from(source).toString('base64')));
+      assert.match(page, /graph\.style\.removeProperty\('max-width'\);[\s\S]*serializeToString\(graph\)/);
       return 'render-tab';
     },
     async evaluate() { return { png: pixel }; },

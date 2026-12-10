@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "synd-21d068b2",
+  "source": "content/posts/ugreen-notes/ugreenhome-shared-ci-sca/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114284397641966219",
+  "article_id": "2114284397641966219",
+  "url": "https://zhuanlan.zhihu.com/p/2114284397641966219",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "7661e2f830ff92564dc1d80d06372a34b02e19b979f228f91d790f6c164c7720",
+  "previous_article_id": null,
+  "images": {
+    "0": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='180'></svg>"
+  },
+  "overrides": {
+    "title": "UgreenHome 共享库 CI：依赖安全扫描与内网构建复盘"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "id": "synd-d2bf9e1e",
+  "source": "content/posts/PCHelper/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114338955382486936",
+  "article_id": "2114338955382486936",
+  "url": "https://zhuanlan.zhihu.com/p/2114338955382486936",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "9e5f41fe1647f6c4f3ca50fdc0142b05e696c47ea286b874a8f10e61b2afa746",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-0504cb5d61b4316b840ce0d6959bcf91",
+    "1": "v2-5ce848f97fbef50948a47280cf3d5783",
+    "2": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='952' height='221'></svg>",
+    "3": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='952' height='239'></svg>",
+    "4": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='952' height='156'></svg>",
+    "5": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='952' height='147'></svg>",
+    "6": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1493' height='1353'></svg>",
+    "7": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1525' height='751'></svg>",
+    "8": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='952' height='105'></svg>"
+  },
+  "overrides": {
+    "title": "PC 开播助手的比赛陪看改造：Electron + OBS Node 接入 TRTC"
+  }
+}

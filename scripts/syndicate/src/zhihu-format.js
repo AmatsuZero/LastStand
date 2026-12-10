@@ -60,6 +60,10 @@ function nativeFootnote(node, context) {
   const text = link.children.map((child) => child.value ?? '').join('');
   return `<sup data-text="${escape(text)}" data-url="${escape(publicUrl(link.url, context.permalink))}" data-draft-node="inline" data-draft-type="reference" data-numero="${number}">[${number}]</sup>`;
 }
+function hasTableFootnote(node, inTable = false) {
+  if (node.type === 'footnoteReference') return inTable;
+  return node.children?.some((child) => hasTableFootnote(child, inTable || node.type === 'table')) ?? false;
+}
 function videoHtml(node, context) {
   const match = /^<video\b[^>]*\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>\s*<\/video>$/i.exec(node.value.trim());
   return match ? `<p><a href="${escape(publicUrl(match[2], context.permalink))}">▶ 查看样片</a></p>\n` : null;
@@ -80,6 +84,7 @@ export async function prepareZhihuArticle(markdown, { title, sourceTitle = title
   if (/SYNDICATE_ASSET_\d+/.test(markdown)) throw new Error('正文含保留的知乎图片占位符');
   const tree = parser.parse(stripFootnoteAssets(markdown));
   const context = { permalink, baseURL, assetDir, assets: [], warnings: [], footnotes: new Map(), footnoteNumbers: new Map(), links: new Map() };
+  context.numberedFootnotes = hasTableFootnote(tree);
   for (const node of tree.children) {
     if (node.type === 'footnoteDefinition') context.footnotes.set(node.identifier, node);
     if (node.type === 'definition' && !context.links.has(node.identifier)) context.links.set(node.identifier, node.url);
@@ -87,7 +92,7 @@ export async function prepareZhihuArticle(markdown, { title, sourceTitle = title
   [...context.footnotes.keys()].forEach((id, index) => context.footnoteNumbers.set(id, index + 1));
   const html = await renderChildren(tree.children.filter((node) => !['footnoteDefinition', 'definition'].includes(node.type)), context);
   const backlink = `<blockquote>原文发布于 LastStand <a href="${escape(publicUrl(permalink, baseURL))}">${escape(sourceTitle.trim())}</a></blockquote>\n`;
-  const body = backlink + html + await renderFootnotes(context);
+  const body = (backlink + html + await renderFootnotes(context)).replace(/<\/pre>\n(?=<pre )/g, '</pre>\n<hr>\n');
   if ([...body.replace(/<[^>]+>/g, '')].length > 100_000) throw new Error('知乎正文最多 100,000 个字');
   return { title: title.trim(), html: body, assets: context.assets, warnings: [...new Set(context.warnings)] };
 }
@@ -107,14 +112,20 @@ async function renderChildren(nodes, context) {
   return output;
 }
 async function renderTable(node, context) {
+  const tableLinks = new Map();
+  const cellContext = { ...context, tableLinks };
   let rows = '';
   for (const [index, row] of node.children.entries()) {
     const tag = index === 0 ? 'th' : 'td';
     rows += '<tr>';
-    for (const cell of row.children) rows += `<${tag}>${await renderChildren(cell.children, context)}</${tag}>`;
+    for (const cell of row.children) rows += `<${tag}>${await renderChildren(cell.children, cellContext)}</${tag}>`;
     rows += '</tr>';
   }
-  return `<table data-draft-node="block" data-draft-type="table" data-size="normal" data-row-style="normal"><tbody>${rows}</tbody></table>\n`;
+  const table = `<table data-draft-node="block" data-draft-type="table" data-size="normal" data-row-style="normal"><tbody>${rows}</tbody></table>\n`;
+  if (!tableLinks.size) return table;
+  context.warnings.push('表格中的链接列在表格下方。');
+  const links = [...tableLinks.values()].join(' · ');
+  return `${table}<p>表格链接 ${links}</p>\n`;
 }
 async function render(node, context) {
   const children = () => renderChildren(node.children ?? [], context);
@@ -125,7 +136,8 @@ async function render(node, context) {
     case 'strong': return `<strong>${await children()}</strong>`;
     case 'emphasis': return `<em>${await children()}</em>`;
     case 'delete': return `<del>${await children()}</del>`;
-    case 'inlineCode': return `<code>${escape(node.value)}</code>`;
+    // Zhihu's dark theme leaves native inline code on a fixed light background.
+    case 'inlineCode': return escape(node.value);
     case 'break': return '<br>\n';
     case 'thematicBreak': return '<hr>\n';
     case 'blockquote': return `<blockquote>${await children()}</blockquote>\n`;
@@ -137,12 +149,22 @@ async function render(node, context) {
       if (language && !CODE_LANGUAGES.has(language)) context.warnings.push(`不支持的代码语言 ${language}，已按普通代码显示。`);
       return codeHtml(node.value, language);
     }
-    case 'link': return `<a href="${escape(publicUrl(node.url, context.permalink))}">${await children()}</a>`;
-    case 'linkReference': return `<a href="${escape(publicUrl(context.links.get(node.identifier), context.permalink))}">${await children()}</a>`;
+    case 'link':
+    case 'linkReference': {
+      const target = node.type === 'link' ? node.url : context.links.get(node.identifier);
+      const href = publicUrl(target, context.permalink);
+      const label = await children();
+      const anchor = `<a href="${escape(href)}">${label}</a>`;
+      if (!context.tableLinks) return anchor;
+      if (!context.tableLinks.has(href)) context.tableLinks.set(href, anchor);
+      return label;
+    }
     case 'image': return imageAsset(node.url, context);
     case 'imageReference': return imageAsset(context.links.get(node.identifier), context);
     case 'table': return renderTable(node, context);
-    case 'footnoteReference': return nativeFootnote(node, context);
+    case 'footnoteReference': return context.numberedFootnotes
+      ? `[${context.footnoteNumbers.get(node.identifier) ?? escape(node.label ?? node.identifier)}]`
+      : nativeFootnote(node, context);
     case 'html': {
       if (isAnglePlaceholder(node.value)) return escape(node.value);
       const safe = videoHtml(node, context) ?? preHtml(node, context);
@@ -153,11 +175,19 @@ async function render(node, context) {
   }
 }
 async function renderFootnotes(context) {
-  const complex = [...context.footnotes.entries()].filter(([, node]) => !(node.children.length === 1 && node.children[0].type === 'paragraph' && node.children[0].children.length === 1 && node.children[0].children[0].type === 'link'));
-  if (!complex.length) return '';
-  context.warnings.push('复合脚注以文末编号参考保留。');
+  const references = [...context.footnotes.entries()].filter(([, node]) => context.numberedFootnotes || !(node.children.length === 1 && node.children[0].type === 'paragraph' && node.children[0].children.length === 1 && node.children[0].children[0].type === 'link'));
+  if (!references.length) return '';
+  context.warnings.push(context.numberedFootnotes ? '表格与正文脚注共用文末参考编号。' : '复合脚注以文末编号参考保留。');
   let html = '<h2>参考资料</h2>\n';
-  for (const [id, node] of complex) html += `<p>[${context.footnoteNumbers.get(id)}]</p>\n${await renderChildren(node.children, context)}`;
+  for (const [id, node] of references) {
+    const number = `[${context.footnoteNumbers.get(id)}]`;
+    const [first, ...rest] = node.children;
+    if (first?.type === 'paragraph') {
+      html += `<p>${number} ${await renderChildren(first.children, context)}</p>\n${await renderChildren(rest, context)}`;
+    } else {
+      html += `<p>${number}</p>\n${await renderChildren(node.children, context)}`;
+    }
+  }
   return html;
 }
 export function writeZhihuPreview(article) {

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "synd-e8c550ee",
+  "source": "content/posts/ugreen-notes/gitlab-runner-nas-cache-migration-retrospective/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114280302130602267",
+  "article_id": "2114280302130602267",
+  "url": "https://zhuanlan.zhihu.com/p/2114280302130602267",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "cd1b43257c240eb6af98720d56653e096dd6de14b3039886bbabb10a2cf6042f",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-5ceace07d6071ed069f417e89a182215"
+  },
+  "overrides": {
+    "title": "两台 Mac 怎样共享构建缓存：一次 NAS 迁移的取舍"
+  }
+}

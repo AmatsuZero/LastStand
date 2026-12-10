@@ -56,6 +56,46 @@ test('uses current Hugo output bytes and rejects missing or escaping local asset
   await assert.rejects(() => prepareZhihuArticle('![bad](%2e%2e%2fsecret.png)', opts), /不存在|越界/);
 });
 
+test('keeps table footnotes and repeated references as stable numbers with their sources', async (t) => {
+  const assetDir = await fixture(t);
+  const markdown = [
+    '正文[^note]。', '',
+    '| 项目 | 说明 |', '| - | - |', '| 示例 | 见资料[^note] |', '',
+    '[^note]: [参考来源](https://example.com/source)', '', '    补充说明。',
+  ].join('\n');
+  const article = await prepareZhihuArticle(markdown, {
+    title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir,
+  });
+
+  assert.match(article.html, /<p>正文\[1\]。<\/p>/);
+  assert.match(article.html, /<td>见资料\[1\]<\/td>/);
+  assert.doesNotMatch(article.html, /data-draft-type="reference"/);
+  assert.match(article.html, /<h2>参考资料<\/h2>\s*<p>\[1\] <a href="https:\/\/example\.com\/source">参考来源<\/a><\/p>\s*<p>补充说明。<\/p>/);
+});
+
+test('keeps inline code literal without the light background used by Zhihu in dark mode', async (t) => {
+  const assetDir = await fixture(t);
+  const article = await prepareZhihuArticle('调用 `getUserMedia()`，比较 `value < 3`。\n\n```js\nconst value = 1;\n```', {
+    title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir,
+  });
+  assert.match(article.html, /<p>调用 getUserMedia\(\)，比较 value &lt; 3。<\/p>/);
+  assert.match(article.html, /<pre lang="js">const value = 1;<\/pre>/);
+});
+
+test('preserves table links outside the table and separates adjacent code blocks', async (t) => {
+  const assetDir = await fixture(t);
+  const markdown = [
+    '| 协议 | 下载 |', '| --- | --- |', '| [QUIC](https://example.com/quic) | [原文](https://example.com/quic) |', '',
+    '```cpp', '// Windows', '```', '', '```swift', '// macOS', '```',
+  ].join('\n');
+  const article = await prepareZhihuArticle(markdown, {
+    title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir,
+  });
+  assert.match(article.html, /<td>QUIC<\/td><td>原文<\/td>/);
+  assert.match(article.html, /<\/table>\s*<p>表格链接\s*<a href="https:\/\/example\.com\/quic">QUIC<\/a><\/p>/);
+  assert.match(article.html, /<pre lang="cpp">\/\/ Windows<\/pre>\s*<hr>\s*<pre lang="swift">\/\/ macOS<\/pre>/);
+});
+
 test('downgrades rendered video, supports only public HTTPS images, and rejects unsafe markup', async (t) => {
   const assetDir = await fixture(t);
   const opts = { title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir };

@@ -51,6 +51,14 @@ test('public inspection requires a real reader or a confirmed missing page and f
   await assert.rejects(client(fakeTransport([{ login: true }])).inspect('12', { publicOnly: true }), /正式页未能回读/);
 });
 
+test('public inspection waits for the rendered article body after its title appears', async () => {
+  const loading = { ...published, shape: { ...shape, text: '', links: [] } };
+  const adapter = createZhihuClient({ transport: fakeTransport([loading, published]), timeout: 100, interval: 0 });
+  const current = await adapter.inspect('12', { publicOnly: true });
+  assert.equal(current.shape.text, shape.text);
+  assert.deepEqual(current.links, shape.links);
+});
+
 test('explicit rate-limit messages become a machine-readable rejection', async () => {
   const blocked = client(fakeTransport([{ notices: ['操作过于频繁，请稍后再试'] }]));
   await assert.rejects(blocked.inspect('12'), { code: 'ZHIHU_RATE_LIMIT' });
@@ -59,6 +67,33 @@ test('explicit rate-limit messages become a machine-readable rejection', async (
 test('writeDraft requires a persisted editor and refuses to proceed while it is saving', async () => {
   const saving = {...editor, saved: false};
   await assert.rejects(client(fakeTransport([saving, saving])).writeDraft('12', article), /尚未显示草稿已保存/);
+});
+
+test('image paste replaces the editor selection without directly deleting draft DOM text', async () => {
+  const image = { marker: 'SYNDICATE_ASSET_1', kind: 'image', filename: 'sample.png', mime: 'image/png', base64: 'AQID' };
+  const uploaded = { ...editor, shape: { ...shape, images: [{ url: 'https://pic1.zhimg.com/v2-sample.png', loaded: true }] } };
+  const transport = fakeTransport([editor, editor, uploaded, uploaded, uploaded]);
+  await client(transport).writeDraft('12', { ...article, assets: [image] });
+
+  const expressions = transport.calls.map((entry) => entry.params?.arguments?.expression ?? '');
+  const selection = expressions.findIndex((value) => value.includes('return getSelection().toString() === marker'));
+  const clipboard = expressions.findIndex((value) => value.includes('transfer.items.add(file)'));
+  assert.ok(selection >= 0 && selection < clipboard);
+  assert.ok(expressions[clipboard].includes('getSelection().toString() !== marker'));
+  assert.ok(expressions.every((value) => !value.includes('execCommand')));
+});
+
+test('retries one failed image upload after the editor restores its placeholder', async () => {
+  const image = { marker: 'SYNDICATE_ASSET_1', kind: 'image', filename: 'sample.png', mime: 'image/png', base64: 'AQID' };
+  const pending = { ...editor, shape: { ...shape, markers: 1 } };
+  const failed = { ...editor, failedUpload: true, shape: { ...shape, images: [{ url: 'blob:https://zhuanlan.zhihu.com/sample', loaded: true }] } };
+  const uploaded = { ...editor, shape: { ...shape, images: [{ url: 'https://pic1.zhimg.com/v2-sample.png', loaded: true }] } };
+  const transport = fakeTransport([editor, pending, failed, pending, pending, uploaded, uploaded, uploaded]);
+  await client(transport).writeDraft('12', { ...article, assets: [image] });
+
+  const expressions = transport.calls.map((entry) => entry.params?.arguments?.expression ?? '');
+  assert.equal(expressions.filter((value) => value.includes('undo[0].click()')).length, 1);
+  assert.equal(expressions.filter((value) => value.includes('transfer.items.add(file)')).length, 2);
 });
 
 test('verification compares whole text, links, native footnotes and attachment count', async () => {
@@ -78,4 +113,11 @@ test('publishing waits on the editor operation and independently rereads the sam
   const expressions = transport.calls.map((entry) => entry.params?.arguments?.expression ?? '');
   assert.equal(expressions.filter((expression) => expression.includes('buttons[0].click()')).length, 1);
   assert.ok(transport.calls.some((entry) => entry.params?.name === 'create_tab' && entry.params.arguments.url === published.url));
+});
+
+test('publishing checks the public URL when Zhihu keeps the editor open', async () => {
+  const transport = fakeTransport([editor, editor, editor, published]);
+  assert.equal((await client(transport).publish('12', article)).url, published.url);
+  const expressions = transport.calls.map((entry) => entry.params?.arguments?.expression ?? '');
+  assert.equal(expressions.filter((expression) => expression.includes('buttons[0].click()')).length, 1);
 });

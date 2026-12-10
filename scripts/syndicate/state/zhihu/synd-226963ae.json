@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "synd-226963ae",
+  "source": "content/posts/ugreen-notes/gitlab-kmp-build/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114332639700186244",
+  "article_id": "2114332639700186244",
+  "url": "https://zhuanlan.zhihu.com/p/2114332639700186244",
+  "output_hash": "5dc6ef037716d58d87eec9fd8cce51f8303bde9af4397a78124986a1806e1175",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "414b6af8f0352742f0122a1f829c7c282cf90a401cd4fefbc873eeacf7418914",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-4e18c46ef90d9e2ab8e85cc1108e16fa"
+  },
+  "overrides": {
+    "title": "GitLab 上 KMP 二进制的发布链路与踩坑"
+  }
+}

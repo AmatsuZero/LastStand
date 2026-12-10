@@ -11,7 +11,7 @@ import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
 import { CliError, overridesFromFlags, parseCommandArgs, resolvePublishMode, validateOverrides } from './args.js';
 import { parseZhihuId, runZhihuOperation, zhihuUrl } from './zhihu-publish.js';
-import { MERMAID_MODULE } from './zhihu-mermaid.js';
+import { MERMAID_MODULE, MERMAID_RENDER_VERSION } from './zhihu-mermaid.js';
 
 const run = promisify(execFile);
 
@@ -177,7 +177,10 @@ async function renderArticle(source, hit, platform, title) {
 }
 
 function outputHash(article) {
-  return sha256(typeof article === 'string' ? article : JSON.stringify([MERMAID_MODULE, article]));
+  if (typeof article === 'string') return sha256(article);
+  const inputs = [MERMAID_MODULE, article];
+  if (article.assets.some(({ kind }) => kind === 'mermaid')) inputs.push(MERMAID_RENDER_VERSION);
+  return sha256(JSON.stringify(inputs));
 }
 
 async function requirePublishedPage(source) {

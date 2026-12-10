@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-ea8e7781",
+  "source": "content/posts/ugreen-notes/rn-runtime-xcode26-27-incompat/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114332901986903286",
+  "article_id": "2114332901986903286",
+  "url": "https://zhuanlan.zhihu.com/p/2114332901986903286",
+  "output_hash": "3e723381fe2ad1f9dbcd24bc1def0114eb2bbb244f25488ac64468eb7e079a44",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "7502f77525ea467254db63defbf488aae8e67479e718fe433d4fa8b6b9a3fde8",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "RN Runtime：Xcode 26 ↔ 27 二进制不兼容的原因"
+  }
+}

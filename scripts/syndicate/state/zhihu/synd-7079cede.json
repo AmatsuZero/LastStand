@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "synd-7079cede",
+  "source": "content/posts/ElectronSwiftTRTCAddon/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2114354490220531739",
+  "article_id": "2114354490220531739",
+  "url": "https://zhuanlan.zhihu.com/p/2114354490220531739",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "fd058175b3c0f949e10c8ecc4f42e4d2a5ce467a6c721eee62bde855a206e4f7",
+  "previous_article_id": null,
+  "images": {
+    "0": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='934'></svg>",
+    "1": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='348'></svg>",
+    "2": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='653'></svg>",
+    "3": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1105' height='1373'></svg>",
+    "4": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='272'></svg>",
+    "5": "image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='110'></svg>"
+  },
+  "overrides": {
+    "title": "Electron 中使用 SwiftPM 构建跨平台 TRTC Native Addon"
+  }
+}
