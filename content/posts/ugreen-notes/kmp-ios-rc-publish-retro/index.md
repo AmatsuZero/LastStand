@@ -137,3 +137,11 @@ pod 'DeviceBleKit', device_setup_version, :source => device_setup_specs
 - 仓库路由改造后的离线/本地 HTTP 探针回归测试（`test_ci_repositories.py` 13/13 通过，验证开源依赖对 Nexus 请求数为 0、私有 group 精确命中聚合仓、预置插件兜底仅响应白名单 group），以及真实 Gradle `:core-util:dependencies --info` 零 Nexus 请求验证。
 - 主仓移除顶层 HTTP Spec 源并改为成对显式 `:source` 后，`make pods`、`make verify-lock` 与更新后的 `device_setup_debug_test.rb` 全部通过，且 `Podfile.lock` 仅增加 1 行传递依赖声明。
 - Git 历史取证：vendor 二进制的引入与移除、各修复的落点，确认 rc tag 的实际代码来源。
+
+### 二进制回读通过后，Podspec lint 找不到私有依赖
+
+同一条发布链随后遇到另一处失败。ZIP 与校验文件均已能从 Podspec 中的正式地址匿名下载，SHA-256 与构建结果一致。作业停在 `pod spec lint`，报错指向一个私有传递依赖。独立查看私有 Specs 仓时能找到该依赖的目标版本。
+
+保留作业生成的原始 Podspec、CocoaPods 版本和 Xcode 配置，只向 lint 显式传入 `--sources=<private-specs-url>`，同一文件即通过验证。发布脚本现在从隔离的 CocoaPods 目录调用 `publish-ios-spec.sh --lint-only`，复用 Specs 发布阶段的 URL 和认证；该入口不会推送 Podspec。干净环境中要验证 CocoaPods 自己启动的 Git 子进程也能读取私有源。
+
+恢复已有版本时，先核对正式 ZIP 的摘要及校验文件，再用原始 Podspec 完成只续发 Specs 的步骤。远端文件逐字节核对通过，新的消费目录能够同时安装共享库和它的私有依赖。二进制 Pod 的 lint 有时会提示无源码可编译，实际验收另用两种 arm64 SDK 链接独立消费端，并在模拟器上运行请求回环。
