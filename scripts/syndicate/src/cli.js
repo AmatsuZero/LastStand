@@ -255,7 +255,7 @@ async function publishCommand(args) {
   const update = flags.includes('--update');
   if (update && yes) throw new CliError('--update 与 --yes 互斥：更新用 --update，首次发布用 --yes');
   const source = normalizePath(positionals[0]);
-  if (!source) throw new CliError('用法: syndicate publish <path> [--yes]');
+  if (!source) throw new CliError('用法: syndicate publish <path> [--yes | --update]');
   const item = await requireSelected(source);
   const entry = item.entry;
   assertNotExcluded(source);
@@ -263,7 +263,9 @@ async function publishCommand(args) {
 
   const preview = await readPreview(item.id);
 
-  if (!yes) {
+  // 更新模式的真发开关是 --update（与 --yes 互斥），不能只看 yes。
+  // 单独传 --update 必须真发，否则永远停在 dry-run。
+  if (!yes && !update) {
     console.log('dry-run（不写远端、不改状态文件）:');
     console.log(`  文章: ${source}`);
     console.log(`  ID: ${entry.id}  phase: ${entry.phase}`);
