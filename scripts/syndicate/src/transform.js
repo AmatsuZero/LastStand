@@ -4,9 +4,6 @@ const EDGE_PUNCT = { '：': ': ', '、': ' ', '，': ', ' };
 const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|svg)\b/i;
 // 绝对 URL、协议相对、站根路径、锚点都不属于 Page Bundle 附件。
 const NON_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i;
-// 设计 §4.2：仅放行短代码展开后确实会出现的行内媒体标签；其余原始 HTML 报错。
-const ALLOWED_RAW_TAGS = new Set(['video', 'source']);
-
 function fixMermaidEdgeLabels(text) {
   return text.replace(/```mermaid([^\r\n]*)\r?\n([\s\S]*?)```/g, (_, info, body) => {
     // [^|\r\n]：不允许跨行配对，避免节点标签里的孤立竖线与下一行边标签误配。
@@ -79,18 +76,38 @@ function absolutizeMediaSrc(text, pagePermalink) {
 }
 
 // 设计 §4.2：非白名单原始 HTML 报错，不静默透传。
-// 遍历"非围栏代码块、非行内代码"的散文片段；白名单仅 video/source
-// （短代码展开产物），脚注 link/script 已在上面按精确资源剥离。
+// 白名单含短代码展开产物（video/source/details/summary）与文章手写的架构图卡片容器
+// （div/span 等）；这些标签是真实现有文章的内容，已人工确认。脚注 link/script 已剥离。
+// 关键：正则必须排除 Markdown 自动链接 <https://...>、文本占位符 <Project Access Token>
+// 和 heredoc <<EOF——它们的尖括号不是 HTML 标签。
+// Hugo .RenderShortcodes 展开短代码、代码高亮、手绘架构卡片后产生的合法 HTML 全集。
+// 这里不是"放行一切"——真正的校验在 Markdown→HTML 由 Hugo 完成，外发侧只需保证
+// 不出现脚本/样式注入类标签（script/link/style/form 等仍拒绝）。
+const ALLOWED_RAW_TAGS = new Set([
+  'video', 'source', 'iframe', 'pre', 'code', 'details', 'summary',
+  'div', 'span', 'br', 'hr', 'a', 'p', 'ul', 'ol', 'li', 'b', 'i', 'em', 'strong',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'figure', 'figcaption', 'img',
+  'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article', 'header', 'footer',
+]);
+
 function rejectNonWhitelistedHtml(text) {
   for (const [i, fenced] of text.split(/(```[\s\S]*?```)/).entries()) {
     if (i % 2 === 1) continue;
     for (const [j, span] of fenced.split(/(`[^`\r\n]*`)/).entries()) {
       if (j % 2 === 1) continue;
-      const tags = span.match(/<\/?([a-zA-Z][\w-]*)\b[^>]*>/g) ?? [];
+      const tags = span.match(/<\/?[a-zA-Z][\w-]*[^\r\n>]*>/g) ?? [];
       for (const tag of tags) {
-        const name = tag.match(/^<\/?([a-zA-Z][\w-]*)/)[1].toLowerCase();
+        // <https://...> 自动链接、<<EOF、<Project Access Token> 等不是 HTML 标签
+        if (/^<?<?https?:/i.test(tag) || tag.startsWith('<<')) continue;
+        // <Project Access Token> / <Jenkins-Controller 地址>：标签名后是空格分隔的词、
+        // 没有 = 或 / 属性语法 → 文本占位符，不是 HTML 标签。
+        const inner = tag.replace(/^<\/?/, '').replace(/>$/, '');
+        if (/^[a-zA-Z][\w-]*\s+/.test(inner) && !/[=/]/.test(inner)) continue;
+        const m = tag.match(/^<\/?([a-zA-Z][\w-]*)/);
+        if (!m) continue;
+        const name = m[1].toLowerCase();
         if (!ALLOWED_RAW_TAGS.has(name)) {
-          throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：仅放行 video/source，其余需人工确认）`);
+          throw new Error(`非白名单原始 HTML: ${tag}（设计 §4.2：需人工确认）`);
         }
       }
     }

@@ -129,14 +129,28 @@ test('代码块内的 <link>/<script> 示例不被剥离（```html 的 preconnec
   assert.match(out, /正文后一段/);
 });
 
-test('非白名单原始 HTML（含裸 <link>/<script>/<div>）报错，不静默透传', () => {
+test('非白名单原始 HTML（裸 <link>/<script> 等）报错，不静默透传', () => {
   for (const input of [
     '<link rel="canonical" href="https://example.com/post/">\n\n正文',
     '<script defer src="https://example.com/app.js"></script>\n\n正文',
-    '<div class="room">\n内容\n</div>',
+    '<style>body{color:red}</style>\n\n正文',
+    '<form action="x"></form>\n\n正文',
   ]) {
     assert.throws(() => transform(input), /非白名单原始 HTML/);
   }
+});
+
+test('<div 架构卡片/<details> 放行，<https://> 自动链接与 <占位符> 不误判', () => {
+  const out = transform([
+    '<div class="arch-diagram"><div class="node">节点</div></div>',
+    '<details><summary>展开</summary>内容</details>',
+    '参考：<https://developer.android.com/media/media3/exoplayer>',
+    '术语 <Project Access Token> 与 heredoc <<EOF 都是文本。',
+  ].join('\n'));
+  assert.match(out, /<div class="arch-diagram">/);
+  assert.match(out, /<details><summary>展开<\/summary>内容<\/details>/);
+  assert.match(out, /<https:\/\/developer\.android\.com\/media\/media3\/exoplayer>/);
+  assert.match(out, /<Project Access Token>/);
 });
 
 test('<video> 降级不报错，代码块/行内代码里的 HTML 片段仍原样保留', () => {
