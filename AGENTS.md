@@ -69,3 +69,13 @@ tags: ["踩坑", "构建"]
 - `kb.db` 是被 Git 忽略的本地生成物，索引纳入范围不按 `draft` 过滤，草稿也可被经验检索使用。已安装且生效的 `post-commit` 在 commit 后重建，`post-merge` 在合并后重建（包括产生合并或快进的 pull）。仅 fetch、push、无需更新的 pull 或 rebase 路径不保证触发这些钩子。
 - 钩子未安装、被 `core.hooksPath` 改道，或尚未 commit 时，执行 `python3 "$KB_HOME/scripts/kb.py" build`。已有索引不会在每次 search 时自动刷新；缺失时才自动构建。钩子为避免阻断 Git 会忽略构建失败，commit 后仍需检索新文章确认命中。
 - 索引更新回归：`python3 -m unittest discover -s scripts -p test_kb.py`，覆盖已索引草稿修改、移出纳入范围以及真实 commit 钩子；不要仅用空数据库首建成功判断增量更新可用。
+
+## 知乎发布（syndicate 远端命令）
+
+远端命令（`draft` / `publish` / `adopt` / `status` 联网回读）经 Safari WebDriver 操作知乎网页编辑器，`select` / `preview` / `status --check` 是纯本地操作、不在此列。
+
+- **三个运行期前置条件**（缺一即失败，README 与源码注释均未写全）：① Safari 设置 → 开发者 → 打开「允许远程自动化」，否则建 session 报 `WebDriverErrorDomain Code=6`；② 编辑页必须保持在 Safari 前台（`document.visibilityState === 'visible'`），否则等待就绪超时；③ 登录必须发生在工具自己弹出的那个 Safari 窗口，在别处登录不算——工具窗口读回仍是登录页、正文 shape 全 0。
+- **遇到模糊错误先停手目视核对**：「回读/编辑稿与预览不一致」「编辑页未就绪」这类报错可能是误报（草稿其实已写好）。先记录草稿 ID 与报错原文，请用户在目标平台看编辑器截图确认真实状态；不要反复重跑命令、更不要连开多个诊断会话。
+- **诊断脚本必须成对 `create_tab` / `close_tab`**：收尾时清理残留的 `safaridriver --mcp` 进程和多余标签页，别只开不关。
+- **中断恢复看 `draft_id` 不看 `phase`**：状态文件 `phase=creating` 时，若 `draft_id` 非空说明草稿已真实建立，绝不回退成 `selected` 重跑（会重复建草稿），直接重跑 `draft` 复用原草稿或 `adopt` 认领；仅当 `draft_id` 为空且产物全空才回退 `selected`。重跑前确认操作锁里的 PID 已死再删锁；文章在 preview 之后改过必须重新 `preview`，否则哈希不匹配被拦。
+- **`draft` 只建私有草稿，`publish --yes` 才公开发布**：正式发布须用户看过草稿真实渲染并明确授权，不要代为发布。
