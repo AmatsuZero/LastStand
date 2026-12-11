@@ -1,7 +1,7 @@
 ---
 title: "Swift 消费 KMP Raw HTTP：验证 Result 装箱与 Darwin 超时"
 description: "Swift 接入共享网络库时，响应装箱、总请求超时与空闲超时会影响迁移行为。通过固定制品和回环对照定位边界，并用原始字节回归验证响应编码与自定义媒体类型的兼容路径。"
-date: 2026-12-08T15:40:00+08:00
+date: 2026-12-11T20:04:50+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["KotlinMultiplatform", "XCFramework", "迁移", "踩坑", "原创"]
@@ -70,6 +70,8 @@ Ktor 3.5.1 的 Darwin 引擎将请求的 `socketTimeoutMillis` 转为秒并赋�
 ## 预签名 PUT 的二进制正文和调试日志
 
 预签名 PUT 需要传递任意二进制正文，并完整保留调用方提供的签名头、URL 查询串和响应 ETag。既有 String 请求正文继续使用 UTF-8 编码。新增 iOS 入口以 `NSData` 接收已有内存数据，经 `ByteArrayContent` 发送，并复用已有的类型化字节响应、取消句柄和空闲超时处理。
+
+集成正式发布的 Shared XCFramework 时，Kotlin/Native 导出的 `NSData` 参数在 Swift 调用处映射为 `Data`，可空的 Kotlin 错误回调映射为 `Error?`。实现应以消费端实际导入的 Swift 声明为准，而不是只按 Kotlin 声明推断 Swift 签名。修正类型后，iOS 设备与模拟器 arm64 构建均通过。
 
 锁定的 Ktor 3.5.1 源码中，`ByteArrayContent` 的 `contentType` 默认值为 `null`。回环服务器逐项记录请求方法、完整请求目标、Content-Type 的全部值和原始正文，验证省略类型时头集合为空，显式指定的类型及参数保持原值。普通业务默认头和业务拦截器同时注入哨兵值，服务端确认上传路径仅携带显式传入的应用头。
 
