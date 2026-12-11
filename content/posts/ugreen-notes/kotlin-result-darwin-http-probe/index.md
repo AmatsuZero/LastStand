@@ -49,6 +49,16 @@ Ktor 3.5.1 的 Darwin 引擎将请求的 `socketTimeoutMillis` 转为秒并赋�
 
 这些结果来自宿主的注入传输测试与共享库源码核对。本轮尚待真机 OTA 入口和目标服务环境验收，已有回环证据的适用范围仍按前文记录。
 
+## 共用 Raw 请求构造的修复
+
+后续把兼容处理移到共享库的共用 Raw 请求构造。原始 String 正文显式转换成 UTF-8 字节，用默认 `contentType = null` 的 Ktor `ByteArrayContent` 发送，沿用请求头中的媒体类型。正文存在且调用者省略 Content-Type 时，继续补 `application/json`。正文为空字符串时仍按存在正文处理。
+
+正文载体改变后，SID 拦截器原先仅识别 String、CharSequence 和 TextContent，无法从 ByteArrayContent 读取明文。为 SID 明文提取补充字节载体分支后，再使用原来的 JSON 替换方法发出加密 envelope。typed JSON 请求和加密替换继续明确设置 JSON 媒体类型。
+
+新增 Swift/Darwin 回环共检查 20 组请求，分别使用文本响应和字节响应入口，覆盖 Content-Type 的大小写与参数、自定义类型、POST/PUT/PATCH/DELETE、无正文 GET/POST 和空字符串。旧实现有 14 组头值断言失败，修复后均通过，服务端逐字节核对 UTF-8 正文。SID 新用例也经历失败到通过，受影响模块的 30 项 iOS 测试全部通过。加上原有取消、HTTP 错误和超时对照，回环共取得 38 条观察。
+
+该验证使用本地构建的 CoreNetKit，两种 arm64 SDK 均完成 Swift 类型检查。公开请求参数仍为 String 正文，显式 charset 头随请求保留，正文沿用既有 UTF-8 编码契约。正式聚合制品发布和宿主消费验收继续单独记录，宿主兼容分流待消费新制品后移除。
+
 ## 小结
 
 跨语言 HTTP 迁移需要分别核对导出结果、超时语义、响应字节与正文媒体类型。固定制品的回环对照负责验证实际传输，宿主注入测试负责验证门面路由和完成回调契约，真机业务入口继续单独验收。
