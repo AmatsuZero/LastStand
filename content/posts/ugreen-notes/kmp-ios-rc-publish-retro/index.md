@@ -55,7 +55,7 @@ rc13 的第一波失败日志里有明显的 `connection reset by peer` 和 `EOF
 - **现象**：rc14 的发布作业双 slice 全部 `BUILD SUCCESSFUL`、`exit_code=0`，Podspec 生成与解析也成功，最后一步 `upload-package` 报 `HTTP 403 (expected 201 or 204)`。
 
 - **误判**：用「GET status 200 + PUT 任意路径 403」推出「账号没有写权限 / 密码轮换了但 CI 变量没更新」。
-- **真因**：我直接把返回体拉出来看，写着——`This instance of Nexus Repository Community Edition has exceeded its usage limit. New components can no longer be added.` 社区版实例用量已达上限，拒绝任何新 component。
+- **真因**：我直接把返回体拉出来看，写着——[`This instance of Nexus Repository Community Edition has exceeded its usage limit. New components can no longer be added.`](https://help.sonatype.com/en/usage-center.html) 社区版的上限是 4 万个组件或每天 10 万次请求，超限后不再接受新 component。
 - **判据**：GET 200 只证明认证有效，区分不了「账号权限不足」和「实例已达上限」。当任意路径的 PUT 都返回 403 时，先看返回体和实例用量，别直接归因到权限。
 
 ## 六、坑 4 的根因：额度被 404 空查吃掉
@@ -112,7 +112,7 @@ pod 'DeviceBleKit', device_setup_version, :source => device_setup_specs
 
 - 已经存进 Nexus 的开源插件和历史文件，只要客户端不再请求，就不再消耗每日额度。先改客户端路由止血，不必立刻删库；但按内容哈希分目录的发布路径每次都是新 component，历史版本仍要定期清理。
 - 同台构建机如果还跑 Android 宿主等其它工程，也要同步清重复仓、移除 `maven-public`、补白名单，并确认构建机的 `~/.gradle/caches` 与 `~/Library/Caches/CocoaPods` 持久化缓存生效。动态 `-SNAPSHOT` 依赖后续应固定为正式版或时间戳版本，减少 `maven-metadata.xml` 轮询。
-- 额度恢复（或管理员清理、扩容）后，**已经打好的 tag 不用重打**，直接 retry 失败的作业；rc 预发布版本发到 snapshots 仓是设计如此，别往改发布路径的方向排查。
+- 额度恢复（清理组件、把请求降回阈值，或由管理员扩容）后，**已经打好的 tag 不用重打**，直接 retry 失败的作业。rc 预发布版本发到 snapshots 仓是设计如此，别往改发布路径的方向排查。可用的几种做法见 Sonatype 的[用量恢复说明](https://www.sonatype.com/products/nexus-repository-community/how-to-restore-usage)。
 
 ## 七、坑 5：写进去了，正式地址还是 404
 
