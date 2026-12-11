@@ -2,7 +2,7 @@
 title: "JAVA_HOME 设为 17，任务里还是 21：分清 Gradle 的三个 JVM 与缓存目录"
 description: "设了 JAVA_HOME=17 任务里仍是 21：执行 JVM 由 daemon criteria 决定。用最小探针任务核对 Launcher、Daemon、任务内 JVM 与缓存目录。"
 date: 2026-11-23T14:21:20+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags: ["Gradle", "构建", "踩坑", "JDK", "原创"]
 ---

@@ -2,7 +2,7 @@
 title: "KMP iOS 发布 tag 的一波三折：从误判网络到 Nexus 额度用尽"
 description: "KMP 共享库 iOS 二进制 pod 从 rc13 连续失败到 rc14 卡在上传：模拟器 slice、链接 OOM、MR 验证方式、Nexus 额度与 404 空查，逐个复盘误判依据与可复用判据。"
 date: 2026-12-10T14:30:00+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags: ["踩坑", "故障", "构建", "CI/CD", "KotlinMultiplatform", "CocoaPods", "Gradle", "Nexus", "原创"]
 ---
