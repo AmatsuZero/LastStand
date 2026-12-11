@@ -25,6 +25,7 @@ MR 的 `branch_guard` job 几秒就失败，报「发现 1 处跨版本合入：
 
 ## 边界
 
+- 后续完善：把 status check 的 `protected_branch_ids` 扩到全部保护分支后，原本未挂 check 的 MR 会即时获得该 check（本项目实测：先前 `status_checks` 为空的 MR 随即出现 branch-guard，且随 job 上报变为 passed / pending）。但 label 仍只是审计留痕，覆盖分支不等于「打 label 即自动放行」。
 - 绕过路径合入的提交没有经过该流水线校验，必须如实说明。
 - 临时改动是项目级 / 分支级共享配置，影响该分支后续所有 MR；合入后立刻恢复并回读原值。
 - 对未挂 status check 的分支，flip + retry 无效；不要反复 retry，也不要误判为网络抖动。
