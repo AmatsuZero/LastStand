@@ -1,0 +1,13 @@
+<div class="social-icons" {{ with .align}}align="{{.}}" {{- end }}>
+    {{- range site.Params.socialIcons }}
+    {{- /* rss 走 feed 的 .RelPermalink：本地/线上各自正确，避免硬编码 host 或子路径 */}}
+    {{- $url := .url }}
+    {{- if eq .name "rss" }}
+        {{- with site.Home.OutputFormats.Get "RSS" }}{{ $url = .RelPermalink }}{{ end }}
+    {{- end }}
+    <a href="{{ trim $url " " | safeURL }}" target="_blank" rel="noopener noreferrer me"
+        title="{{ (.title | default .name) | title }}">
+        {{ partial "svg.html" . }}
+    </a>
+    {{- end }}
+</div>

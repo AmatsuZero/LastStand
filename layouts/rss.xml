@@ -61,9 +61,12 @@
       <pubDate>{{ .PublishDate.Format "Mon, 02 Jan 2006 15:04:05 -0700" | safeHTML }}</pubDate>
       {{- with $authorEmail }}<author>{{ . }}{{ with $authorName }} ({{ . }}){{ end }}</author>{{ end }}
       <guid>{{ .Permalink }}</guid>
-      <description>{{ with .Description | html }}{{ . }}{{ else }}{{ .Summary | html }}{{ end -}}</description>
+      {{- /* 清掉复制粘贴带入的 XML 1.0 非法控制字符（保留 \t \n \r），否则阅读器报 PCDATA invalid Char */}}
+      {{- $desc := .Description | default .Summary | replaceRE "[\u0000-\u0008\u000B\u000C\u000E-\u001F]" "" -}}
+      <description>{{ $desc | html }}</description>
       {{- if and site.Params.ShowFullTextinRSS .Content }}
-      <content:encoded>{{ (printf "<![CDATA[%s]]>" .Content) | safeHTML }}</content:encoded>
+      {{- $content := .Content | replaceRE "[\u0000-\u0008\u000B\u000C\u000E-\u001F]" "" -}}
+      <content:encoded>{{ (printf "<![CDATA[%s]]>" $content) | safeHTML }}</content:encoded>
       {{- end }}
     </item>
     {{- end }}

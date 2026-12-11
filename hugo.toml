@@ -52,6 +52,10 @@ url = 'https://t.me/AMATSUZERO'
 name = 'juejin'
 url = 'https://juejin.cn/user/835284566018023'
 
+[[params.socialIcons]]
+name = 'rss'
+title = 'RSS 订阅'
+
 [markup.goldmark.renderer]
 unsafe = true
 
