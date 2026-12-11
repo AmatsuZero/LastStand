@@ -1,9 +1,10 @@
 ---
 title: "Swift 消费 KMP Raw HTTP：验证 Result 装箱与 Darwin 超时"
+description: "Swift 接入共享网络库时，响应装箱、总请求超时与空闲超时会影响迁移行为。通过固定制品和回环对照定位边界，并用原始字节回归验证响应编码与自定义媒体类型的兼容路径。"
 date: 2026-12-08T15:40:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["KotlinMultiplatform", "XCFramework", "迁移", "踩坑"]
+tags: ["KotlinMultiplatform", "XCFramework", "迁移", "踩坑", "原创"]
 ---
 
 ## 现象
@@ -37,3 +38,17 @@ Ktor 3.5.1 的 Darwin 引擎将请求的 `socketTimeoutMillis` 转为秒并赋�
 被测 Shared 版本通过 `setJsonTextBody` 设置 Ktor `TextContent`，并将媒体类型设为 `ContentType.Application.Json`。回环以严格 UTF-8 解码原始字节，确认中文、空字符串、数字和空 JSON 对象 `{}` 均可正确读取。RFC 8259 第 8.1 节说明 JSON 文本的 UTF-8 编码，第 11 节的 `application/json` 注册没有定义 `charset` 参数。
 
 将回环断言改为校验实际媒体类型和 UTF-8 JSON 内容后，五个 POST 均返回 200，每条请求只收到一次。回环覆盖固定版本的客户端传输。若目标服务或网关约定了更严格的请求头格式，需在该环境单独验收。
+
+## Data 返回值的字节与媒体类型边界
+
+宿主的通用 GET/POST 门面允许调用者请求 `Data`，成功时交付完整 JSON envelope。迁移这类调用时，文本响应接口会增加字符集解码与重新编码的步骤，原始字节保真需要选择共享库的字节响应接口。
+
+本次回归向传输注入带 UTF-16 LE BOM 的合法 JSON，以及包含空白、中文和大整数的 UTF-8 envelope，断言最终返回的 `Data` 与输入逐字节相同。同时验证业务码检查、一次 token 刷新、底层错误、主队列回调和退出登录后的迟到响应处理。
+
+请求正文还受共享库的 `setJsonTextBody` 约束。存在 JSON 正文且显式指定自定义 `Content-Type` 的请求，需要继续使用宿主编码路径，避免媒体类型被覆盖。无正文的 GET/POST 可以携带自定义媒体类型进入字节响应路径。注入测试分别覆盖这两个分支，并验证 OTA 请求参数与旧编码器生成的 JSON 内容一致。
+
+这些结果来自宿主的注入传输测试与共享库源码核对。本轮尚待真机 OTA 入口和目标服务环境验收，已有回环证据的适用范围仍按前文记录。
+
+## 小结
+
+跨语言 HTTP 迁移需要分别核对导出结果、超时语义、响应字节与正文媒体类型。固定制品的回环对照负责验证实际传输，宿主注入测试负责验证门面路由和完成回调契约，真机业务入口继续单独验收。
