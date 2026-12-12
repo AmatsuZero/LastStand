@@ -1,0 +1,14 @@
+{
+  "name": "laststand-video-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.16.0" },
+  "bin": {
+    "video-studio": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "video-studio": "node src/cli.js"
+  }
+}

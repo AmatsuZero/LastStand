@@ -3,12 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.16.0" },
+  "engines": {
+    "node": ">=22.16.0"
+  },
   "workspaces": [
     "scripts/syndicate",
     "scripts/ecool",
     "scripts/ecool-experiences",
-    "scripts/ecool-topics"
+    "scripts/ecool-topics",
+    "scripts/video-studio"
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
