@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "id": "episode-02",
+  "title": "从赛事事件到导演脚本：规则先行，解说受控",
+  "scenes": [
+    {
+      "purpose": "从 Opta 网球赛事数据引出 3D 球场的驱动输入。",
+      "screenText": "驱动输入：Opta 网球事件流",
+      "narrationText": "球场要“演”起来，先要知道比赛实际发生了什么。第三篇文章把 Opta WTA 数据作为输入，说明赛事事件通过 API 获取。这里可以先展示一条条事件，再过渡到网球的一回合：后面的服务端处理不是看到一个事件就立刻导演，而是要等事件按比赛语义组织起来。",
+      "captions": [
+        {
+          "text": "项目使用 Opta WTA 网球数据作为赛事输入。",
+          "startMs": 0,
+          "endMs": 28000
+        },
+        {
+          "text": "事件需要经过服务端处理，才能变成可播放的 3D 脚本。",
+          "startMs": 28000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-01",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-02-scene-01",
+        "slideIndex": 1,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-three/index.md",
+          "heading": "3D球场项目 (三)",
+          "claimText": "腾讯体育采买了 Opta WTA 网球比赛的数据，我们可以通过 Opta 的 API 来获取数据。",
+          "sourceSha256": "bb7f4154d63519e1e950a9c6e458ad6411fe0ed84662da5fa5cc1f333c1ff03d"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "解释 PBP 以回合为单位批量到达，并需要明确的回合完成信号。",
+      "screenText": "不是一条事件一拍：先等 PointConfirmed",
+      "narrationText": "篮球 PBP 可以逐条投递，而文章描述的网球数据按 Point 聚合，在一个回合结束后批量下发。服务端把同一场比赛的事件放进缓冲队列，只有 PointConfirmed 才认为这个回合完成。这个确认点很重要：判罚、鹰眼或事件修订可能改变先前判断，过早播放就会增加撤回和回滚的复杂度。",
+      "captions": [
+        {
+          "text": "网球事件以 Point 批量下发。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "只有 21019 PointConfirmed 才视作回合结束。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "确认之前，判罚和事件修订仍可能改变判断。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-02",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-02-scene-02",
+        "slideIndex": 2,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-four/index.md",
+          "heading": "一、网球数据是怎么进来的",
+          "claimText": "Opta 在一个 Point（一个回合）结束之后才会一次性把这一拍涉及的所有事件下发，所以服务端也用了批量消费通道：",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        },
+        {
+          "path": "part-four/index.md",
+          "heading": "二、把若干 PBP 事件聚成一个\"回合\"",
+          "claimText": "**只有 21019 PointConfirmed 才视作回合结束**——不是任何\"看起来像得分\"的事件都能立刻翻篇。",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        },
+        {
+          "path": "part-four/index.md",
+          "heading": "二、把若干 PBP 事件聚成一个\"回合\"",
+          "claimText": "因为 Opta 会在判罚、鹰眼挑战、回收等场景**改写早先的事件**",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "突出线上脚本的确定性边界：由规则把完整 Point 转为可播放骨架，不依赖 LLM。",
+      "screenText": "脚本骨架由确定性规则生成",
+      "narrationText": "回合完成以后，系统才把一组事件转换为动画脚本。文章特别区分了早期 Demo 和线上实现：线上脚本骨架由确定性的 Go 代码生成，而不是让 LLM 决定球员动作或镜头。这样即使模型不可用，比赛事件仍能映射成稳定、可重复的播放结构。",
+      "captions": [
+        {
+          "text": "完整 Point 被转换成可驱动 3D 动画的脚本。",
+          "startMs": 0,
+          "endMs": 28000
+        },
+        {
+          "text": "线上版的脚本骨架由确定性 Go 代码生成，不依赖 LLM。",
+          "startMs": 28000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-03",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-02-scene-03",
+        "slideIndex": 3,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-four/index.md",
+          "heading": "三、确定性脚本层：导演 Agent 的\"骨架\"",
+          "claimText": "但**线上版的实现完全不用 LLM**，是确定性 Go 代码：",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        },
+        {
+          "path": "part-four/index.md",
+          "heading": "3.1 一个 Chapter 里有什么",
+          "claimText": "每个 Chapter 同时承载 **动作（ActionID）+ 镜头（Camera）+ 位置（Positions）+ 比分快照 （MatchState）+ 解说（Commentary）**——客户端拿到这个 Chapter 就足够独立播一段。",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "说明 LLM 被限制在短句解说接口，不接管动作、镜头和比分等脚本字段。",
+      "screenText": "LLM 只填短解说，不当整场导演",
+      "narrationText": "在确定性骨架之外，LLM 承担的是更窄的一层：生成一句简短解说。文章把输出压成只包含 commentary 的 JSON，并限制字数；原因是比赛节奏快，长句容易被下一拍打断，也更难和 TTS 时长对齐。结构化字段让下游解析简单，也把模型的自由度关在解说文本里。",
+      "captions": [
+        {
+          "text": "LLM 输出只有 commentary 字段的 JSON。",
+          "startMs": 0,
+          "endMs": 28000
+        },
+        {
+          "text": "解说限制为短句，便于跟上比赛节奏并对齐 TTS。",
+          "startMs": 28000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-04",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-02-scene-04",
+        "slideIndex": 4,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-four/index.md",
+          "heading": "4.1 强约束 JSON 输出",
+          "claimText": "禁 markdown 代码块、禁解释、禁评分、禁思考过程，字数 ≤15。",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "用冻结比分和失败兜底说明线上可靠性：异步解说不阻塞确定性动画。",
+      "screenText": "先冻结比分；LLM 失败也继续播放",
+      "narrationText": "最后一层是时序和失败恢复。文章记录了在调用 LLM 前就冻结比分快照，让模型解说和画面播放引用同一时刻的比分；若模型调用或解析失败，则使用按事件类型选择的兜底句。于是 LLM 提升表达，但不成为动画继续运行的前置条件。",
+      "captions": [
+        {
+          "text": "调用 LLM 之前先拍下冻结比分快照。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "模型失败或解析异常时，按事件类型使用兜底解说。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "球员动作继续播放，解说层可以恢复或降级。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-05",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-02-scene-05",
+        "slideIndex": 5,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-four/index.md",
+          "heading": "4.2 LLM 之前先 freeze 比分",
+          "claimText": "它是在调用 LLM **之前** 就已经从 `scoreBuilder.BuildMatchState` 拍下来的快照。",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        },
+        {
+          "path": "part-four/index.md",
+          "heading": "4.3 LLM 失败必有兜底",
+          "claimText": "线上版做了三件事：",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        },
+        {
+          "path": "part-four/index.md",
+          "heading": "4.3 LLM 失败必有兜底",
+          "claimText": "一句解说词，球员该挥拍还是挥拍。",
+          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+        }
+      ],
+      "durationMs": 60000
+    }
+  ]
+}

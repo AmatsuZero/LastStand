@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "id": "episode-01",
+  "title": "从问题定义到可运行球场：资产、引擎与集成",
+  "scenes": [
+    {
+      "purpose": "交代项目起点：在图文直播上播放固定 3D 动画，随后发现交互和内容供给都有限。",
+      "screenText": "起点：给图文直播加一段 3D 动画",
+      "narrationText": "项目最初不是要搭一整套 3D 直播。团队先想在图文直播的进球、得分等时刻插入固定动画；但视角和旋转等交互有限，而且每个球队都要单独准备模型和动画，内容生产也难以规模化。故事的第一步，是先把目标和制作成本摆到桌面上。",
+      "captions": [
+        {
+          "text": "最初计划是在进球、得分时播放固定 3D 动画。",
+          "startMs": 0,
+          "endMs": 28000
+        },
+        {
+          "text": "固定动画的交互有限；每个球队单独建模和做动画，也让供给难以扩展。",
+          "startMs": 28000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-01",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-01",
+        "slideIndex": 1,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "最初我们计划在图文直播的基础上做一个增强，在特定情境下，如进球、得分等场景下，播放一个固定的 3D 动画。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "谁来制作这些动画？我们没有 3D 资产库——每个球队都要单独建模、单独做动画，设计团队撑不住；",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "说明目标从局部动画升级为由自然语言或赛事事件驱动的端到端 3D 内容系统。",
+      "screenText": "目标扩展：从动画点缀到直播替代",
+      "narrationText": "当固定动画无法支撑内容的丰富度，项目的目标也随之扩大。文章提出的方向，是把图文直播做成可替代方案：输入自然语言描述，或网球 Opta 事件数据，再组织出剧本、角色与场景模型，以及包含镜头、动作和交互的展示。这里讲的是项目设定的目标，不把目标误说成一次输入就自动完成的能力。",
+      "captions": [
+        {
+          "text": "项目目标被扩大：构建图文直播的替代方案。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "输入可以是自然语言，也可以是标准化的网球事件数据。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "完整输出还要包含角色、场景、镜头、动作和交互。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-02",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-02",
+        "slideIndex": 2,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "我们决定扩展一下这个项目，不再是图文项目的一个增强项目，而是构建一个图文直播的平替：",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "实现输入一段自然语言文本描述（如剧情、场景、动作、情感等），或标准序列化的 event 数据（如网球 opta 数据），自动生成对应的 3D 动画内容，包括：剧本情节、3D 角色与场景模型，以及带有镜头、动作与交互，可在客户端高性能展示的完整动画展示；",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "展示角色资产和动作资产的制作路径，并说明生成模型仍需人工关注的细节。",
+      "screenText": "资产链：模型生成 → 骨骼绑定 → 动作库",
+      "narrationText": "有了目标，下一步是把虚拟球员做出来。文章记录了使用混元 3D 生成球员模型，再借助 Mixamo 一类的骨骼动画资源来准备动作的路径；但生成资产并不等于成品，单图还原度、手部和面部骨骼等细节仍有限。画面可以把模型、骨骼和动作拆成连续几层，强调这是一条需要逐步修整的资产管线。",
+      "captions": [
+        {
+          "text": "球员模型可由混元 3D 流水线生成。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "可绑定骨骼后，再接入现成动作资源。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "单图还原度与手部、面部骨骼仍是限制。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-03",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-03",
+        "slideIndex": 3,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "人物模型部分",
+          "claimText": "我们选择了腾讯自家的[混元3D](https://hunyuan-3d.woa.com/)，同样支持线上搭建流水线，多图最多支持上传 8 张图片，也支持指定面数、纹理等等：",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "动作资产",
+          "claimText": "现在我们使用混元 3D 生成的球员模型，实际上是可以绑定骨骼的。现在已经有一些提供骨骼动画的网站，例如 Adobe 的 [Mixamo](https://www.mixamo.com/#/)，就提供大量的动作动画供我们下载。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "人物模型部分",
+          "claimText": "生成的骨骼精细度不够，手部、面部的骨骼混元 3D 目前是没有的；",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "讲清引擎能力和跨平台诉求如何把方案带向 Cocos，而不是孤立比较引擎名称。",
+      "screenText": "引擎选择看能力、平台和落地成本",
+      "narrationText": "球场和球员模型需要一个能承接渲染、运动与 3D 场景的运行时。文章把 Cocos Creator 放进已有的视频弹幕引擎里考察，列出图形渲染、物理、粒子、3D 和光照等能力，也强调跨平台开发、少量业务适配和动态更新的价值。选型的关键不是追逐单项画质，而是让引擎能力接进现有产品。",
+      "captions": [
+        {
+          "text": "Cocos Creator 提供图形、运动、物理、粒子、3D 与光照能力。",
+          "startMs": 0,
+          "endMs": 28000
+        },
+        {
+          "text": "跨平台和已有工程的接入方式，同样影响选型。",
+          "startMs": 28000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-04",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-04",
+        "slideIndex": 4,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-two/index.md",
+          "heading": "视频弹幕引擎",
+          "claimText": "支持完善的图形渲染、运动、物理、粒子、3D、光照等游戏引擎能力",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-two/index.md",
+          "heading": "视频弹幕引擎",
+          "claimText": "框架迭代几乎都用 Cocos Creator 开发，只有数据上报、客户端交互等少量业务需要做适配，极大节省了人力；",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "3D 引擎方案",
+          "claimText": "我们也调研了其他团队的方案，像是手 Q 那边使用的虚幻方案，但考虑到包体积、授权成本、学习成本与项目期限，我们放弃了 UE 和 Unity，转而寻找不增加包体积、又能快速上手的方案。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "以第一个工程阻碍收尾：独立 Cocos 产物无法直接并入既有 MagicDanmaku 工程。",
+      "screenText": "第一个集成坑：入口重名，资源路径固定",
+      "narrationText": "方案确定后，团队先新建 Cocos 项目，再尝试把打包后的 JavaScript 和 assets 拿进主工程复用。真正的阻碍很快出现：新项目的 main.js 与主工程已有入口同名，而且 iOS 资源路径固定在 assets/CocosFiles。于是“把产物拷过去”并不够，必须先理解旧引擎的启动和生命周期。",
+      "captions": [
+        {
+          "text": "最初尝试把独立 Cocos 项目的 JS 与 assets 放进主工程。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "main.js 入口重名，iOS 资源路径也固定在 assets/CocosFiles。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "下一步必须梳理既有引擎的启动和生命周期。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-05",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-05",
+        "slideIndex": 5,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "我们起初新建一个 Cocos 项目来进行开发，计划是仅拿出打包工程的 JS 及 assets 部分拿到主工程，复用已有逻辑来进行加载。",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "可以看到，产物里有一个 `main.js` 文件，这里就是游戏的入口函数文件。前面提到了，主工程已经有了 MagicDanmaku 的相关资源，也就有同名的 `main.js` 入口。",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        }
+      ],
+      "durationMs": 60000
+    }
+  ]
+}

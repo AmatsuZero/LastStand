@@ -4,6 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CliError } from './errors.js';
 import { loadProject, validateProject } from './project.js';
+import { loadEpisode, validateEpisode } from './episode.js';
+import { loadAssetManifest, validateAssets } from './assets.js';
 import { resolveRepoPath } from './paths.js';
 
 const usage = `Usage: video-studio <command>
@@ -30,7 +32,20 @@ export async function main(argv = process.argv.slice(2), io = process) {
       for (const item of diagnostics) io.stderr.write(`${item.field}: ${item.message}\n`);
       return 1;
     }
-    io.stdout.write(`Project ${project.id} is valid.\n`);
+
+    const assets = loadAssetManifest(projectDir);
+    const episodes = project.episodes.map(({ id }) => loadEpisode(projectDir, id));
+    for (const episode of episodes) {
+      diagnostics.push(...validateEpisode(project, episode, { repoRoot, assets }));
+    }
+    diagnostics.push(...validateAssets(project, assets, { repoRoot, episodes }));
+    if (diagnostics.length > 0) {
+      for (const item of diagnostics) io.stderr.write(`${item.field}: ${item.message}\n`);
+      return 1;
+    }
+
+    const plannedAssets = assets.assets.filter(({ status }) => status === 'planned').length;
+    io.stdout.write(`Project ${project.id} is valid: ${episodes.length} episodes, ${plannedAssets} planned assets.\n`);
     return 0;
   }
 

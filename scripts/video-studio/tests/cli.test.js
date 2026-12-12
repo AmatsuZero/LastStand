@@ -50,3 +50,13 @@ test('CliError preserves a stable error code and exit status', async () => {
   assert.equal(error.code, 'INVALID_PROJECT');
   assert.equal(error.exitCode, 2);
 });
+
+test('project validation checks every configured episode and reports planned media explicitly', () => {
+  const result = runNode([cliPath, 'project', 'validate', 'cocostennis']);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^Project cocostennis is valid:/m);
+  assert.match(result.stdout, /3 episodes/);
+  assert.match(result.stdout, /planned/);
+  assert.match(result.stdout, /assets/);
+});

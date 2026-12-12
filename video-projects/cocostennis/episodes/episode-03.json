@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "id": "episode-03",
+  "title": "从客户端队列到性能收敛：让整场比赛稳定跑起来",
+  "scenes": [
+    {
+      "purpose": "解释客户端通过拆包和分阶段加载尽早显示首帧，再加载其余资源。",
+      "screenText": "先出首帧，再补齐全量资源",
+      "narrationText": "拿到脚本还不够，客户端还要把模型、动作、音频和观众资源准备好。第五篇和第六篇记录了将资源拆成多个子包、按优先级加载，并在首帧可见后于后台继续加载与绑定。文章给出的线上口径是首屏从 1.5 秒降到 500 毫秒；这里要把“首帧可见”和“全部资源就绪”作为两条不同时间线来讲。",
+      "captions": [
+        {
+          "text": "球员、动画、音频和观众资源拆成独立子包。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "首帧渲染后，剩余子包在后台继续加载。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "文章报告首屏时间从 1.5 秒降到 500 毫秒。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-01",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-03-scene-01",
+        "slideIndex": 1,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-five/index.md",
+          "heading": "2.0 资源拆包 + 分阶段加载（方案演进）",
+          "claimText": "把球员/动画/音频/观众拆成 4 个独立子包（`tennis-player`、`tennis-animation`、`tennis-audio`、`tennis-audience`）；",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        },
+        {
+          "path": "part-five/index.md",
+          "heading": "2.0 资源拆包 + 分阶段加载（方案演进）",
+          "claimText": "按线上统计口径，拆包 + 分阶段加载把首屏加载从 **1.5s 降到 500ms**，约 **67%** 提升。",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "呈现服务端脚本从 Native 和 JSBridge 进入 DataManager，再按序进入播放器的路径。",
+      "screenText": "数据流：服务端 → Native → JSBridge → DataManager",
+      "narrationText": "比赛脚本跨过服务端和客户端边界后，先经过 Native 容器，再通过 JSBridge 交给 Cocos 的 DataManager。DataManager 接收补全脚本、完整回合、占位回合和全局指令，整理成按序队列；ScenePlayer 再从队列读取事件交给 GameController。这个路径让服务端消息节奏和场景播放节奏解耦。",
+      "captions": [
+        {
+          "text": "服务端 JSON 先经过 Native 容器。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "再由 JSBridge 送到 DataManager.receiveRawData。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "按序队列连接 DataManager、ScenePlayer 与 GameController。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-02",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-03-scene-02",
+        "slideIndex": 2,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-five/index.md",
+          "heading": "2.1 数据流：DataManager → ScenePlayer → GameController",
+          "claimText": "进 Cocos 之前先经过 Native 容器，再通过 JSBridge 传给 `DataManager.receiveRawData()`。",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        },
+        {
+          "path": "part-five/index.md",
+          "heading": "2.1 数据流：DataManager → ScenePlayer → GameController",
+          "claimText": "四路输入最终统一塞进一个 **按 `seq` 升序的队列**——`ROUND` 项和 `COMMAND` 项混排。",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "讲解 GameController 和 Handler 的职责分离：状态推进与具体动作执行分开。",
+      "screenText": "GameController 协调，Handler 执行动作",
+      "narrationText": "进入一段 Chapter 后，客户端不会把所有业务塞进同一个大函数。GameController 作为状态机宿主和协调者，负责决定下一步；Handler 承担真正的业务动作，例如调球员控制器让角色移动，或调球轨迹控制器播放飞行。职责拆开后，状态转换和单步执行都更容易定位与扩展。",
+      "captions": [
+        {
+          "text": "GameController 承载状态机并协调播放。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "Handler 执行具体步骤，驱动球员和球轨迹。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "把“决定下一步”和“完成这一步”分开。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-03",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-03-scene-03",
+        "slideIndex": 3,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-five/index.md",
+          "heading": "2.2 GameController：状态机宿主 + 协调者",
+          "claimText": "GameController：状态机宿主 + 协调者",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        },
+        {
+          "path": "part-five/index.md",
+          "heading": "2.3 Handler：每一步的真正业务执行者",
+          "claimText": "Handler 里才会真的调 `QSPlayerController` 让球员跑、调 `QSBallTraceController` 让球飞。",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "说明 Cocos 播放器通过 iOS 容器接入 SwiftUI，Broker 将底层回调汇总成业务事件。",
+      "screenText": "iOS 接入：Cocos Player ↔ Broker ↔ SwiftUI",
+      "narrationText": "播放器嵌入 iOS 后，还要穿过 SwiftUI 和 UIKit 的边界。文章展示用 UIViewControllerRepresentable 承载 Cocos 视图，并由业务层的控制器负责生命周期；另一侧用事件 Broker 把传统 delegate 转为 SwiftUI 可订阅的 Publisher。这样数据能下发到引擎，场景加载与播放事件也能回到业务界面。",
+      "captions": [
+        {
+          "text": "UIViewControllerRepresentable 把 UIKit 容器放进 SwiftUI。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "事件 Broker 将 delegate 回调转成 Publisher。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "同一条桥接链路也负责向 Cocos 下发业务事件。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-04",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-03-scene-04",
+        "slideIndex": 4,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-five/index.md",
+          "heading": "4.2 SwiftUI 容器：UIViewControllerRepresentable[^uiviewcontrollerrepresentable]",
+          "claimText": "`UIViewControllerRepresentable`",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        },
+        {
+          "path": "part-five/index.md",
+          "heading": "4.4 Broker 事件中枢：用 Combine 把 delegate 拉平成 Publisher[^publisher]",
+          "claimText": "`QS3DCourtEventBroker` 同时实现 `QS3DCourtViewControllerDelegate` 和 `ObservableObject`——往上是 SwiftUI 友好的 `Publisher`，往下是传统的 OC delegate：",
+          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+        }
+      ],
+      "durationMs": 60000
+    },
+    {
+      "purpose": "用观众与球场的优化数据收束全系列，展示资源取舍如何换来更低 DrawCall。",
+      "screenText": "性能收敛：观众合批，球场材质从 4 次到 1 次",
+      "narrationText": "最后回到渲染预算。约两百名观众若各自带骨骼蒙皮和材质，DrawCall 会迅速增加；团队把动作烘焙到 VAT 纹理，并用 GPU Instancing 合批。球场则通过图集和材质合并，把四个材质槽压到一个。文章的收益表报告观众 DrawCall 从约 200 降到不超过 8，球场从 4 降到 1；这是针对具体场景的工程取舍。",
+      "captions": [
+        {
+          "text": "VAT + GPU Instancing 让观众实例可以合批。",
+          "startMs": 0,
+          "endMs": 20000
+        },
+        {
+          "text": "球场图集与材质合并：DrawCall 从 4 降到 1。",
+          "startMs": 20000,
+          "endMs": 40000
+        },
+        {
+          "text": "文章报告观众 DrawCall 从约 200 降到不超过 8。",
+          "startMs": 40000,
+          "endMs": 60000
+        }
+      ],
+      "id": "scene-05",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-03-scene-05",
+        "slideIndex": 5,
+        "pptxSha256": null,
+        "exportSha256": null,
+        "status": "planned"
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-six/index.md",
+          "heading": "六、VAT[^vat] + GPU Instancing[^gpu-instancing]：观众席",
+          "claimText": "VAT（Vertex Animation Texture）是把骨骼动画\"烘焙\"成两张纹理（位置图 + 法线图）、在顶点着色器里采样还原顶点位置的技术——它把\"骨骼蒙皮 + 关节矩阵插值\"换成一次纹理采样，代价是失去骨骼控制能力，但获得了 **GPU Instancing** 的资格：",
+          "sourceSha256": "bede147de7562521b3476457e186644711c010f0cdf9e76c6662013a58b9ae02"
+        },
+        {
+          "path": "part-six/index.md",
+          "heading": "七、球场材质合并（`6e962ea0`）",
+          "claimText": "**DrawCall 从 4 降到 1**。",
+          "sourceSha256": "bede147de7562521b3476457e186644711c010f0cdf9e76c6662013a58b9ae02"
+        },
+        {
+          "path": "part-six/index.md",
+          "heading": "十三、性能优化收益对照",
+          "claimText": "观众 DrawCall: ~200 → ≤8",
+          "sourceSha256": "bede147de7562521b3476457e186644711c010f0cdf9e76c6662013a58b9ae02"
+        }
+      ],
+      "durationMs": 60000
+    }
+  ]
+}
