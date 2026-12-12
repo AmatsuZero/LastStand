@@ -1,7 +1,7 @@
 ---
 title: "iOS 原始 HTTP async 门面的取消边界"
-description: "iOS 原始 HTTP 请求迁到 KMP 传输时，Swift Task 与网络句柄各有生命周期。记录旧 async API 的回调合同、页面请求的显式取消，以及 401 共享刷新的所有权边界。"
-date: 2026-12-11T10:39:42+08:00
+description: "iOS 原始 HTTP 迁到 KMP 后，Swift Task 与传输句柄各有生命周期。记录 async 回调、页面请求取消、401 共享刷新和 Raw PUT completion 的线程边界。"
+date: 2026-12-12T08:53:50+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["Swift", "KotlinMultiplatform", "迁移", "踩坑", "构建", "原创"]
@@ -52,6 +52,14 @@ UHNetwork 与 Moya 请求句柄都适配为 `() -> Void` 取消闭包。这个�
 最终完整传输回归为 111 项通过、0 失败、0 跳过，其中本批新增 19 项覆盖通知配置读取与保存、回调队列、刷新头、同步重试和取消边界。宿主全量模拟器测试为 1,760 项通过、12 项跳过、0 项失败。
 
 这组证据来自注入传输的宿主模拟器测试。登出清理只拥有当前业务请求的传输句柄，共享 token 刷新的生命周期继续由 manager 管理。通知设置页面的真实设备业务验收仍需单独执行。
+
+## Raw PUT completion 的线程约定
+
+UHNetwork 0.3.0 的 Swift `sendRawPut` 将 completion 直接交给 Shared。Shared 1.12.0.rc23 的 `startIosRawPut` 复用 `startIosRawBytes` 的交换逻辑，公开合同明确 completion 可能运行在线程未指定的上下文。Kotlin 实现以 `Dispatchers.IO` 启动协程，但调用方应依赖公开合同，不绑定当前 dispatcher 的线程行为。
+
+宿主服务需要特定回调队列时，应在 Swift 门面明确切换。`UGUserService.uploadFileToSignedUrl` 在 completion 前切到主队列，`UGHttpService.uploadFile` 和 `UGSystemFileUploadService.uploadPartToURL` 保留直接回调。迁移审查应按每个门面已有的队列合同逐一核对。需要业务取消时，应保留返回的 `UHNetworkCall` 并由请求所有者调用取消。
+
+这条边界由 Shared `ios/1.12.0.rc23` 的 API 注释与实现确认。宿主模拟器 XCTest 为 1,870 项通过、12 项跳过、0 项失败，改动入口未增加线程保证。
 
 ## 小结
 
