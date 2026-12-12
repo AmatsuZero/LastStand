@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "cocostennis",
+  "title": "CocosTennis：从 0 到 1 搭建 3D 网球场景",
+  "sourceRoot": "content/posts/CocosTennis",
+  "episodes": [
+    {
+      "id": "episode-01",
+      "title": "从空场地到可用球场：选型、建模与资产准备",
+      "sourcePaths": ["part-one/index.md", "part-two/index.md"]
+    },
+    {
+      "id": "episode-02",
+      "title": "从比赛事件到导演脚本：把网球规则变成演出",
+      "sourcePaths": ["part-three/index.md", "part-four/index.md"]
+    },
+    {
+      "id": "episode-03",
+      "title": "从客户端调度到稳定渲染：交付一场 3D 比赛",
+      "sourcePaths": ["part-five/index.md", "part-six/index.md"]
+    }
+  ],
+  "defaults": {
+    "width": 1080,
+    "height": 1920,
+    "targetDurationMs": 300000
+  }
+}

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CliError } from './errors.js';
+import { loadProject, validateProject } from './project.js';
+import { resolveRepoPath } from './paths.js';
 
 const usage = `Usage: video-studio <command>
 
@@ -20,8 +22,16 @@ export async function main(argv = process.argv.slice(2), io = process) {
   }
 
   if (command === 'project' && subcommand === 'validate' && argv.length === 3) {
-    io.stderr.write('Project validation is not available yet.\n');
-    return 2;
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+    const projectDir = resolveRepoPath(repoRoot, `video-projects/${argv[2]}`);
+    const project = loadProject(projectDir);
+    const diagnostics = validateProject(project, { repoRoot });
+    if (diagnostics.length > 0) {
+      for (const item of diagnostics) io.stderr.write(`${item.field}: ${item.message}\n`);
+      return 1;
+    }
+    io.stdout.write(`Project ${project.id} is valid.\n`);
+    return 0;
   }
 
   io.stderr.write(usage);
