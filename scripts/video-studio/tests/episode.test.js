@@ -108,6 +108,18 @@ test('loads a versioned episode and validates its source-backed scene', () => {
   });
 });
 
+test('requires the cited excerpt to belong to the referenced article section', () => {
+  assert.equal(typeof episodeApi.validateEpisode, 'function', episodeApi.importError?.message);
+  withTempRepo((root) => {
+    const { project, episode, assets } = fixtures(root);
+    episode.scenes[0].sourceRefs[0].heading = 'Next section';
+
+    const diagnostics = episodeApi.validateEpisode(project, episode, { repoRoot: root, assets });
+
+    assert.ok(codes(diagnostics).includes('SOURCE_CLAIM_OUTSIDE_HEADING'));
+  });
+});
+
 test('reports duplicate and missing scene ids with project, episode, and scene location', () => {
   assert.equal(typeof episodeApi.validateEpisode, 'function', episodeApi.importError?.message);
   withTempRepo((root) => {
@@ -181,6 +193,7 @@ test('detects missing asset keys, changed source files, missing files, and missi
 
     const missingFile = structuredClone(episode);
     missingFile.scenes[0].sourceRefs[0].path = 'part-one/missing.md';
+    project.episodes[0].sourcePaths.push('part-one/missing.md');
     diagnostics = episodeApi.validateEpisode(project, missingFile, { repoRoot: root, assets });
     assert.ok(codes(diagnostics).includes('SOURCE_NOT_FOUND'));
 
@@ -229,6 +242,33 @@ test('accepts the front matter title as an article anchor when the source has no
     };
 
     assert.deepEqual(episodeApi.validateEpisode(project, episode, { repoRoot: root, assets }), []);
+  });
+});
+
+test('does not treat front matter titles or fenced headings as Markdown section anchors', () => {
+  assert.equal(typeof episodeApi.validateEpisode, 'function', episodeApi.importError?.message);
+  withTempRepo((root) => {
+    const { project, episode, assets } = fixtures(root);
+    const source = `+++\ntitle = 'Demo article'\n+++\n\n\`\`\`md\n## Intro\n\`\`\`\n\nA useful fact is documented here.\n`;
+    writeFileSync(path.join(root, project.sourceRoot, sourcePath), source);
+    episode.scenes[0].sourceRefs[0].heading = 'Intro';
+    episode.scenes[0].sourceRefs[0].sourceSha256 = sha256(source);
+
+    const diagnostics = episodeApi.validateEpisode(project, episode, { repoRoot: root, assets });
+
+    assert.ok(codes(diagnostics).includes('SOURCE_HEADING_NOT_FOUND'));
+  });
+});
+
+test('rejects source path traversal before resolving an article path', () => {
+  assert.equal(typeof episodeApi.validateEpisode, 'function', episodeApi.importError?.message);
+  withTempRepo((root) => {
+    const { project, episode, assets } = fixtures(root);
+    episode.scenes[0].sourceRefs[0].path = '../demo/part-one/index.md';
+
+    const diagnostics = episodeApi.validateEpisode(project, episode, { repoRoot: root, assets });
+
+    assert.ok(codes(diagnostics).includes('SOURCE_PATH_OUTSIDE_REPO'));
   });
 });
 

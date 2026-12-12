@@ -44,19 +44,69 @@ export function loadEpisode(projectDir, episodeId) {
   return readJson(path.join(projectDir, 'episodes', `${episodeId}.json`), 'Episode manifest');
 }
 
-function parseFrontMatterTitle(contents) {
-  const match = contents.match(/^\s*(\+\+\+|---)\s*\r?\n([\s\S]*?)\r?\n\1\s*(?:\r?\n|$)/);
-  if (!match) return null;
-  const titleLine = match[2].split(/\r?\n/).find((line) => /^\s*title\s*[:=]\s*/.test(line));
-  if (!titleLine) return null;
-  const value = titleLine.replace(/^\s*title\s*[:=]\s*/, '').trim();
-  const quoted = value.match(/^(?:"([\s\S]*)"|'([\s\S]*)')$/);
-  return quoted ? quoted[1] ?? quoted[2] : value;
+function parseArticle(contents) {
+  const normalized = contents.replace(/\r\n?/g, '\n');
+  const frontMatter = normalized.match(/^\s*(\+\+\+|---)\s*\n([\s\S]*?)\n\1\s*(?:\n|$)/);
+  const titleLine = frontMatter?.[2].split('\n').find((line) => /^\s*title\s*[:=]\s*/.test(line));
+  let title = null;
+  if (titleLine) {
+    const value = titleLine.replace(/^\s*title\s*[:=]\s*/, '').trim();
+    const quoted = value.match(/^(?:"([\s\S]*)"|'([\s\S]*)')$/);
+    title = quoted ? quoted[1] ?? quoted[2] : value;
+  }
+
+  const body = frontMatter ? normalized.slice(frontMatter[0].length) : normalized;
+  const lines = body.split('\n');
+  const headings = [];
+  let fence = null;
+
+  for (const [lineIndex, line] of lines.entries()) {
+    const fenceLine = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      if (fenceLine && fenceLine[1][0] === fence.character && fenceLine[1].length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    if (fenceLine) {
+      fence = { character: fenceLine[1][0], length: fenceLine[1].length };
+      continue;
+    }
+
+    const heading = line.match(/^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/);
+    if (heading) headings.push({ level: heading[1].length, text: heading[2].trim(), lineIndex });
+  }
+
+  const sections = headings.map((heading, index) => {
+    const nextSection = headings.slice(index + 1).find(({ level }) => level <= heading.level);
+    return {
+      heading: heading.text,
+      content: lines.slice(heading.lineIndex + 1, nextSection?.lineIndex ?? lines.length).join('\n'),
+    };
+  });
+
+  return { body, title, sections };
 }
 
-function hasHeading(contents, expected) {
-  const headings = [...contents.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)].map((match) => match[1].trim());
-  return headings.includes(expected) || parseFrontMatterTitle(contents) === expected;
+function isSafeSourcePath(relativePath) {
+  return typeof relativePath === 'string'
+    && relativePath.length > 0
+    && !path.posix.isAbsolute(relativePath)
+    && !path.win32.isAbsolute(relativePath)
+    && !relativePath.includes('\\')
+    && path.posix.normalize(relativePath) === relativePath
+    && relativePath.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
+function findSourceSection(article, expected) {
+  const matchingSections = article.sections.filter(({ heading }) => heading === expected);
+  if (matchingSections.length > 0) {
+    return { found: true, content: matchingSections.map(({ content }) => content).join('\n') };
+  }
+  if (article.sections.length === 0 && article.title === expected) {
+    return { found: true, content: article.body };
+  }
+  return { found: false, content: '' };
 }
 
 function validateSourceReference(project, episode, sourceRef, field, repoRoot, diagnostics) {
@@ -73,17 +123,22 @@ function validateSourceReference(project, episode, sourceRef, field, repoRoot, d
     diagnostics.push(diagnostic('SOURCE_HASH_REQUIRED', `${field}.sourceSha256`, 'Source reference needs a valid SHA-256 hash.'));
   }
   if (typeof sourceRef.path !== 'string' || sourceRef.path.trim() === '') return;
+  if (!isSafeSourcePath(sourceRef.path)) {
+    diagnostics.push(diagnostic('SOURCE_PATH_OUTSIDE_REPO', `${field}.path`, 'Source path must be a normalized repository-relative path.'));
+    return;
+  }
 
   const configuredEpisode = Array.isArray(project?.episodes)
     ? project.episodes.find((candidate) => isRecord(candidate) && candidate.id === episode.id)
     : null;
-  if (!configuredEpisode?.sourcePaths?.includes(sourceRef.path)) {
+  if (!Array.isArray(configuredEpisode?.sourcePaths) || !configuredEpisode.sourcePaths.includes(sourceRef.path)) {
     diagnostics.push(diagnostic('SOURCE_NOT_IN_EPISODE', `${field}.path`, 'Source path is not listed for this episode in project.json.'));
+    return;
   }
 
   let sourceFile;
   try {
-    sourceFile = resolveRepoPath(repoRoot, path.posix.join(project.sourceRoot, sourceRef.path));
+    sourceFile = resolveRepoPath(repoRoot, `${project.sourceRoot}/${sourceRef.path}`);
   } catch (error) {
     const code = error.code === 'PATH_OUTSIDE_REPO' ? 'SOURCE_PATH_OUTSIDE_REPO' : 'SOURCE_NOT_FOUND';
     diagnostics.push(diagnostic(code, `${field}.path`, error.message));
@@ -110,11 +165,20 @@ function validateSourceReference(project, episode, sourceRef, field, repoRoot, d
     return;
   }
 
-  if (typeof sourceRef.heading === 'string' && sourceRef.heading.trim() && !hasHeading(contents, sourceRef.heading)) {
+  const article = parseArticle(contents);
+  const sourceSection = typeof sourceRef.heading === 'string' && sourceRef.heading.trim()
+    ? findSourceSection(article, sourceRef.heading)
+    : { found: false, content: '' };
+  if (typeof sourceRef.heading === 'string' && sourceRef.heading.trim() && !sourceSection.found) {
     diagnostics.push(diagnostic('SOURCE_HEADING_NOT_FOUND', `${field}.heading`, `Source heading "${sourceRef.heading}" does not exist.`));
   }
-  if (typeof sourceRef.claimText === 'string' && sourceRef.claimText.trim() && !contents.includes(sourceRef.claimText)) {
-    diagnostics.push(diagnostic('SOURCE_CLAIM_NOT_FOUND', `${field}.claimText`, 'Source excerpt must appear verbatim in the article.'));
+  if (typeof sourceRef.claimText === 'string' && sourceRef.claimText.trim()) {
+    const claimText = sourceRef.claimText.replace(/\r\n?/g, '\n');
+    if (!article.body.includes(claimText)) {
+      diagnostics.push(diagnostic('SOURCE_CLAIM_NOT_FOUND', `${field}.claimText`, 'Source excerpt must appear verbatim in the article.'));
+    } else if (sourceSection.found && !sourceSection.content.includes(claimText)) {
+      diagnostics.push(diagnostic('SOURCE_CLAIM_OUTSIDE_HEADING', `${field}.claimText`, 'Source excerpt must appear within its referenced article section.'));
+    }
   }
   if (typeof sourceRef.sourceSha256 === 'string' && SHA256_PATTERN.test(sourceRef.sourceSha256)) {
     if (hashFile(sourceFile).value !== sourceRef.sourceSha256.toLowerCase()) {

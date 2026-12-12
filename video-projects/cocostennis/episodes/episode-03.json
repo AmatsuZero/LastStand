@@ -132,7 +132,7 @@
         {
           "path": "part-five/index.md",
           "heading": "2.2 GameController：状态机宿主 + 协调者",
-          "claimText": "GameController：状态机宿主 + 协调者",
+          "claimText": "`GameController` 自己不写业务，它只做三件事：状态机管理、上下文数据访问、公共服务。",
           "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
         },
         {
