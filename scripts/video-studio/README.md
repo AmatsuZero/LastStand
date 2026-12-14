@@ -71,11 +71,28 @@ Each verified file gets an entry in `video-projects/<project>/drive/<episode>.js
 
 If a transfer fails, run the same command again. Uploads probe the saved session or find an existing object by key. A conflicting or ambiguous file stops the operation. The CLI serializes transfers for the same local user across worktrees. All projects share one Drive root, so avoid running transfers from different computers at the same time.
 
-On another machine, check out the ledger and matching manifests, run `drive auth`, then restore the episode.
+#### Continue on another Mac
 
-```sh
-./node_modules/.bin/video-studio assets pull cocostennis episode-01 --dry-run
-./node_modules/.bin/video-studio assets pull cocostennis episode-01
-```
+Before leaving the current Mac, back up each episode's selected media, commit the resulting Drive ledger with the project changes, and push those commits to your Git remote. A Drive upload without its matching `video-projects/<project>/drive/<episode>.json` ledger in Git cannot be restored by the other Mac.
 
-Pull restores matching files after size and checksum verification. It skips identical files and stops on conflicting local edits. Move any conflicting local copies aside before retrying. Narration metadata is rebuilt from the WAVs. Video files are restored for playback. To approve a version on this machine, generate and review a local preview again. Approval and QC records stay local.
+On the new Mac:
+
+1. Check out the same branch or commit, install the repository workspaces with `npm ci`, and install the local prerequisites listed above.
+2. Put a copy of the **same Desktop OAuth client JSON** at `~/.config/laststand-video-studio/client.json`. Download it again from the existing Google Cloud OAuth client or transfer it over a private channel. Keep it outside Git and Drive, and restrict access:
+
+   ```sh
+   install -d -m 700 ~/.config/laststand-video-studio
+   install -m 600 /private/path/to/client.json ~/.config/laststand-video-studio/client.json
+   ```
+3. Run `./node_modules/.bin/video-studio drive auth` and sign in with the same Google account. Add that account as a test user in the Cloud project only once. Each Mac has its own macOS Keychain, so authorize each device separately; the refresh token is not stored in the repository or copied with the OAuth client JSON. While the app is in Testing, Google expires this authorization after seven days, so rerun `drive auth` when it expires ([Google policy](https://support.google.com/cloud/answer/15549945)).
+
+4. Check what can be restored, then pull it:
+
+   ```sh
+   ./node_modules/.bin/video-studio assets pull cocostennis episode-01 --dry-run
+   ./node_modules/.bin/video-studio assets pull cocostennis episode-01
+   ```
+
+Review the dry-run list first. If expected files are missing, back them up from the original Mac with `assets push` and commit the resulting ledger before retrying. Pull restores matching files after size and checksum verification. It skips identical files and stops on conflicting local edits; move any conflicting local copies aside before retrying. Narration metadata is rebuilt from the WAVs, and video files are restored for playback.
+
+The TTS model cache, renderer working files, and approval/QC records are local to each Mac. Prepare the TTS model separately on the new Mac. To approve or render there, generate and review a fresh local preview, then approve that version on that Mac.
