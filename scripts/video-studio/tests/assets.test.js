@@ -77,6 +77,25 @@ test('hashes a file with SHA-256', () => {
   });
 });
 
+test('local media are optional for a clean checkout, but required to render and checked when present', () => {
+  withTempRepo((root) => {
+    const local = manifest({ status: 'local', mimeType: 'image/png', sizeBytes: 3,
+      sha256: sha256('png'), pptxSha256: sha256('deck') });
+    const options = { repoRoot: root, allowMissingLocal: true };
+    const check = () => assetsApi.validateAssets(project(), local, options).map(d => d.code);
+    assert.deepEqual(check(), []);
+    assert.ok(assetsApi.validateAssets(project(), local, { repoRoot: root }).some(d => d.code === 'ASSET_FILE_NOT_FOUND'));
+    const file = path.join(root, local.assets[0].relativePath);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, 'bad');
+    assert.ok(check().includes('ASSET_HASH_MISMATCH'));
+    writeFileSync(file, 'png');
+    assert.deepEqual(check(), []);
+    local.assets[0].status = 'ready';
+    assert.ok(check().includes('READY_ASSET_FIELD_REQUIRED'));
+  });
+});
+
 test('rejects duplicate keys, unknown episodes, and malformed asset keys', () => {
   assert.equal(typeof assetsApi.validateAssets, 'function', assetsApi.importError?.message);
   withTempRepo((root) => {

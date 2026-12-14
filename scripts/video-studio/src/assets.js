@@ -119,7 +119,7 @@ function resolveAssetPath(project, asset, field, repoRoot, diagnostics) {
   return absolutePath;
 }
 
-function validateReadyAsset(asset, field, absolutePath, diagnostics) {
+function validateReadyAsset(asset, field, absolutePath, diagnostics, allowMissingLocal) {
   const pathField = `${field}.relativePath`;
   if (!absolutePath) return;
   let actualStat;
@@ -129,7 +129,8 @@ function validateReadyAsset(asset, field, absolutePath, diagnostics) {
       diagnostics.push(diagnostic('ASSET_FILE_NOT_FOUND', pathField, 'Ready asset path must point to a file.'));
       return;
     }
-  } catch {
+  } catch (error) {
+    if (allowMissingLocal && asset.status === 'local' && error.code === 'ENOENT') return;
     diagnostics.push(diagnostic('ASSET_FILE_NOT_FOUND', pathField, 'Ready asset file does not exist.'));
     return;
   }
@@ -166,7 +167,7 @@ function validateAssetSceneLinks(assetsByKey, episodes, diagnostics) {
       if (asset.status !== scene.visual.status) {
         diagnostics.push(diagnostic('ASSET_STATUS_MISMATCH', `${field}.status`, 'Asset status does not match the scene.'));
       }
-      if (scene.visual.status === 'ready') {
+      if (['local', 'ready'].includes(scene.visual.status)) {
         if (asset.pptxSha256 !== scene.visual.pptxSha256) {
           diagnostics.push(diagnostic('PPTX_REVISION_MISMATCH', `${field}.pptxSha256`, 'Scene and asset refer to different PPTX revisions.'));
         }
@@ -178,7 +179,7 @@ function validateAssetSceneLinks(assetsByKey, episodes, diagnostics) {
   }
 }
 
-export function validateAssets(project, manifest, { repoRoot, episodes } = {}) {
+export function validateAssets(project, manifest, { repoRoot, episodes, allowMissingLocal = false } = {}) {
   const diagnostics = [];
   if (!isRecord(manifest)) {
     return [diagnostic('INVALID_ASSET_MANIFEST', 'assets', 'Asset manifest must be a JSON object.')];
@@ -220,8 +221,8 @@ export function validateAssets(project, manifest, { repoRoot, episodes } = {}) {
     if (!['png', 'pptx', 'audio', 'video', 'image'].includes(asset.kind)) {
       diagnostics.push(diagnostic('INVALID_ASSET_KIND', `${field}.kind`, 'Asset kind must be png, pptx, audio, video, or image.'));
     }
-    if (!['planned', 'ready'].includes(asset.status)) {
-      diagnostics.push(diagnostic('INVALID_ASSET_STATUS', `${field}.status`, 'Asset status must be planned or ready.'));
+    if (!['planned', 'local', 'ready'].includes(asset.status)) {
+      diagnostics.push(diagnostic('INVALID_ASSET_STATUS', `${field}.status`, 'Asset status must be planned, local or ready.'));
     }
     if (typeof asset.episodeId !== 'string' || !projectEpisodes.has(asset.episodeId)) {
       diagnostics.push(diagnostic('UNKNOWN_ASSET_EPISODE', `${field}.episodeId`, 'Asset must reference an episode configured in the project.'));
@@ -244,8 +245,11 @@ export function validateAssets(project, manifest, { repoRoot, episodes } = {}) {
       }
     }
 
-    if (asset.status === 'ready') {
-      if (typeof asset.driveFileId !== 'string' || asset.driveFileId.trim() === '') {
+    if (asset.status === 'local' || asset.status === 'ready') {
+      if (asset.status === 'local' && asset.driveFileId !== null) {
+        diagnostics.push(diagnostic('LOCAL_ASSET_DRIVE_ID', `${field}.driveFileId`, 'Local assets must have a null Drive ID.'));
+      }
+      if (asset.status === 'ready' && (typeof asset.driveFileId !== 'string' || asset.driveFileId.trim() === '')) {
         diagnostics.push(diagnostic('READY_ASSET_FIELD_REQUIRED', `${field}.driveFileId`, 'Ready assets need a Drive file ID.'));
       }
       if (typeof asset.mimeType !== 'string' || asset.mimeType.trim() === '') {
@@ -261,7 +265,7 @@ export function validateAssets(project, manifest, { repoRoot, episodes } = {}) {
         diagnostics.push(diagnostic('READY_ASSET_HASH_REQUIRED', `${field}.pptxSha256`, 'Ready assets need the PPTX revision SHA-256.'));
       }
       if (absolutePath && isSha256(asset.sha256)) {
-        validateReadyAsset(asset, field, absolutePath, diagnostics);
+        validateReadyAsset(asset, field, absolutePath, diagnostics, allowMissingLocal);
       }
     }
   }

@@ -3,6 +3,8 @@ import path from 'node:path';
 import { CliError } from './errors.js';
 import { hashFile } from './assets.js';
 import { resolveRepoPath } from './paths.js';
+import { sceneMotion } from './render/timeline.js';
+import { resolveShotMedia } from './render/shot-media.js';
 
 const SHA256_PATTERN = /^[a-f\d]{64}$/i;
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -242,8 +244,14 @@ function validateScene(project, episode, scene, index, { repoRoot, assets }, dia
   } else if (!assets?.assets?.some(({ key }) => key === visual.assetKey)) {
     diagnostics.push(diagnostic('ASSET_KEY_NOT_FOUND', `${field}.visual.assetKey`, `Asset key "${visual.assetKey}" is missing from the asset manifest.`));
   }
-  if (!['planned', 'ready'].includes(visual.status)) {
-    diagnostics.push(diagnostic('INVALID_VISUAL_STATUS', `${field}.visual.status`, 'Visual status must be planned or ready.'));
+  try {
+    sceneMotion(scene, project.defaults?.fps ?? 30, field, index);
+    resolveShotMedia({ project, episode, scene, repoRoot });
+  } catch (error) {
+    diagnostics.push(diagnostic(error.code, field, error.message));
+  }
+  if (!['planned', 'local', 'ready'].includes(visual.status)) {
+    diagnostics.push(diagnostic('INVALID_VISUAL_STATUS', `${field}.visual.status`, 'Visual status must be planned, local or ready.'));
   }
   if (visual.type === 'slide' && (!Number.isInteger(visual.slideIndex) || visual.slideIndex < 1)) {
     diagnostics.push(diagnostic('INVALID_SLIDE_INDEX', `${field}.visual.slideIndex`, 'Slide visuals need a positive slideIndex.'));
@@ -251,14 +259,14 @@ function validateScene(project, episode, scene, index, { repoRoot, assets }, dia
   if (visual.type === 'demo' && (typeof scene.demonstrationReason !== 'string' || scene.demonstrationReason.trim() === '')) {
     diagnostics.push(diagnostic('DEMONSTRATION_REASON_REQUIRED', `${field}.demonstrationReason`, 'Demonstration scenes must explain what they demonstrate.'));
   }
-  if (visual.status === 'ready') {
+  if (visual.status === 'ready' || visual.status === 'local') {
     if (!SHA256_PATTERN.test(visual.pptxSha256 ?? '') || !SHA256_PATTERN.test(visual.exportSha256 ?? '')) {
       diagnostics.push(diagnostic('READY_VISUAL_HASH_REQUIRED', `${field}.visual`, 'Ready visuals need PPTX and PNG SHA-256 hashes.'));
     }
     const manifestAsset = assets?.assets?.find(({ key }) => key === visual.assetKey);
     if (
       manifestAsset
-      && (manifestAsset.status !== 'ready'
+      && (manifestAsset.status !== visual.status
         || manifestAsset.pptxSha256 !== visual.pptxSha256
         || manifestAsset.sha256 !== visual.exportSha256)
     ) {
@@ -293,6 +301,9 @@ export function validateEpisode(project, episode, { repoRoot, assets } = {}) {
     diagnostics.push(diagnostic('EPISODE_TITLE_REQUIRED', `${episode.id ?? 'episode'}.title`, 'Episode title must be non-empty text.'));
   }
   const configuredEpisode = project?.episodes?.find(({ id }) => id === episode.id);
+  if (episode.music !== undefined && episode.music !== 'soft-pulse') {
+    diagnostics.push(diagnostic('INVALID_MUSIC', `${episode.id}.music`, 'Unknown background music preset.'));
+  }
   if (!configuredEpisode) {
     diagnostics.push(diagnostic('EPISODE_NOT_IN_PROJECT', `${episode.id ?? 'episode'}.id`, 'Episode id is not configured in the project.'));
   }
