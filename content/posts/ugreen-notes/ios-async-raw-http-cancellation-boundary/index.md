@@ -1,7 +1,7 @@
 ---
 title: "iOS 原始 HTTP async 门面的取消边界"
-description: "iOS 原始 HTTP 迁到 KMP 后，Swift Task 与传输句柄各有生命周期。记录 async 回调、页面请求取消、401 共享刷新和 Raw PUT completion 的线程边界。"
-date: 2026-12-12T08:53:50+08:00
+description: "iOS 原始 HTTP 迁到 KMP 后，Swift Task 与传输句柄各有生命周期。记录 callback 终态、页面请求取消、401 共享刷新和回调队列边界。"
+date: 2026-12-12T21:19:52+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["Swift", "KotlinMultiplatform", "迁移", "踩坑", "构建", "原创"]
@@ -60,6 +60,20 @@ UHNetwork 0.3.0 的 Swift `sendRawPut` 将 completion 直接交给 Shared。Shar
 宿主服务需要特定回调队列时，应在 Swift 门面明确切换。`UGUserService.uploadFileToSignedUrl` 在 completion 前切到主队列，`UGHttpService.uploadFile` 和 `UGSystemFileUploadService.uploadPartToURL` 保留直接回调。迁移审查应按每个门面已有的队列合同逐一核对。需要业务取消时，应保留返回的 `UHNetworkCall` 并由请求所有者调用取消。
 
 这条边界由 Shared `ios/1.12.0.rc23` 的 API 注释与实现确认。宿主模拟器 XCTest 为 1,870 项通过、12 项跳过、0 项失败，改动入口未增加线程保证。
+
+## Multipart 上传的失败终态
+
+把 `UGHttpService.uploadFile` 的 multipart 传输接到 UHNetwork 时，URL 解析失败分支只有日志和 `return`，没有调用 completion。调用方若在等待回调，错误输入会让这次操作一直 pending。
+
+URL 无效时应通过原有 completion 返回 `.invalidURL`。锁定的 `Moya-static-bin 15.0.0.3` 模块接口显示 provider 的 `callbackQueue` 默认是 `nil`。Moya 15.0.0 上游源码说明，这会使用 Alamofire 默认回调队列，也就是主队列。旧上传调用未指定回调队列，因此 completion 在主队列执行。[^moya-callback]
+
+UHNetwork 的 `sendMultipart` 不提供回调队列参数，也没有指定回调线程。为了保留 `UGHttpService.uploadFile` facade 的主线程 completion 合同，适配层在交付结果前显式切到主队列。需要使用其他队列的业务应在自己的边界另行调度。
+
+回归用 XCTest expectation 设置超时并校验只完成一次，避免无效 URL 再次漏回调时测试本身无限等待。异步 transport 传回的请求快照通过锁保护读写，测试也断言 facade completion 在主线程执行。
+
+验证证据为 `UGHttpMultipartUploadTests` 在 iPhone 18 Pro Max 模拟器上的 5 项通过、0 失败。代码检查也确认 UHNetwork request 的 headers、fields、文件信息和 20 秒 idle timeout 被原样构建。
+
+[^moya-callback]: [Moya 15.0.0 的 callbackQueue 默认行为](https://github.com/Moya/Moya/blob/15.0.0/Sources/Moya/MoyaProvider.swift#L80-L89)
 
 ## 小结
 
