@@ -351,9 +351,18 @@ def cmd_stats():
 
 
 def cmd_init():
-    hook_dir = os.path.join(ROOT, ".git", "hooks")
+    result = subprocess.run(
+        ["git", "rev-parse", "--git-path", "hooks"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        print("未检测到 Git 仓库，跳过 hook 安装。", file=sys.stderr)
+        return 1
+    hook_dir = result.stdout.strip()
+    if not os.path.isabs(hook_dir):
+        hook_dir = os.path.join(ROOT, hook_dir)
     if not os.path.isdir(hook_dir):
-        print("未检测到 .git/hooks 目录，跳过 hook 安装。", file=sys.stderr)
+        print(f"未检测到 Git hooks 目录：{hook_dir}", file=sys.stderr)
         return 1
     for name in ("post-commit", "post-merge"):
         src = os.path.join(HOOKS_SRC, name)
@@ -372,7 +381,7 @@ def cmd_init():
 
 
 def cmd_install():
-    """把 kb 软链安装到 PATH 目录（唯一可配置点）。"""
+    """把通过 uv 启动的 kb 命令链接到 PATH 目录。"""
     candidates = [os.path.expanduser("~/bin"), "/usr/local/bin"]
     chosen = None
     for d in candidates:
@@ -381,15 +390,20 @@ def cmd_install():
             break
     if not chosen:
         print("未找到可写的 PATH 目录（~/bin 或 /usr/local/bin）。", file=sys.stderr)
-        print("请手动创建 ~/bin 并加入 PATH，再运行：python3 scripts/kb.py install", file=sys.stderr)
+        print("请手动创建 ~/bin 并加入 PATH，再运行：scripts/uv-run.sh python scripts/kb.py install", file=sys.stderr)
         return 1
-    script = os.path.realpath(__file__)
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "kb")
     link = os.path.join(chosen, "kb")
     try:
-        if os.path.islink(link) or os.path.exists(link):
+        if os.path.lexists(link):
+            previous_target = os.path.realpath(link) if os.path.islink(link) else None
+            legacy_script = os.path.realpath(__file__)
+            if previous_target not in {script, legacy_script}:
+                print(f"PATH 命令已存在，未覆盖：{link}", file=sys.stderr)
+                return 1
             os.remove(link)
         os.symlink(script, link)
-        print(f"已创建软链：{link} -> {script}")
+        print(f"已安装 uv 命令：{link} -> {script}")
         print('请确保 ' + chosen + ' 在 PATH 中（如 ~/bin 需 export PATH="$HOME/bin:$PATH"）。')
         print("以后若移动 LastStand，重跑此命令或设置环境变量 KB_HOME 即可。")
         return 0

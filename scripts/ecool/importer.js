@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as osConstants } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   archiveCurrentImages,
@@ -22,6 +23,7 @@ const SOURCE_URL = 'https://fe.ecool.fun/knowledge-learn';
 const CHECKPOINT_RELATIVE_PATH = '.omc/state/ecool-import.json';
 const MAX_BATCH_SIZE = 20;
 const execFile = promisify(execFileCallback);
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const RENAME_NOFOLLOW_EXCL_SCRIPT = String.raw`
 import ctypes
 import os
@@ -368,8 +370,8 @@ async function publishDirectoryNoReplace(root, stagingDirectory, targetDirectory
     throw codedError('TARGET_CONFLICT', `导入目录提交超出根目录: ${targetDirectory}`);
   }
   try {
-    await execFile('python3', [
-      '-c',
+    await execFile(path.join(REPO_ROOT, 'scripts', 'uv-run.sh'), [
+      'python', '-c',
       RENAME_NOFOLLOW_EXCL_SCRIPT,
       logicalRoot,
       path.relative(logicalRoot, absoluteStaging),

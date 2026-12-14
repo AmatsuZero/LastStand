@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""将 awesome-ios-interview 文章迁移到 Hugo page bundle 格式"""
+"""将 awesome-ios-interview 文章迁移到 Hugo page bundle 格式。
+
+从仓库根目录运行：uv run --locked python scripts/migrate-interviews.py
+"""
 
 import os
 import re

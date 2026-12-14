@@ -1,7 +1,7 @@
 """Check the Paint DINOv2-giant position grid on CPU and MPS.
 
-Usage on macOS with torch and safetensors installed:
-    PYTORCH_ENABLE_MPS_FALLBACK=1 python dino-position-probe.py path/to/model.safetensors
+Run from the repository root with the locked research dependency group:
+    PYTORCH_ENABLE_MPS_FALLBACK=1 uv run --locked --group hunyuan3d-research python content/posts/hunyuan3d-macos-mlx/dino-position-probe.py path/to/model.safetensors
 Use fallback=1 for Torch 2.5.1 and fallback=0 for the 2.14.1 native comparison.
 """
 import argparse

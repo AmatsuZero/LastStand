@@ -43,7 +43,7 @@ helper 不输出或记录网关 URL 及其 query key。
 在拉取任何文档之前，先验证 MCP 可用：
 
 ```bash
-python3 - <<'PY'
+scripts/uv-run.sh python - <<'PY'
 from pathlib import Path
 import importlib.util
 
@@ -104,7 +104,7 @@ PY
 同步保持**两阶段**：先拉取根索引、扫描清单并将全部启用节点拉取校验到内存，再统一写回本地原料与 inventory（避免部分更新）。
 
 ```bash
-python3 - <<'PY'
+scripts/uv-run.sh python - <<'PY'
 from datetime import datetime, timezone
 from pathlib import Path
 import importlib.util
@@ -205,7 +205,7 @@ rg -n "node_id: \"${CHANGED}\"" -A8 obsidian/UGreen/sync/inventory.yaml | rg "ma
 `write_source` 对相同 body 再次写入应返回 `changed: false`，且不生成 `doc.prev.md`：
 
 ```bash
-python3 - <<'PY'
+scripts/uv-run.sh python - <<'PY'
 from pathlib import Path
 import importlib.util, json
 
@@ -232,13 +232,13 @@ PY
 ## 单元测试
 
 ```bash
-python3 -m unittest discover -s scripts/ugreen-kb -v
+scripts/uv-run.sh python -m unittest discover -s scripts/ugreen-kb -v
 ```
 
 ## 端到端验证清单
 
 ```bash
-python3 -m unittest discover -s scripts/ugreen-kb -v
+scripts/uv-run.sh python -m unittest discover -s scripts/ugreen-kb -v
 test -f obsidian/UGreen/sync/inventory.yaml
 test -f obsidian/UGreen/00-产品首页.md
 find obsidian/UGreen/sources -name doc.md | head
