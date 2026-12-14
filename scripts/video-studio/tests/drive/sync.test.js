@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -53,7 +54,7 @@ function fixture(t) {
   const output = [];
   const io = { stdout: { write: s => output.push(s) }, stderr: { write: s => output.push(s) } };
   let connections = 0;
-  const run = command => main(command.split(' '), io, { repoRoot, getStore: async () => { connections++; return store; },
+  const run = command => main(command.split(' '), io, { repoRoot, lockRoot: file('locks'), getStore: async () => { connections++; return store; },
     createWorkflow: () => ({ previewEpisode: async () => ({}), renderFinalEpisode: async () => ({}) }) });
   return { run, file, store, base, audio, output, get connections() { return connections; } };
 }
@@ -67,6 +68,41 @@ test('only explicit Drive commands connect, dry run selects current media and le
   assert.match(f.output.join(''), /slide\.png/);
   assert.doesNotMatch(f.output.join(''), /old-preview|approval\.json/);
   assert.ok(!existsSync(f.file('video-projects/p/drive/e.json')));
+});
+
+test('concurrent push is blocked before Drive access and completion releases the lock', async t => {
+  const f = fixture(t);
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const upload = f.store.upload.bind(f.store);
+  f.store.upload = async options => {
+    started.resolve();
+    f.store.upload = upload;
+    await resume.promise;
+    return upload(options);
+  };
+  const first = f.run('assets push p e');
+  await started.promise;
+  try {
+    await assert.rejects(f.run('assets push p e'), /sync already running/);
+    assert.equal(f.connections, 1);
+    assert.equal(await f.run('assets push p e --dry-run'), 0);
+  } finally {
+    resume.resolve();
+    await first;
+  }
+  assert.equal(await f.run('assets push p e'), 0);
+  assert.equal(f.store.files.size, 2);
+});
+
+test('an interrupted process leaves a recoverable lock', async t => {
+  const f = fixture(t);
+  const child = spawnSync(process.execPath, ['-e', '']);
+  const lock = f.file('locks/drive.lock');
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, child.pid + '-deadbeef'), '');
+  assert.equal(await f.run('assets push p e'), 0);
+  assert.ok(!existsSync(lock));
 });
 
 test('CLI preserves per-file progress, recovers a lost response and restores usable audio without approvals', async t => {

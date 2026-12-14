@@ -69,7 +69,7 @@ The CLI selects registered media, current scene narration and current QC-passing
 
 Each verified file gets an entry in `video-projects/<project>/drive/<episode>.json`. Commit this small ledger with your project changes. It is separate from `assets.json` so a backup does not invalidate an approved render. Media live under `LastStand Video Studio/<project>/<episode>/<category>` in Drive. New content gets a new key. Older versions stay on Drive and their references remain in Git history if committed. Keep the session files under `.cache/video-studio/drive-sessions/` private.
 
-If a transfer fails, run the same command again. Uploads probe the saved session or find an existing object by key. A conflicting or ambiguous file stops the operation. Run one sync at a time per episode.
+If a transfer fails, run the same command again. Uploads probe the saved session or find an existing object by key. A conflicting or ambiguous file stops the operation. The CLI serializes transfers for the same local user across worktrees. All projects share one Drive root, so avoid running transfers from different computers at the same time.
 
 On another machine, check out the ledger and matching manifests, run `drive auth`, then restore the episode.
 

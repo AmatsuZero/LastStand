@@ -12,6 +12,7 @@ import { assertIds, readLedger } from './drive/asset-ledger.js';
 import { GoogleDriveStore, ROOT_NAME } from './drive/google-drive-store.js';
 import { push, selectUploads } from './drive/push.js';
 import { pull, selectDownloads } from './drive/pull.js';
+import { withSyncLock } from './drive/sync-lock.js';
 
 const usage = `Usage: video-studio <command>
 
@@ -39,6 +40,7 @@ async function getDriveStore(repoRoot) {
 export async function main(argv = process.argv.slice(2), io = process, {
   repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..'),
   getStore = getDriveStore,
+  lockRoot,
   createWorkflow = createEpisodeWorkflow,
 } = {}) {
   const [command, subcommand] = argv;
@@ -116,19 +118,22 @@ export async function main(argv = process.argv.slice(2), io = process, {
       if (projectId !== project.id || episodeId !== episode.id) throw new CliError('Drive project or episode mismatch.');
       const log = line => io.stdout.write(line + '\n');
       const ctx = { repoRoot, projectId, episodeId, project, episode, assets, log };
-      const ledger = readLedger(ctx);
-      const items = operation === 'push' ? await selectUploads(ctx) : selectDownloads(ctx, ledger);
-      log([ROOT_NAME, projectId, episodeId].join('/') + ' (' + operation + (dryRun ? ', dry run' : '') + ')');
-      for (const item of items) log(item.category + '  ' + item.sizeBytes + '  ' + item.relativePath);
-      log(items.length + ' files, ' + items.reduce((sum, item) => sum + item.sizeBytes, 0) + ' bytes.');
-      if (!items.length) throw new CliError(operation === 'pull'
-        ? 'No matching Drive ledger entries. Restore the ledger from Git or run assets push first.'
-        : 'No current media selected for this episode.');
-      if (dryRun) return 0;
-      ctx.store = await getStore(repoRoot);
-      if (operation === 'push') await push(ctx, items, ledger);
-      else await pull(ctx, items);
-      return 0;
+      const transfer = async () => {
+        const ledger = readLedger(ctx);
+        const items = operation === 'push' ? await selectUploads(ctx) : selectDownloads(ctx, ledger);
+        log([ROOT_NAME, projectId, episodeId].join('/') + ' (' + operation + (dryRun ? ', dry run' : '') + ')');
+        for (const item of items) log(item.category + '  ' + item.sizeBytes + '  ' + item.relativePath);
+        log(items.length + ' files, ' + items.reduce((sum, item) => sum + item.sizeBytes, 0) + ' bytes.');
+        if (!items.length) throw new CliError(operation === 'pull'
+          ? 'No matching Drive ledger entries. Restore the ledger from Git or run assets push first.'
+          : 'No current media selected for this episode.');
+        if (dryRun) return 0;
+        ctx.store = await getStore(repoRoot);
+        if (operation === 'push') await push(ctx, items, ledger);
+        else await pull(ctx, items);
+        return 0;
+      };
+      return dryRun ? transfer() : withSyncLock(transfer, lockRoot);
     }
 
     const workflow = createWorkflow({ repoRoot });
