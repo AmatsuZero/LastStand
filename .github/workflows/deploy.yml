@@ -42,16 +42,21 @@ jobs:
           npm run syndicate -- status --check
           npm run syndicate -- status --check --platform zhihu
 
-      - name: Setup Python
-        uses: actions/setup-python@v7
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: '3.11'
+          enable-cache: true
+          cache-python: true
+
+      - name: Set up locked Python
+        run: uv python install
 
       - name: Test Obsidian exporter
         run: |
-          python3 -m unittest scripts/obsidian-vault/test_export.py
-          python3 scripts/obsidian-vault/export.py --vault "$RUNNER_TEMP/obsidian"
-          python3 scripts/obsidian-vault/export.py --vault "$RUNNER_TEMP/obsidian" --check
+          uv sync --locked
+          uv run --locked python -m unittest scripts/obsidian-vault/test_export.py
+          uv run --locked python scripts/obsidian-vault/export.py --vault "$RUNNER_TEMP/obsidian"
+          uv run --locked python scripts/obsidian-vault/export.py --vault "$RUNNER_TEMP/obsidian" --check
 
       - name: Build
         run: hugo --minify

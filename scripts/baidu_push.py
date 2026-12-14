@@ -2,8 +2,8 @@
 """从 Hugo 生成的 sitemap.xml 提取 URL，推送到百度搜索资源平台的「普通收录」API。
 
 用法：
-    BAIDU_PUSH_TOKEN=你的token python3 scripts/baidu_push.py --site amatsuzero.github.io
-    python3 scripts/baidu_push.py --site amatsuzero.github.io --dry-run   # 只列出要推送的 URL
+    BAIDU_PUSH_TOKEN=你的token uv run --locked python scripts/baidu_push.py --site amatsuzero.github.io
+    uv run --locked python scripts/baidu_push.py --site amatsuzero.github.io --dry-run   # 只列出要推送的 URL
 
 token 只从环境变量 BAIDU_PUSH_TOKEN 或 --token 读取，不写入仓库。
 """

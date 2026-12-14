@@ -46,7 +46,7 @@ content/posts/**/*.md ──build(增量)──▶ kb.db (SQLite FTS5)
 ## 5. 各工具适配（触发）
 
 - **CodeBuddy**：`.codebuddy/skills/kb-retrieval/SKILL.md`，描述写明「遇到依赖迁移 / 构建报错 / 踩坑类问题时自动调用 `kb search`」；可加 `/kb` 命令。
-- **Codex / Cursor CLI**：仓库根 `AGENTS.md`（Cursor 也读），写规则：「遇到 build / 依赖 / 迁移 / debug 类问题，先 `python3 scripts/kb.py search "<关键词>"`，把命中内容纳入回答。」
+- **Codex / Cursor CLI**：仓库根 `AGENTS.md`（Cursor 也读），写规则：「遇到 build / 依赖 / 迁移 / debug 类问题，先 `uv run --locked python scripts/kb.py search "<关键词>"`，把命中内容纳入回答。」
 - 三个入口都指向同一个 `kb` CLI，维护点唯一。
 
 ## 6. 自动重建时机

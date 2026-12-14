@@ -16,7 +16,7 @@ Python stdlib helpers for the UGreen Obsidian product knowledge base sync pipeli
 From the repository root:
 
 ```bash
-python3 -m unittest discover -s scripts/ugreen-kb -v
+scripts/uv-run.sh python -m unittest discover -s scripts/ugreen-kb -v
 ```
 
 ## MCP usage

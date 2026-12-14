@@ -28,7 +28,10 @@ LastStand/
 │   ├── ecool-experiences/# 经验栏目导入器
 │   └── ecool-topics/     # 专题栏目导入器
 ├── package.json          # npm workspace 根（统一管理 Node 工具依赖）
-├── package-lock.json     # 统一锁文件
+├── package-lock.json     # Node 依赖锁文件
+├── pyproject.toml         # Python 工具项目与可选依赖组
+├── uv.lock                # Python 依赖锁文件
+├── .python-version        # Python 版本约束
 ├── .nvmrc                # Node 版本（22）
 ├── themes/PaperMod/      # PaperMod 主题
 └── hugo.toml             # 站点配置
@@ -62,6 +65,28 @@ npm test                  # 跑全部 workspace 测试
 
 CI 的 Syndicate checks 步骤只做离线检查（装依赖 + 测试 + `status --check`），**不发文章、不带凭证**。
 
+### Python 工具（uv）
+
+仓库中的 Python 工具统一使用根目录 `.python-version`、`pyproject.toml` 和 `uv.lock`，包括 shell、Node.js 和 Git hook 调用的 Python 子进程。需要先安装 `uv`；日常命令通过 `uv run --locked` 执行。普通脚本只用标准库；MLX、PyTorch 等较重的依赖放在用途明确的可选组，不会随默认命令安装：
+
+可复用的仓库工具放在 `scripts/` 下，并使用同一套 uv 项目与锁文件。被文章或 Obsidian 笔记以相对路径引用的示例/附件脚本保留在原位置，避免搬迁后链接失效；运行时仍通过根项目的 uv 环境，不另建 `requirements.txt` 或独立虚拟环境。
+
+```bash
+uv run --locked python scripts/obsidian-vault/export.py --check
+uv run --locked python scripts/test_kb.py
+uv run --locked python -m unittest discover -s scripts/ugreen-kb -p 'test*.py'
+uv run --locked python scripts/obsidian-vault/test_export.py
+
+# Apple Silicon 本地 Qwen 旁白试听
+UV_PROJECT_ENVIRONMENT=.cache/video-studio/runtimes/mlx-tts uv sync --locked --group video-tts
+node scripts/video-studio/experiments/tts/audition.mjs
+
+# Hunyuan3D 文章中的 PyTorch 探针（需要时再安装）
+uv run --locked --group hunyuan3d-research python content/posts/hunyuan3d-macos-mlx/dino-position-probe.py --help
+```
+
+`video-tts` 试听环境和 Hugging Face 模型缓存固定放在 `.cache/video-studio/`；依赖版本统一记入根级 `uv.lock`，不再维护单独的 requirements 锁文件。
+
 > **平台限制**：`scripts/ecool/importer.js` 用 macOS 专属的 `renameatx_np`（`RENAME_EXCL | RENAME_NOFOLLOW_ANY`）做防竞态的原子目录提交，Linux 无等价 API。依赖这条路径的 9 个测试在非 macOS 上会自动跳过；其余测试照跑。该导入器是 macOS 本地工具（依赖浏览器 CDP 会话），无需在 Linux 上做跨平台改造。
 
 ---
@@ -88,7 +113,7 @@ obsidian/
 在仓库根目录运行：
 
 ```bash
-python3 scripts/obsidian-vault/export.py
+uv run --locked python scripts/obsidian-vault/export.py
 ```
 
 随后在 Obsidian 中将仓库里的 `obsidian/` 目录作为 Vault 打开，并从 `Home.md` 开始浏览。
@@ -105,19 +130,19 @@ python3 scripts/obsidian-vault/export.py
 检查本地镜像是否最新且链接、资源完整：
 
 ```bash
-python3 scripts/obsidian-vault/export.py --check
+uv run --locked python scripts/obsidian-vault/export.py --check
 ```
 
 重新生成镜像并输出文章、资源、链接及兼容性统计：
 
 ```bash
-python3 scripts/obsidian-vault/export.py --report
+uv run --locked python scripts/obsidian-vault/export.py --report
 ```
 
 如需显式指定路径：
 
 ```bash
-python3 scripts/obsidian-vault/export.py \
+uv run --locked python scripts/obsidian-vault/export.py \
   --source content \
   --vault obsidian
 ```
@@ -125,7 +150,7 @@ python3 scripts/obsidian-vault/export.py \
 导出器只依赖 Python 3 标准库。运行测试：
 
 ```bash
-python3 scripts/obsidian-vault/test_export.py
+uv run --locked python scripts/obsidian-vault/test_export.py
 ```
 
 ---

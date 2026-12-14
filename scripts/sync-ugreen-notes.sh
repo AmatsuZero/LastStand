@@ -42,7 +42,7 @@ if [ $# -ge 1 ] && [ "$1" = "mark" ]; then
     echo '找不到原始文件:' "$RAW_FILE"
     exit 1
   fi
-  python3 - "$STATE_FILE" "$RAW_FILE" "$POST_PATH" <<'PY'
+  "$REPO_ROOT/scripts/uv-run.sh" python - "$STATE_FILE" "$RAW_FILE" "$POST_PATH" <<'PY'
 import sys, os, json, re
 state_file, raw_file, post_path = sys.argv[1], sys.argv[2], sys.argv[3]
 state = {"notes": {}}
@@ -73,7 +73,7 @@ fi
 echo '导出备忘录智能文件夹「绿联工作记录」...'
 TMP_DUMP="$RAW_DIR/.dump.txt"
 osascript "$DUMP_FILE" > "$TMP_DUMP"
-python3 - "$RAW_DIR" "$STATE_FILE" "$TMP_DUMP" <<'PY'
+"$REPO_ROOT/scripts/uv-run.sh" python - "$RAW_DIR" "$STATE_FILE" "$TMP_DUMP" <<'PY'
 import sys, os, json, re, glob
 
 raw_dir, state_file, dump_file = sys.argv[1], sys.argv[2], sys.argv[3]

@@ -16,27 +16,33 @@
 
 ```bash
 # 检索（中英文均可，空格分词，多词为「与」）
-python3 "$KB_HOME/scripts/kb.py" search "GitLab LFS"
-python3 "$KB_HOME/scripts/kb.py" search "CocoaPods 私有源"
+"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" search "GitLab LFS"
+"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" search "CocoaPods 私有源"
 
 # 查看命中笔记全文（id 来自 search 结果的 [id]）
-python3 "$KB_HOME/scripts/kb.py" show <id>
+"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" show <id>
 
 # 按标签浏览
-python3 "$KB_HOME/scripts/kb.py" tags --tag 凭证
+"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" tags --tag 凭证
 ```
 
 ### 流程
 
-1. 从用户问题提取 1-3 个关键术语，运行 `python3 "$KB_HOME/scripts/kb.py" search`。
-2. 命中后用 `python3 "$KB_HOME/scripts/kb.py" show <id>` 读全文，把解决方案 / 命令 / 注意事项纳入回答。
+1. 从用户问题提取 1-3 个关键术语，运行 `"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" search`。
+2. 命中后用 `"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" show <id>` 读全文，把解决方案 / 命令 / 注意事项纳入回答。
 3. 无命中时，`kb` 会提示「知识库无相关记录」，按通用知识正常回答，不要臆造。
 
 ### 备注
 
 - 索引 `kb.db` 为本地生成（gitignore），首次或缺失时 `search` 会自动构建。
 - 纳入范围由根目录 `kb.toml` 的 `include_categories` / `include_tags` 控制。
-- 安装自动重建 hook：`python3 "$KB_HOME/scripts/kb.py" init`（实际触发条件与验证方法见下文）。
+- 安装自动重建 hook：`"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" init`（实际触发条件与验证方法见下文）。
+
+## Python 工具与依赖
+
+- 仓库 Python 工具共用根目录 `.python-version`、`pyproject.toml`、`uv.lock` 和 `scripts/uv-run.sh`；新增依赖放入用途明确的依赖组并更新锁文件，不新增独立 requirements 锁文件。
+- 可复用工具放在 `scripts/` 下。文章示例或 Obsidian 附件若已被内容引用，应保留原位并通过根 uv 项目运行，避免搬迁造成链接损坏。
+- 日常运行和测试使用 `uv run --locked`；从其他目录或嵌套工具启动 Python 时使用 `scripts/uv-run.sh`，并保留调用方当前目录语义。
 
 ## 文章写作与外发规范
 
@@ -67,8 +73,8 @@ tags: ["踩坑", "构建"]
 - 首页按栏目聚合，栏目文章自动分页列出；新增草稿不必出现在首页，也不要把草稿链接加入生产可见的手写目录。还应确认普通 `hugo` 构建不生成草稿页。
 - 写完后仅暂存本轮文章及约定文件，执行本地 commit，保留其他人的改动；不要只留下大量未跟踪文章。push 是单独的远端同步/发布动作，不是本地索引生效的前提。
 - `kb.db` 是被 Git 忽略的本地生成物，索引纳入范围不按 `draft` 过滤，草稿也可被经验检索使用。已安装且生效的 `post-commit` 在 commit 后重建，`post-merge` 在合并后重建（包括产生合并或快进的 pull）。仅 fetch、push、无需更新的 pull 或 rebase 路径不保证触发这些钩子。
-- 钩子未安装、被 `core.hooksPath` 改道，或尚未 commit 时，执行 `python3 "$KB_HOME/scripts/kb.py" build`。已有索引不会在每次 search 时自动刷新；缺失时才自动构建。钩子为避免阻断 Git 会忽略构建失败，commit 后仍需检索新文章确认命中。
-- 索引更新回归：`python3 -m unittest discover -s scripts -p test_kb.py`，覆盖已索引草稿修改、移出纳入范围以及真实 commit 钩子；不要仅用空数据库首建成功判断增量更新可用。
+- 钩子未安装、被 `core.hooksPath` 改道，或尚未 commit 时，执行 `"$KB_HOME/scripts/uv-run.sh" python "$KB_HOME/scripts/kb.py" build`。已有索引不会在每次 search 时自动刷新；缺失时才自动构建。钩子为避免阻断 Git 会忽略构建失败，commit 后仍需检索新文章确认命中。
+- 索引更新回归：`"$KB_HOME/scripts/uv-run.sh" python -m unittest discover -s "$KB_HOME/scripts" -p test_kb.py`，覆盖已索引草稿修改、移出纳入范围、真实 commit 钩子和 worktree；不要仅用空数据库首建成功判断增量更新可用。
 
 ## 知乎发布（syndicate 远端命令）
 

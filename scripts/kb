@@ -1,0 +1,20 @@
+#!/bin/sh
+# Launch the knowledge-base CLI through the repository's locked uv project.
+set -eu
+
+if [ -n "${KB_HOME:-}" ]; then
+  REPO_ROOT="$KB_HOME"
+else
+  SOURCE="$0"
+  while [ -L "$SOURCE" ]; do
+    SOURCE_DIR="$(CDPATH= cd "$(dirname "$SOURCE")" && pwd)"
+    LINK_TARGET="$(readlink "$SOURCE")"
+    case "$LINK_TARGET" in
+      /*) SOURCE="$LINK_TARGET" ;;
+      *) SOURCE="$SOURCE_DIR/$LINK_TARGET" ;;
+    esac
+  done
+  SCRIPT_DIR="$(CDPATH= cd "$(dirname "$SOURCE")" && pwd)"
+  REPO_ROOT="$(CDPATH= cd "$SCRIPT_DIR/.." && pwd)"
+fi
+exec "$REPO_ROOT/scripts/uv-run.sh" python "$REPO_ROOT/scripts/kb.py" "$@"

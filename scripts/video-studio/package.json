@@ -1,0 +1,25 @@
+{
+  "name": "laststand-video-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "bin": {
+    "video-studio": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "video-studio": "node src/cli.js"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "googleapis": "191.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549",
+    "sherpa-onnx-node": "2.0.4"
+  }
+}

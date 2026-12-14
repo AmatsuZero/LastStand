@@ -1,0 +1,722 @@
+{
+  "schemaVersion": 1,
+  "id": "episode-01",
+  "title": "从「发球得分」四个字，到手机里的一座 3D 球场",
+  "scenes": [
+    {
+      "purpose": "让同一段发球连播两次，观众亲眼看出固定动画无法讲清每一分。",
+      "screenText": "图文直播",
+      "narrationText": "发球得分。看图文直播，你等了半天，就等来这四个字。可你想看的，恰恰是刚才那一拍。我们一开始想，得分的时候，播段动画不就行了？你看，第一遍还行。再来一遍，怎么又是这个动作？可要是每一分都重新做一段动画，那得做多少段啊？",
+      "captions": [
+        {
+          "text": "发球得分。",
+          "startMs": 0,
+          "endMs": 1000
+        },
+        {
+          "text": "看图文直播，你等了半天，\n就等来这四个字。",
+          "startMs": 1000,
+          "endMs": 4700
+        },
+        {
+          "text": "可你想看的，恰恰是刚才那一拍。",
+          "startMs": 4700,
+          "endMs": 7500
+        },
+        {
+          "text": "我们一开始想，得分的时候，\n播段动画不就行了？",
+          "startMs": 7500,
+          "endMs": 11500
+        },
+        {
+          "text": "你看，第一遍还行。",
+          "startMs": 11500,
+          "endMs": 13200
+        },
+        {
+          "text": "再来一遍，怎么又是这个动作？",
+          "startMs": 13200,
+          "endMs": 15700
+        },
+        {
+          "text": "可要是每一分都重新做一段动画，",
+          "startMs": 15700,
+          "endMs": 18200
+        },
+        {
+          "text": "那得做多少段啊？",
+          "startMs": 18200,
+          "endMs": 20000
+        }
+      ],
+      "id": "scene-01",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-01",
+        "slideIndex": 1,
+        "pptxSha256": "f5ab8821e34a93536dce51377f3d47a5eba82afc24c7c066a1158a194241737e",
+        "exportSha256": "c9face4a817d8ec542641ddd39e9c5296964e4e9c060b578d41abdd983740556",
+        "status": "local",
+        "shots": [
+          {
+            "startMs": 0,
+            "title": "「发球得分」",
+            "crop": [
+              110,
+              391,
+              374,
+              774
+            ],
+            "note": "图文直播里的一条消息"
+          },
+          {
+            "startMs": 4700,
+            "title": "刚才那一拍呢？",
+            "court": true,
+            "note": "回合示意"
+          },
+          {
+            "startMs": 10500,
+            "title": "同一段发球，再播一次",
+            "gif": {
+              "path": "part-one/fixed-serve.gif",
+              "sha256": "b5574ced0c3081c2e0988db0df2102436f646beaedb9efd020596247f142614a"
+            },
+            "note": "留意球员抬手的角度"
+          },
+          {
+            "startMs": 15700,
+            "title": "一分做一段？",
+            "steps": [
+              "第 1 分，做一段",
+              "第 2 分，再做一段",
+              "第 100 分呢？"
+            ],
+            "note": "比赛还在打，动画来得及做吗？"
+          }
+        ]
+      },
+      "transition": "cut",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "最初我们计划在图文直播的基础上做一个增强，在特定情境下，如进球、得分等场景下，播放一个固定的 3D 动画。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "谁来制作这些动画？我们没有 3D 资产库——每个球队都要单独建模、单独做动画，设计团队撑不住；",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "介绍",
+          "claimText": "图文直播：只有一个气泡文字展示",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 20000
+    },
+    {
+      "purpose": "用两次发球、两种接法，说明为什么把比赛拆成可以复用的单个动作。",
+      "screenText": "拆开一分",
+      "narrationText": "其实，整段动画没法复用，可拆开了呢？比如这一分，我发球，你反手接回来。下一分，我还得发球。你却可能换成了正手。那我们就把发球、正手、反手，提前做好，存进动作库。再根据比赛数据，把这些动作串起来。先看最小的一步。怎么让球员打出这记反手？",
+      "captions": [
+        {
+          "text": "其实，整段动画没法复用，\n可拆开了呢？",
+          "startMs": 0,
+          "endMs": 3300
+        },
+        {
+          "text": "比如这一分，我发球，\n你反手接回来。",
+          "startMs": 3300,
+          "endMs": 6400
+        },
+        {
+          "text": "下一分，我还得发球。\n你却可能换成了正手。",
+          "startMs": 6400,
+          "endMs": 10000
+        },
+        {
+          "text": "那我们就把发球、正手、反手，",
+          "startMs": 10000,
+          "endMs": 12600
+        },
+        {
+          "text": "提前做好，存进动作库。",
+          "startMs": 12600,
+          "endMs": 14800
+        },
+        {
+          "text": "再根据比赛数据，\n把这些动作串起来。",
+          "startMs": 14800,
+          "endMs": 17800
+        },
+        {
+          "text": "先看最小的一步。",
+          "startMs": 17800,
+          "endMs": 19300
+        },
+        {
+          "text": "怎么让球员打出这记反手？",
+          "startMs": 19300,
+          "endMs": 21600
+        }
+      ],
+      "id": "scene-02",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-02",
+        "slideIndex": 2,
+        "pptxSha256": "f5ab8821e34a93536dce51377f3d47a5eba82afc24c7c066a1158a194241737e",
+        "exportSha256": "e05e4e333aa25fa37a05bbc35a68c72957e9c6fcd28b1b8a44c7f1bf0118f68b",
+        "status": "local",
+        "shots": [
+          {
+            "startMs": 0,
+            "title": "把一分拆开看",
+            "court": true,
+            "note": "回合示意"
+          },
+          {
+            "startMs": 3300,
+            "title": "同样是发球，接法不同",
+            "steps": [
+              "发球 → 反手回球",
+              "发球 → 正手回球"
+            ],
+            "note": "开头一样，接下来的动作变了"
+          },
+          {
+            "startMs": 10000,
+            "title": "一个动作，可以用很多次",
+            "steps": [
+              "发球、正手、反手",
+              "存进动作库",
+              "按比赛数据串起来"
+            ],
+            "note": "动作库里的素材按比赛需要组合"
+          },
+          {
+            "startMs": 17800,
+            "title": "先做出一记反手",
+            "gif": {
+              "path": "part-one/fixed-backhand-hit.gif",
+              "sha256": "dd59d81766c7c9f5b90363dd5faa697fdb0ad25bcb775db555dd3cbed6ea8a97"
+            },
+            "note": "反手击球  /  动作示例"
+          }
+        ]
+      },
+      "transition": "wipe",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "实现输入一段自然语言文本描述（如剧情、场景、动作、情感等），或标准序列化的 event 数据（如网球 opta 数据），自动生成对应的 3D 动画内容，包括：剧本情节、3D 角色与场景模型，以及带有镜头、动作与交互，可在客户端高性能展示的完整动画展示；",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "动作资产",
+          "claimText": "所以我们还是决定，预生成一些专业动作，而不是即时生成。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "规划阶段",
+          "claimText": "与篮球、足球相比，网球球员较少，场面没有那么复杂",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 21600
+    },
+    {
+      "purpose": "跟着模型、骨架和球拍看：录像里的动作套到角色身上会穿模，修正时还得照顾前后帧。",
+      "screenText": "球员动作",
+      "narrationText": "我们拿一张参考图，用混元做出了这个球员。现在他能摆个姿势，还不会打球。看左边这副骨架。把骨架和右边的模型绑在一起，骨架一动，人就跟着动了。那挥拍的动作从哪儿来？我们找了职业比赛的录像，直接从里面提取。可一试发球，麻烦来了。注意看球拍。它从人身上穿过去了。光把这一帧的拍子挪开，手又会抖一下。得把前后几帧连着调。再看，挥拍就顺了。",
+      "captions": [
+        {
+          "text": "我们拿一张参考图，\n用混元做出了这个球员。",
+          "startMs": 0,
+          "endMs": 3500
+        },
+        {
+          "text": "现在他能摆个姿势，还不会打球。",
+          "startMs": 3500,
+          "endMs": 6100
+        },
+        {
+          "text": "看左边这副骨架。",
+          "startMs": 6100,
+          "endMs": 7600
+        },
+        {
+          "text": "把骨架和右边的模型绑在一起，",
+          "startMs": 7600,
+          "endMs": 10000
+        },
+        {
+          "text": "骨架一动，人就跟着动了。",
+          "startMs": 10000,
+          "endMs": 12000
+        },
+        {
+          "text": "那挥拍的动作从哪儿来？",
+          "startMs": 12000,
+          "endMs": 13800
+        },
+        {
+          "text": "我们找了职业比赛的录像，\n直接从里面提取。",
+          "startMs": 13800,
+          "endMs": 17200
+        },
+        {
+          "text": "可一试发球，麻烦来了。",
+          "startMs": 17200,
+          "endMs": 19200
+        },
+        {
+          "text": "注意看球拍。",
+          "startMs": 19200,
+          "endMs": 20400
+        },
+        {
+          "text": "它从人身上穿过去了。",
+          "startMs": 20400,
+          "endMs": 22100
+        },
+        {
+          "text": "光把这一帧的拍子挪开，\n手又会抖一下。",
+          "startMs": 22100,
+          "endMs": 25200
+        },
+        {
+          "text": "得把前后几帧连着调。",
+          "startMs": 25200,
+          "endMs": 27100
+        },
+        {
+          "text": "再看，挥拍就顺了。",
+          "startMs": 27100,
+          "endMs": 29100
+        }
+      ],
+      "id": "scene-03",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-03",
+        "slideIndex": 3,
+        "pptxSha256": "f5ab8821e34a93536dce51377f3d47a5eba82afc24c7c066a1158a194241737e",
+        "exportSha256": "6ecb35cbd3e789219f7c73a13efd4f8733d08a7aefcfc67ea19e30d0d014d9d1",
+        "status": "local",
+        "shots": [
+          {
+            "startMs": 0,
+            "title": "从一张参考图开始",
+            "crop": [
+              108,
+              473,
+              478,
+              444
+            ],
+            "note": "混元 3D  /  从参考图生成模型"
+          },
+          {
+            "startMs": 6100,
+            "title": "让骨架带着人动",
+            "gif": {
+              "path": "part-one/blender-motion-binding.gif",
+              "sha256": "faf0db8f54b4ecae658e2bd3bebf877a6efa96d865ad1e449f6994da9d7f3ee7",
+              "focus": [
+                2,
+                13
+              ]
+            },
+            "note": "Blender  /  左边是骨架，右边是模型"
+          },
+          {
+            "startMs": 12000,
+            "title": "挥拍动作从哪儿来？",
+            "gif": {
+              "path": "part-one/model-export-process.gif",
+              "sha256": "bd1790401575b47463a0fd9dabb998c73fac1f38e3ddd3c36244e264f19ad344",
+              "trimMs": 1000
+            },
+            "note": "绑定动作后，导出模型检查"
+          },
+          {
+            "startMs": 17200,
+            "title": "盯住这把球拍",
+            "gif": {
+              "path": "part-one/wrong-serve-demo.gif",
+              "sha256": "e48912b6a2d68b72d7ff42a550aa8fdc730a780ca91ab3faf872b1c7b39dd786"
+            },
+            "note": "修正前  /  留意挥拍时球拍和身体的位置"
+          },
+          {
+            "startMs": 25200,
+            "title": "再看一次发球",
+            "gif": {
+              "path": "part-one/fixed-serve.gif",
+              "sha256": "b5574ced0c3081c2e0988db0df2102436f646beaedb9efd020596247f142614a"
+            },
+            "note": "修正后  /  连着调整前后几帧"
+          }
+        ]
+      },
+      "transition": "dissolve",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "人物模型部分",
+          "claimText": "我们选择了腾讯自家的[混元3D](https://hunyuan-3d.woa.com/)，同样支持线上搭建流水线，多图最多支持上传 8 张图片，也支持指定面数、纹理等等：",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "动作资产",
+          "claimText": "现在我们使用混元 3D 生成的球员模型，实际上是可以绑定骨骼的。现在已经有一些提供骨骼动画的网站，例如 Adobe 的 [Mixamo](https://www.mixamo.com/#/)，就提供大量的动作动画供我们下载。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "动作资产",
+          "claimText": "绑定完成后，把角色模型导出，这个模型就已经预置了绑定的动作了。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "动作资产",
+          "claimText": "我们用油管上的职业比赛视频，生成了一系列动作。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "动作资产",
+          "claimText": "出现穿模时，不能只改某一帧，否则会造成前后帧突变，播放时会出现抖动。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "三轮修复策略（从粗到细）",
+          "claimText": "按动作阶段（预备、引拍、击球、收拍）做小幅联动偏移，避免局部修好、整体变形；",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 29100
+    },
+    {
+      "purpose": "让球场在手机上跑起来，用的正是原来显示弹幕的 Cocos 引擎。",
+      "screenText": "手机球场",
+      "narrationText": "人会打球了，接下来，得把他和这片球场一起搬进手机。画出这个球场的，是个叫 Cocos 的游戏引擎。它一直就在我们手机里，负责放弹幕。当初做弹幕，只用得上二维，我们就把三维功能裁掉了。现在把它加回来，正好拿来画球场。",
+      "captions": [
+        {
+          "text": "人会打球了，接下来，",
+          "startMs": 0,
+          "endMs": 1700
+        },
+        {
+          "text": "得把他和这片球场一起搬进手机。",
+          "startMs": 1700,
+          "endMs": 4500
+        },
+        {
+          "text": "画出这个球场的，\n是个叫 Cocos 的游戏引擎。",
+          "startMs": 4500,
+          "endMs": 8000
+        },
+        {
+          "text": "它一直就在我们手机里，\n负责放弹幕。",
+          "startMs": 8000,
+          "endMs": 10900
+        },
+        {
+          "text": "当初做弹幕，只用得上二维，",
+          "startMs": 10900,
+          "endMs": 13000
+        },
+        {
+          "text": "我们就把三维功能裁掉了。",
+          "startMs": 13000,
+          "endMs": 15000
+        },
+        {
+          "text": "现在把它加回来，\n正好拿来画球场。",
+          "startMs": 15000,
+          "endMs": 18200
+        }
+      ],
+      "id": "scene-04",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-04",
+        "slideIndex": 4,
+        "pptxSha256": "f5ab8821e34a93536dce51377f3d47a5eba82afc24c7c066a1158a194241737e",
+        "exportSha256": "3fe8f536fcccee3238f96cc546d611bfc564fa6b779521af8e00d59144987ec5",
+        "status": "local",
+        "shots": [
+          {
+            "startMs": 0,
+            "title": "把球场搬进手机",
+            "crop": [
+              109,
+              393,
+              466,
+              395
+            ],
+            "note": "球场的美术模型"
+          },
+          {
+            "startMs": 4500,
+            "title": "手机里的 3D 球场",
+            "gif": {
+              "path": "part-one/cocos-demo.gif",
+              "sha256": "7d73813cbc6622853628ce4dadf65e4122252655ead0c51a665c2234a48114d7",
+              "rotate": -90,
+              "trimMs": 4900
+            },
+            "note": "手机实录  /  Cocos 运行效果"
+          },
+          {
+            "startMs": 8000,
+            "title": "球场和弹幕有什么关系？",
+            "gif": {
+              "path": "part-one/cocos-demo.gif",
+              "sha256": "7d73813cbc6622853628ce4dadf65e4122252655ead0c51a665c2234a48114d7",
+              "rotate": -90,
+              "trimMs": 10800
+            },
+            "note": "手机实录  /  同一个引擎，也能画弹幕"
+          },
+          {
+            "startMs": 10900,
+            "title": "把裁掉的功能加回来",
+            "steps": [
+              "弹幕只用 2D",
+              "裁掉 3D 模块",
+              "恢复 3D，渲染球场"
+            ],
+            "note": "原来的客户端已经装了 Cocos"
+          }
+        ]
+      },
+      "transition": "wipe",
+      "sourceRefs": [
+        {
+          "path": "part-one/index.md",
+          "heading": "3D 引擎方案",
+          "claimText": "只不过由于弹幕只是用到了 2D 能力，把 3D 相关功能给阉割掉了，引擎本身是支持 3D 的。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        },
+        {
+          "path": "part-one/index.md",
+          "heading": "3D 引擎方案",
+          "claimText": "我们最后决定使用 Cocos 引擎。",
+          "sourceSha256": "59ba0802c396adfb0692423fddc8b99b8e3bde7ef1ad508089c6a19d900fbde8"
+        }
+      ],
+      "durationMs": 18200
+    },
+    {
+      "purpose": "追踪同名入口和资源目录问题，解释为什么共用工程、通过空场景分流，再回到发球得分。",
+      "screenText": "共用入口",
+      "narrationText": "既然用的是同一个引擎，我们就想，把球场打个包，直接拷进去。结果，卡在了绿框里这个文件上。它是球场的入口。弹幕那边，已经有一个同名的了。换个文件夹呢？我们试了。引擎还是去老地方找，球场压根没加载出来。折腾了半天，我们才反应过来，为什么非得有两个入口呢？把球场和弹幕放进同一个工程，一个入口就够了。进来先到一个空场景，再决定往哪儿走。这样打开球场的时候，就不会先闪一下弹幕了。再看开头那四个字，发球得分。现在球员能发球了。可他该往哪儿发？对手又该往哪儿跑？下一集，我们就来拆一拆，这一分的比赛数据。",
+      "captions": [
+        {
+          "text": "既然用的是同一个引擎，",
+          "startMs": 0,
+          "endMs": 1700
+        },
+        {
+          "text": "我们就想，把球场打个包，\n直接拷进去。",
+          "startMs": 1700,
+          "endMs": 5000
+        },
+        {
+          "text": "结果，卡在了绿框里这个文件上。",
+          "startMs": 5000,
+          "endMs": 7900
+        },
+        {
+          "text": "它是球场的入口。",
+          "startMs": 7900,
+          "endMs": 9400
+        },
+        {
+          "text": "弹幕那边，已经有一个同名的了。",
+          "startMs": 9400,
+          "endMs": 12000
+        },
+        {
+          "text": "换个文件夹呢？我们试了。",
+          "startMs": 12000,
+          "endMs": 14200
+        },
+        {
+          "text": "引擎还是去老地方找，\n球场压根没加载出来。",
+          "startMs": 14200,
+          "endMs": 17600
+        },
+        {
+          "text": "折腾了半天，我们才反应过来，",
+          "startMs": 17600,
+          "endMs": 20000
+        },
+        {
+          "text": "为什么非得有两个入口呢？",
+          "startMs": 20000,
+          "endMs": 21900
+        },
+        {
+          "text": "把球场和弹幕放进同一个工程，\n一个入口就够了。",
+          "startMs": 21900,
+          "endMs": 25700
+        },
+        {
+          "text": "进来先到一个空场景，\n再决定往哪儿走。",
+          "startMs": 25700,
+          "endMs": 28800
+        },
+        {
+          "text": "这样打开球场的时候，\n就不会先闪一下弹幕了。",
+          "startMs": 28800,
+          "endMs": 32400
+        },
+        {
+          "text": "再看开头那四个字，发球得分。",
+          "startMs": 32400,
+          "endMs": 35000
+        },
+        {
+          "text": "现在球员能发球了。",
+          "startMs": 35000,
+          "endMs": 36500
+        },
+        {
+          "text": "可他该往哪儿发？\n对手又该往哪儿跑？",
+          "startMs": 36500,
+          "endMs": 39500
+        },
+        {
+          "text": "下一集，我们就来拆一拆，\n这一分的比赛数据。",
+          "startMs": 39500,
+          "endMs": 43900
+        }
+      ],
+      "id": "scene-05",
+      "visual": {
+        "type": "slide",
+        "assetKey": "episode-01-scene-05",
+        "slideIndex": 5,
+        "pptxSha256": "f5ab8821e34a93536dce51377f3d47a5eba82afc24c7c066a1158a194241737e",
+        "exportSha256": "8a85ca451b029083880b037144b69c1726a0f1513075207259a8cffdb925a61d",
+        "status": "local",
+        "shots": [
+          {
+            "startMs": 0,
+            "title": "共用引擎，直接拷？",
+            "steps": [
+              "打包球场工程",
+              "取出脚本和资源",
+              "拷进主工程"
+            ],
+            "note": "先试着把球场当成独立项目"
+          },
+          {
+            "startMs": 5000,
+            "title": "两个入口都叫 main.js",
+            "crop": [
+              557,
+              457,
+              415,
+              122
+            ],
+            "note": "绿框内第三行  /  球场的启动脚本"
+          },
+          {
+            "startMs": 12000,
+            "title": "换个文件夹呢？",
+            "steps": [
+              "把球场移到新目录",
+              "引擎仍查旧目录",
+              "assets/CocosFiles"
+            ],
+            "note": "引擎仍按原有路径查找启动脚本"
+          },
+          {
+            "startMs": 17600,
+            "title": "为什么要两个入口？",
+            "steps": [
+              "弹幕和球场",
+              "共用一个 main.js"
+            ],
+            "note": "把球场和弹幕合进同一个工程"
+          },
+          {
+            "startMs": 25700,
+            "title": "先进一个空场景",
+            "steps": [
+              "启动引擎",
+              "进入空白路由场景",
+              "切到弹幕或球场"
+            ],
+            "note": "按需切换，避免弹幕一闪而过"
+          },
+          {
+            "startMs": 32400,
+            "title": "「发球得分」",
+            "gif": {
+              "path": "part-one/fixed-serve.gif",
+              "sha256": "b5574ced0c3081c2e0988db0df2102436f646beaedb9efd020596247f142614a"
+            },
+            "note": "现在，我们有了能发球的角色"
+          },
+          {
+            "court": true,
+            "startMs": 36500,
+            "title": "这一球发向哪儿？",
+            "note": "下一集  /  从比赛数据到一整个回合"
+          }
+        ]
+      },
+      "transition": "dissolve",
+      "sourceRefs": [
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "我们起初新建一个 Cocos 项目来进行开发，计划是仅拿出打包工程的 JS 及 assets 部分拿到主工程，复用已有逻辑来进行加载。",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "可以看到，产物里有一个 `main.js` 文件，这里就是游戏的入口函数文件。前面提到了，主工程已经有了 MagicDanmaku 的相关资源，也就有同名的 `main.js` 入口。",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "这里的 `assets/CocosFiles` 就是查找目录之一，在只传入`main.js`的前提下，路径会被补全成`assets/CocosFiles/main.js`。",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "我们于是放弃了 3D 球场部分作为一个独立的项目存在，将其整合进了MagicDanmaku仓库中，在业务的层面控制加载哪一个。",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        },
+        {
+          "path": "part-two/index.md",
+          "heading": "MagicDanmaku 工程探索",
+          "claimText": "视觉上可能存在一闪而过弹幕元素。这里我决定再引入一个无 UI 的纯路由 `scene-route.scene`",
+          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+        }
+      ],
+      "durationMs": 43900
+    }
+  ],
+  "music": "soft-pulse"
+}
