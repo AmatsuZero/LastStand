@@ -41,7 +41,7 @@
 ## 当前边界与后续工作
 
 - 首集 PPTX 和五张 PNG 经校验后以 `local` 登记，Drive ID 留空；第二、三集仍有 12 项 `planned`。
-- PPTX 由人工准备和导出，Google Drive SDK 上传下载尚未接入。
+- PPTX 由人工准备和导出。Google Drive 上传下载由独立的素材同步命令负责，详见 `scripts/video-studio/README.md`。
 - 投稿/排期不在 CLI 内；输出只写本地 `.cache/`，由制作人审核并另行决定是否投稿。
 - 媒体运行时版本与许可判断若发生依赖升级、制作主体变化或启用 Drive API，应重新核对其官方资料和授权范围。
 

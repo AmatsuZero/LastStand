@@ -115,7 +115,7 @@ function resolveOutputPath(repoRoot, outputPath) {
   return absolutePath;
 }
 
-function readPcmWave(filePath) {
+export function readPcmWave(filePath) {
   let bytes;
   try {
     bytes = readFileSync(filePath);

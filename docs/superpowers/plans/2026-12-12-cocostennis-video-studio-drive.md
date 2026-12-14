@@ -34,9 +34,9 @@
 **Files:**
 - Create: `docs/superpowers/research/2026-12-12-cocostennis-google-drive-runtime-decisions.md`
 
-- [ ] 查 Google 官方 Node.js quickstart、`drive.file` scope、Drive v3 `appProperties`、可续传上传、下载和 checksum 文档。
-- [ ] 记录 SDK/Node 版本支持、OAuth desktop flow 的当前要求、resumable chunk/session 语义、二进制字段可用条件、错误及重试边界。
-- [ ] 定义本仓库只启用 `drive.file` 的 OAuth 配置字段与人工完成 OAuth client 创建/下载配置的操作说明；不得把秘密复制到仓库。
+- [x] 查 Google 官方 Node.js quickstart、`drive.file` scope、Drive v3 `appProperties`、可续传上传、下载和 checksum 文档。
+- [x] 记录 SDK/Node 版本支持、OAuth desktop flow 的当前要求、resumable chunk/session 语义、二进制字段可用条件、错误及重试边界。
+- [x] 定义本仓库只启用 `drive.file` 的 OAuth 配置字段与人工完成 OAuth client 创建/下载配置的操作说明；不得把秘密复制到仓库。
 
 ### Task 2: 实现安全资产清单与 `DriveStore` 测试替身
 
@@ -51,10 +51,10 @@
 - `DriveStore` methods: `ensureProjectFolders(projectId)`, `findByAssetKey(parentId, assetKey)`, `upload({ parentId, assetKey, path, metadata, resumeState })`, `download({ fileId, outputPath })`, `getMetadata(fileId)`。
 - Ledger entry fields: `assetKey, driveFileId, projectId, episodeId, category, relativePath, mimeType, sizeBytes, sha256, source, createdAt`。
 
-- [ ] 写 fake store contract tests：asset key 去重、相同 key/不同内容冲突、损坏下载不写入 ledger、上传成功后 ledger 重建不重复。
-- [ ] 运行 contract tests 确认失败。
-- [ ] 实现 ledger 的原子写入和唯一 key 校验；使用不同内容生成不同不可变 asset key。
-- [ ] 运行 Drive store contract tests 与核心 workspace tests。
+- [x] 写 fake store contract tests：asset key 去重、相同 key/不同内容冲突、损坏下载不写入 ledger、上传成功后 ledger 重建不重复。
+- [x] 运行 contract tests 确认失败。
+- [x] 实现 ledger 的原子写入和唯一 key 校验；使用不同内容生成不同不可变 asset key。
+- [x] 运行 Drive store contract tests 与核心 workspace tests。
 
 ### Task 3: 实现 OAuth 凭据与 Google Drive SDK 适配
 
@@ -65,11 +65,11 @@
 - Create: `scripts/video-studio/tests/drive/google-drive-store.test.js`
 - Modify: `scripts/video-studio/package.json`（添加 `googleapis`）
 
-- [ ] 写测试覆盖 `drive.file` scope、授权拒绝失败关闭、token 不打印/不序列化到普通配置，以及 401/429/5xx 可分类重试。
-- [ ] 运行 OAuth/SDK 适配测试确认失败。
-- [ ] 按 Task 1 的官方文档使用 `googleapis` 与最小 scope；用 macOS Keychain 保存/读取 refresh token，配置只从仓库外文件读取。
-- [ ] 对超过 5 MiB 或显式要求可恢复的文件使用 resumable upload；会话 URI 与已确认字节范围只以权限受限方式写入 `.cache/`，成功后清理。
-- [ ] 上传写入 asset key 与 SHA-256 到 `appProperties`；重试先在项目专用父目录内按 key 查询；校验远端大小与可用 checksum 后才更新 ledger。
+- [x] 写测试覆盖 `drive.file` scope、授权拒绝失败关闭、token 不打印/不序列化到普通配置，以及 401/429/5xx 可分类重试。
+- [x] 运行 OAuth/SDK 适配测试确认失败。
+- [x] 按 Task 1 的官方文档使用 `googleapis` 与最小 scope；用 macOS Keychain 保存/读取 refresh token，配置只从仓库外文件读取。
+- [x] 对超过 5 MiB 或显式要求可恢复的文件使用 resumable upload；会话 URI 与已确认字节范围只以权限受限方式写入 `.cache/`，成功后清理。
+- [x] 上传写入 asset key 与 SHA-256 到 `appProperties`；重试先在项目专用父目录内按 key 查询；校验远端大小与可用 checksum 后才更新 ledger。
 - [ ] 单测通过后再运行授权 smoke test；无 OAuth client 或用户授权时将 live test 标为阻塞，不伪称真实 API 已验证。
 
 ### Task 4: 实现显式 Drive 同步 CLI 与恢复验收
@@ -81,10 +81,16 @@
 - Modify: `scripts/video-studio/src/cli.js`
 - Modify: `scripts/video-studio/README.md`
 
-- [ ] 写 CLI 测试：只 `assets push` 上传、只 `assets pull` 下载；`project validate`、`episode preview` 与 `episode render` 不调用 Drive 写/读。
-- [ ] 写恢复测试：上传中断后从已确认字节范围恢复、过期会话重新发起、上传成功但 ledger 写入中断时按 key 找回、不重复文件。
-- [ ] 运行测试确认失败。
-- [ ] 实现 `assets push/pull <project> <episode>`；显示选中的文件清单、目标目录和逐文件结果，不输出敏感 token/session URI。
-- [ ] 使用 fake store 运行完整同步验收并确认媒体不进入 Git diff。
+- [x] 写 CLI 测试：只 `assets push` 上传、只 `assets pull` 下载；`project validate`、`episode preview` 与 `episode render` 不调用 Drive 写/读。
+- [x] 写恢复测试：上传中断后从已确认字节范围恢复、过期会话重新发起、上传成功但 ledger 写入中断时按 key 找回、不重复文件。
+- [x] 运行测试确认失败。
+- [x] 实现 `assets push/pull <project> <episode>`；显示选中的文件清单、目标目录和逐文件结果，不输出敏感 token/session URI。
+- [x] 使用 fake store 运行完整同步验收并确认媒体不进入 Git diff。
 - [ ] 在凭据已可用时运行真实 Drive smoke test：创建专用目录、上传小型测试媒体、下载并核对 SHA-256、删除测试目录中的临时对象；只验证应用目录，不请求全盘 scope。
-- [ ] 执行 `npm test --workspace laststand-video-studio`、`git diff --check` 与状态检查；若 OAuth 未配置，最终报告这一项为待授权验证。
+- [x] 执行 `npm test --workspace laststand-video-studio`、`git diff --check` 与状态检查；若 OAuth 未配置，最终报告这一项为待授权验证。
+
+## 2026-12-14 本地验收
+
+- 首集试运行选中 12 项，共 33,926,925 字节。用内存存储和独立临时副本验证，丢失登记表后重试未增加对象，清空副本后恢复的 12 项与原件逐字节一致，5 份旁白缓存信息一致。
+- 只备份媒体和轻量引用。恢复后可播放样片，重新批准前需要本机预览与 QC。Drive 登记表与制作稿分离，备份不会改变批准摘要。
+- 当前机器未配置 Desktop OAuth client。回环授权、异常处理与分块续传通过模拟测试，Google 账号实测与真实上传下载留待配置后验证。

@@ -79,7 +79,7 @@ function sourcePathsFor(project, episode) {
   ])].sort();
 }
 
-function currentSourceHashes({ repoRoot, project, episode }) {
+export function currentSourceHashes({ repoRoot, project, episode }) {
   const hashes = {};
   for (const sourcePath of sourcePathsFor(project, episode)) {
     const repoRelativePath = path.posix.join(project.sourceRoot, sourcePath);
@@ -95,6 +95,14 @@ function currentSourceHashes({ repoRoot, project, episode }) {
 
 function voiceFor(project, scene) {
   return scene.voice ?? project.defaults.ttsVoice ?? project.defaults.voice ?? DEFAULT_VOICE;
+}
+
+export function narrationSpec(project, episode, scene) {
+  const text = scene.narrationText.trim();
+  const voice = voiceFor(project, scene);
+  const inputDigest = digest({ narrationText: text, voice });
+  const base = cacheRelative(project, episode, `audio/${scene.id}-${inputDigest}`);
+  return { text, voice, inputDigest, relativePath: base + '.wav', metadataPath: base + '.json' };
 }
 
 function validateTtsResult(result, expectedPath, sceneId) {
@@ -133,7 +141,7 @@ function readCachedAudio({ repoRoot, relativePath, metadataPath, key }) {
   }
 }
 
-function currentDigest({ project, episode, assets, sourceHashes, audioHashes }) {
+export function currentDigest({ project, episode, assets, sourceHashes, audioHashes }) {
   return approvalDigest(project, episode, assets, sourceHashes, audioHashes, RENDER_CONTEXT);
 }
 
@@ -174,13 +182,9 @@ export function createEpisodeWorkflow({
     const audioBySceneId = {};
     const audioHashes = {};
     for (const scene of episode.scenes) {
-      const text = scene.narrationText.trim();
-      const voice = voiceFor(project, scene);
-      const inputDigest = digest({ narrationText: text, voice });
-      const baseName = `${scene.id}-${inputDigest}`;
-      const relativePath = cacheRelative(project, episode, `audio/${baseName}.wav`);
+      const { text, voice, inputDigest, relativePath, metadataPath: sidecar } = narrationSpec(project, episode, scene);
       const absolutePath = resolveRepoPath(repoRoot, relativePath);
-      const metadataPath = resolveRepoPath(repoRoot, cacheRelative(project, episode, `audio/${baseName}.json`));
+      const metadataPath = resolveRepoPath(repoRoot, sidecar);
       mkdirSync(path.dirname(absolutePath), { recursive: true });
 
       let audio = readCachedAudio({ repoRoot, relativePath, metadataPath, key: inputDigest });

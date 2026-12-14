@@ -8,10 +8,19 @@ import { loadEpisode, validateEpisode } from './episode.js';
 import { loadAssetManifest, validateAssets } from './assets.js';
 import { resolveRepoPath } from './paths.js';
 import { createEpisodeWorkflow } from './workflow.js';
+import { assertIds, readLedger } from './drive/asset-ledger.js';
+import { GoogleDriveStore, ROOT_NAME } from './drive/google-drive-store.js';
+import { push, selectUploads } from './drive/push.js';
+import { pull, selectDownloads } from './drive/pull.js';
 
 const usage = `Usage: video-studio <command>
 
 Commands:
+  drive auth                   Authorize Drive access in the browser on macOS
+  assets push <project> <episode> [--dry-run]
+                               Back up selected media to Google Drive
+  assets pull <project> <episode> [--dry-run]
+                               Restore verified media from the Drive ledger
   project validate <project>   Validate a video project and its source references
   episode preview <project> <episode>
                                Generate a local preview and run media QC
@@ -22,7 +31,16 @@ Commands:
   --help                       Show this help
 `;
 
-export async function main(argv = process.argv.slice(2), io = process) {
+async function getDriveStore(repoRoot) {
+  const { connect } = await import('./drive/auth.js');
+  return new GoogleDriveStore({ repoRoot, ...await connect(repoRoot) });
+}
+
+export async function main(argv = process.argv.slice(2), io = process, {
+  repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..'),
+  getStore = getDriveStore,
+  createWorkflow = createEpisodeWorkflow,
+} = {}) {
   const [command, subcommand] = argv;
 
   if (argv.length === 1 && ['--help', '-h'].includes(command)) {
@@ -30,8 +48,14 @@ export async function main(argv = process.argv.slice(2), io = process) {
     return 0;
   }
 
+  if (command === 'drive' && subcommand === 'auth' && argv.length === 2) {
+    const { authorize, loadClient } = await import('./drive/auth.js');
+    await authorize(loadClient(repoRoot));
+    io.stdout.write('Drive authorized. Refresh token saved in macOS Keychain.\n');
+    return 0;
+  }
+
   if (command === 'project' && subcommand === 'validate' && argv.length === 3) {
-    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
     const projectDir = resolveRepoPath(repoRoot, `video-projects/${argv[2]}`);
     const project = loadProject(projectDir);
     const diagnostics = validateProject(project, { repoRoot });
@@ -56,19 +80,22 @@ export async function main(argv = process.argv.slice(2), io = process) {
     return 0;
   }
 
-  if (command === 'episode') {
-    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  if (command === 'episode' || command === 'assets') {
+    const sync = command === 'assets';
     const operation = subcommand;
     const projectId = argv[2];
     const episodeId = argv[3];
-    const validShape = (operation === 'preview' && argv.length === 4)
+    const dryRun = argv.length === 5 && argv[4] === '--dry-run';
+    const validShape = sync ? ['push', 'pull'].includes(operation) && (argv.length === 4 || dryRun)
+      : (operation === 'preview' && argv.length === 4)
       || (operation === 'approve' && (argv.length === 4 || (argv.length === 6 && argv[4] === '--reviewer' && argv[5].trim() !== '')))
       || (operation === 'render' && argv.length === 6 && argv[4] === '--quality' && argv[5] === 'final');
-    if (!['preview', 'approve', 'render'].includes(operation) || !projectId || !episodeId || !validShape) {
+    if (!projectId || !episodeId || !validShape) {
       io.stderr.write(usage);
       return 2;
     }
 
+    if (sync) assertIds(projectId, episodeId);
     const projectDir = resolveRepoPath(repoRoot, `video-projects/${projectId}`);
     const project = loadProject(projectDir);
     const episode = loadEpisode(projectDir, episodeId);
@@ -78,14 +105,33 @@ export async function main(argv = process.argv.slice(2), io = process) {
     const diagnostics = [
       ...validateProject(project, { repoRoot }),
       ...validateEpisode(project, episode, { repoRoot, assets }),
-      ...validateAssets(project, assets, { repoRoot, episodes: [episode] }),
+      ...validateAssets(project, assets, { repoRoot: sync ? undefined : repoRoot, episodes: [episode] }),
     ];
     if (diagnostics.length > 0) {
       for (const item of diagnostics) io.stderr.write(`${item.field}: ${item.message}\n`);
       return 1;
     }
 
-    const workflow = createEpisodeWorkflow({ repoRoot });
+    if (sync) {
+      if (projectId !== project.id || episodeId !== episode.id) throw new CliError('Drive project or episode mismatch.');
+      const log = line => io.stdout.write(line + '\n');
+      const ctx = { repoRoot, projectId, episodeId, project, episode, assets, log };
+      const ledger = readLedger(ctx);
+      const items = operation === 'push' ? await selectUploads(ctx) : selectDownloads(ctx, ledger);
+      log([ROOT_NAME, projectId, episodeId].join('/') + ' (' + operation + (dryRun ? ', dry run' : '') + ')');
+      for (const item of items) log(item.category + '  ' + item.sizeBytes + '  ' + item.relativePath);
+      log(items.length + ' files, ' + items.reduce((sum, item) => sum + item.sizeBytes, 0) + ' bytes.');
+      if (!items.length) throw new CliError(operation === 'pull'
+        ? 'No matching Drive ledger entries. Restore the ledger from Git or run assets push first.'
+        : 'No current media selected for this episode.');
+      if (dryRun) return 0;
+      ctx.store = await getStore(repoRoot);
+      if (operation === 'push') await push(ctx, items, ledger);
+      else await pull(ctx, items);
+      return 0;
+    }
+
+    const workflow = createWorkflow({ repoRoot });
     if (operation === 'preview') {
       const record = await workflow.previewEpisode({ project, episode, assets });
       io.stdout.write(`QC-passing preview saved to ${record.relativePath} (${record.durationMs} ms, ${record.width}x${record.height}).\n`);

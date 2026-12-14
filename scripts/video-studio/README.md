@@ -48,4 +48,34 @@ For factual scenes, every `sourceRefs` entry must point to a path listed for tha
 
 `assets.json` is a lightweight ledger. Do not mark an asset `ready` until its file, MIME type, byte size, SHA-256, and PPTX revision relationship have been checked. A PNG export records its slide index and the SHA-256 of the PPTX revision it came from. If the PPTX changes, regenerate affected PNGs and update the recorded hashes before accepting them.
 
-PPTX authoring/export and Google Drive upload/download are not implemented yet. The manifest reserves `driveFileId` for the later explicit Drive integration. Until then, manually place working media under `.cache/video-studio/<project>/<episode>/` and keep only manifests and verified metadata in Git. The CLI also has no video-platform login, submission, or scheduling commands; a person decides whether and where to submit a reviewed final render.
+Author and export the PPTX manually. Put working media under `.cache/video-studio/<project>/<episode>/`. The CLI has no video-platform login, submission, or scheduling commands.
+
+## Backing up and restoring media with Google Drive
+
+Only `assets push` and `assets pull` transfer media. You can see the selection without configuring Google, opening a browser or writing any files.
+
+```sh
+./node_modules/.bin/video-studio assets push cocostennis episode-01 --dry-run
+```
+
+On macOS, enable the Drive API in your Google Cloud project and [create a Desktop app OAuth client](https://developers.google.com/workspace/drive/api/quickstart/nodejs). If the consent screen is in testing, add your own account as a test user. Save the downloaded JSON outside Git at `~/.config/laststand-video-studio/client.json` with mode 600, or point `VIDEO_STUDIO_GOOGLE_CLIENT_FILE` to its location. Use the same Google application and account on each machine. The browser grants only `drive.file`. The refresh token goes to macOS Keychain.
+
+```sh
+./node_modules/.bin/video-studio drive auth
+./node_modules/.bin/video-studio assets push cocostennis episode-01
+```
+
+The CLI selects registered media, current scene narration and current QC-passing preview/final files. It skips planned media, old takes and scratch renders. Article GIFs remain in the article directory. Review the selection whenever you change a manifest.
+
+Each verified file gets an entry in `video-projects/<project>/drive/<episode>.json`. Commit this small ledger with your project changes. It is separate from `assets.json` so a backup does not invalidate an approved render. Media live under `LastStand Video Studio/<project>/<episode>/<category>` in Drive. New content gets a new key. Older versions stay on Drive and their references remain in Git history if committed. Keep the session files under `.cache/video-studio/drive-sessions/` private.
+
+If a transfer fails, run the same command again. Uploads probe the saved session or find an existing object by key. A conflicting or ambiguous file stops the operation. Run one sync at a time per episode.
+
+On another machine, check out the ledger and matching manifests, run `drive auth`, then restore the episode.
+
+```sh
+./node_modules/.bin/video-studio assets pull cocostennis episode-01 --dry-run
+./node_modules/.bin/video-studio assets pull cocostennis episode-01
+```
+
+Pull restores matching files after size and checksum verification. It skips identical files and stops on conflicting local edits. Move any conflicting local copies aside before retrying. Narration metadata is rebuilt from the WAVs. Video files are restored for playback. To approve a version on this machine, generate and review a local preview again. Approval and QC records stay local.
