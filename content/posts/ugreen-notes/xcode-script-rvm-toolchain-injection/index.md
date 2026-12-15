@@ -48,6 +48,7 @@ exec "$GRADLEW" "$@"
 关键点：
 
 - **wrapper 的 shebang 必须是 bash**（`#!/usr/bin/env bash`）。RVM 脚本开头 `#!/usr/bin/env bash` 且显式「prevent from loading in sh shells」：`/bin/sh -c` 下 source RVM 后 `declare -F rvm` 取不到函数（`rvm: command not found`），bash 下才能正常加载。这是最易漏的一环——实测时若用 bash 跑探针会误以为方案成立，必须用真实的 `/bin/sh` 调用路径复现。
+- **`ruby_env.sh` 也必须从 bash 加载**：它按 `BASH_SOURCE` 定位宿主 `.ruby-version` 与 Gemfile。一次从默认 zsh 对独立 Shared worktree 调用该脚本，定位到了 worktree 父目录的 `.ruby-version` 并 fail-closed；用 `rtk proxy bash -c` 加载宿主脚本后才解析到 Ruby 3.4.11。不要把 Bash 语法脚本直接 `source` 到 zsh，也不要据此安装或修复全局 gem。
 - `[ -f "$RUBY_ENV" ]` 守卫兼容 standalone checkout：无宿主 `iot/` 时跳过 source，由 `bundled-pod.sh` 的 standalone 分支兜底 pod 发现。
 - 不要去改 KMP 模块 build.gradle.kts 的 `orNull == null` 守卫（那会改变 plugin 的显式配置语义），也不要把 pod 路径钉成 Homebrew 那份。
 
