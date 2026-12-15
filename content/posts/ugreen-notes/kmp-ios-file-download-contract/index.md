@@ -19,6 +19,10 @@ iOS 宿主将远程媒体下载迁到 Shared 的 file-backed API 时，需要确
 
 该 API 暴露 idle timeout，但没有资源总时限参数。因此，旧请求的总超时仍需由宿主适配器独立维护。完整 HTTP 响应与传输失败是两个不同的清理边界：非 2xx、文件长度不一致等业务校验失败，需要由宿主删除已完成响应留下的临时文件。
 
+## 进度回调测试边界
+
+`NSURLProtocol` 测试替身分别发送两段正文时，`NSURLSession` 数据代理可能把它们合并为一次进度回调。因此，fixture 发送的块数不代表进度回调次数，也不应把每个模拟块都写成固定的回调断言。测试应验证已报告字节数单调递增、最终值等于收到的总字节数，并单独校验落盘正文；这不能推导真实网络的回调频率。
+
 ## 有效恢复（effective recovery）
 
 在宿主适配器中生成唯一临时路径，把既有 idle timeout 和最大字节数传入 Shared；另设总时限，到期时取消共享请求并删除临时文件。收到完成回调后，在后台队列验证响应为 2xx、实际文件长度与 Shared 回报的字节数一致，再读取文件数据；无论校验或读取成功与否，都删除临时文件，并将业务 completion 派发到主队列。
@@ -32,6 +36,8 @@ iOS 宿主将远程媒体下载迁到 Shared 的 file-backed API 时，需要确
 ## 证据（evidence）
 
 检查了 Shared `ios/1.12.0.rc32` 的 arm64 与 simulator `UgreenHomeShared.h` 导出头，确认下载方法签名、上限重载和文件清理说明。宿主使用 iPhone Air / iOS 26.0 模拟器运行 `UgreenHomeTests/OnboardingMediaLoaderTests`，8 项通过、0 失败、0 跳过；结果保存在 `/tmp/uhnetwork-onboarding-media-final2-20261216.xcresult`。agy `gemini-4-neon-high` Critical 审核未发现 Critical；真实网络与真机行为未测。
+
+Shared NSURLSession transport fixture 以 `ab` 与 `cde` 两段正文验证进度，完整 core-net 模拟器任务 55 项通过。断言校验进度单调并最终报告 5/5，且落盘正文精确为 `abcde`。
 
 ## 小结
 
