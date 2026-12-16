@@ -1,10 +1,10 @@
 ---
-title: "iOS worktree 复用 Pods 时要同时核对锁文件与模块缓存"
-description: "隔离 iOS worktree 复用 Pods 时，锁文件不匹配会让测试发现前停止；匹配依赖并用专属 DerivedData 后，17 项定向 XCTest 通过。"
-date: 2026-12-16T01:40:00+08:00
+title: "iOS worktree 复用 Pods 要核对锁文件、workspace 和模块缓存"
+description: "隔离 worktree 复用 Pods 时，锁文件与模块缓存之外还要检查 workspace；CocoaPods 可能把符号链接目标写入项目引用，需恢复生成差异并使用独立 Pods 路径。"
+date: 2026-12-16T16:23:48+08:00
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["CocoaPods", "Xcode", "CompilationCache", "踩坑", "故障", "构建"]
+tags: ["CocoaPods", "Xcode", "CompilationCache", "踩坑", "故障", "构建", "原创"]
 ---
 
 在隔离 worktree 里为了复用磁盘上的 Pods，常会把 `iot/Pods` 指向另一个 checkout。只检查链接存在还不够：Pods 的安装清单必须和当前 worktree 的锁文件一致，Xcode 的模块缓存也必须对应正在使用的 XCFramework。
@@ -27,6 +27,8 @@ tags: ["CocoaPods", "Xcode", "CompilationCache", "踩坑", "故障", "构建"]
 
 更换 Pods、Shared RC 或 XCFramework 后，为当前验证使用独立且干净的 DerivedData。只清理本任务拥有的缓存，不清理其他 worktree 或 Runner 的构建目录。随后用 `UgreenHomeTests` scheme 运行目标用例，并从 xcresult 核实结果为 `Passed` 且实际发现了预期测试数。
 
+如果 `iot/Pods` 链接到另一个 worktree，`make verify-lock` 即使成功，也可能把解析后的外部 Pods 路径追加到当前 `UgreenHome.xcworkspace/contents.xcworkspacedata`。执行前后都检查 Git 状态；确认该 workspace 文件原先干净且改动由本次命令产生后，只恢复这项生成改动，别把链接目标路径带进提交。需要保留该 worktree 可独立打开时，应让它使用自己的 Pods 路径，而不是长期依赖跨 worktree 链接。
+
 ## 边界（boundaries）
 
 `Manifest.lock` 不匹配可以直接解释 CocoaPods sandbox 错误；它本身不能证明编译错误由模块缓存导致。干净 DerivedData 是本次成功验证采用的隔离条件，不应单独当作根因结论。若锁文件一致且干净 DerivedData 仍然失败，应继续核对实际 framework 头文件、编译目标和 Xcode 工具链，不要把不同故障归为同一个原因。
@@ -34,6 +36,8 @@ tags: ["CocoaPods", "Xcode", "CompilationCache", "踩坑", "故障", "构建"]
 ## 证据（evidence）
 
 一次失败构建报告 `Manifest.lock` 与锁文件不一致，xcresult 中测试数为 0。改用与当前锁文件匹配的 Pods 和任务级干净 DerivedData 后，iPhone Air / iOS 26.0 模拟器上的 `UgreenHomeTests` 定向下载测试共 17 项通过、0 失败、0 跳过。实际 `Podfile.lock` 与复用 Pods 的 `Manifest.lock` 校验结果也一致。
+
+2026-12-16 的 reachability worktree 验证中，`make verify-lock` 退出码为 0，但在 workspace 中多写了一条指向另一个 worktree Pods 项目的引用；检查确认 `Podfile.lock` 与 Shared gitlink 均未变化。恢复本次生成的 workspace 差异并移除临时 `iot/Pods` 链接后，主 worktree 的 Pods 目录没有受影响。
 
 ## 小结
 
