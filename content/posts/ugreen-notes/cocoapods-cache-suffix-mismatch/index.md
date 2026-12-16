@@ -81,12 +81,12 @@ sequenceDiagram
   participant B as 子流水线 build
   participant O as 对象存储缓存
 
-  P->>S: 锁变化 → 传 APP_SIZE_WARM_COCOAPODS=1
+  P->>S: 锁变化，传标志 APP_SIZE_WARM_COCOAPODS=1
   S->>W: 标志命中，创建 warm
-  W->>O: 上传 key = ...<hash>-<上下文后缀>
+  W->>O: 上传 key = cocoapods-review-v1-HASH-后缀A
   W-->>S: warm 完成
   S->>B: needs warm 满足，开始构建
-  B->>O: 读 key = ...<hash>-<相同后缀>
+  B->>O: 读 key = cocoapods-review-v1-HASH-后缀A
   O-->>B: Successfully extracted cache
 ```
 
