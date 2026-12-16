@@ -83,6 +83,7 @@ sequenceDiagram
 
   P->>S: 锁变化，传标志 APP_SIZE_WARM_COCOAPODS=1
   S->>W: 标志命中，创建 warm
+  Note over W,B: 同一 parent_pipeline、不同构建机<br/>缓存挂在共享对象存储，靠相同 key 后缀命中
   W->>O: 上传 key = cocoapods-review-v1-HASH-后缀A
   W-->>S: warm 完成
   S->>B: needs warm 满足，开始构建
@@ -91,6 +92,10 @@ sequenceDiagram
 ```
 
 关键点在于：warm 和 build 现在处在同一条 `parent_pipeline` 里、用同一份缓存模板，因此拿到相同的有效 key 后缀。**修复的正确性不依赖于搞清后缀到底由什么决定**，只依赖于「同一流水线内生产者与消费者拿到相同 key」这一已验证的事实。这是绕开不确定因素的设计思路：与其控制一个你搞不清的变量，不如让双方在完全相同的上下文里取值。
+
+这里要澄清一个容易误解的点：上面说的「同一条流水线」指的是同一个 `parent_pipeline`，**不是同一台构建机**。验证时实测到，warm 被调度到跑单测的那台 Mac，build 却被调度到跑包体积分析的那台 Mac，两者并不在同一台机器上。缓存之所以仍能跨机命中，是因为这类下载缓存挂在 runner 级的共享对象存储上，两台 Mac 读写同一个命名空间，只要 key 相同就能取到同一份归档。
+
+> **说明**：这次修复真正依赖的是「warm 与 build 在同一个 `parent_pipeline` 里、protected 上下文相同、key 后缀相同」，而不是「生产者和消费者在同一台机器」。反过来，即便把两台机器的缓存路径凑成一样、却让两者留在两条不同流水线，后缀仍会分叉、依然 MISS——机器维度不是这次修复的关键变量。
 
 ## 验证
 
