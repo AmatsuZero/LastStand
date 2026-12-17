@@ -1,13 +1,13 @@
 ---
 title: "删两个 Pod 花了两周：iOS 宿主网络从 Moya/Alamofire 迁到 KMP 的复盘"
-description: "iOS 宿主网络从 Moya/Alamofire 迁到 KMP 用了两周：慢在请求合同、跨语言交付边界、工具链与分层验证。逐条记录 POST query、空 JSON 体、Result 装箱等差异。"
-date: 2026-12-17T19:19:16+08:00
+description: "iOS 宿主网络从 Moya/Alamofire 迁到 KMP 用了两周：慢在请求合同、跨语言交付、工具链和审计语义同步。记录编码、取消、Result 装箱与惰性初始化导致的验证漂移。"
+date: 2026-12-17T22:43:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "构建", "CI/CD", "原创"]
 ---
 
-12 月 3 日，KMP 网络试点开始；12 月 17 日，提交移除宿主 Moya/Alamofire 的最终候选。两周里没有一次性的整体替换，只有一批批请求族、一次次 Shared 版本对齐和一层层验证。表面目标是删掉两个 Pod，真正难的是证明业务请求换了传输之后，合同一点没变。
+12 月 3 日，KMP 网络试点开始；12 月 17 日，移除宿主 Moya/Alamofire 的变更合入。两周里没有一次性的整体替换，只有一批批请求族、一次次 Shared 版本对齐和一层层验证。表面目标是删掉两个 Pod，真正难的是证明业务请求换了传输之后，合同一点没变。
 
 > **结论**：迁移慢，不是因为请求数量多。每个请求族都带着自己的合同——参数放 query 还是 body、空值怎么序列化、取消怎么传到传输层、401 怎么刷新；跨语言交付还多一层 Result 装箱和超时语义的翻译；再加上 Shared 的二进制与源码两条消费路径、被抓起来反复重做的全量盘点，以及本地、CI、真机三层证据互不替代，两周里写代码的时间远少于对齐和取证的时间。
 
@@ -176,8 +176,8 @@ Shared 侧走独立项目流程：合并、发布不可变 RC、宿主更新锁�
 flowchart LR
     A[12 月 3 日<br/>Shared HTTP 试点与行为基线] --> B[12 月 11 日至 14 日<br/>JSON、原始响应、multipart]
     B --> C[12 月 15 日至 16 日<br/>上传下载、分片、观测与 reachability]
-    C --> D[12 月 17 日<br/>删除 Moya/Alamofire 的宿主候选]
-    D --> E[CI 验证<br/>单测通过 · UI test 运行中 · lint 重试排队]
+    C --> D[12 月 17 日<br/>合入删除 Moya/Alamofire]
+    D --> E[合并后 CI<br/>依赖清理通过 · 启动审计契约待修]
     D --> F[设备验收<br/>网络切换 · WebSocket · 真实 OSS · RSS]
 ```
 
@@ -185,7 +185,7 @@ flowchart LR
 
 ### 迁移之后是什么样
 
-12 月 17 日的最终候选（下称 8d 候选）保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型。reachability 换成 `NWPathMonitor`，WebSocket 继续由 Foundation 承载。
+12 月 17 日合入的依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型。reachability 换成 `NWPathMonitor`。宿主 `UGWebSocket.swift` 仍保留，但全仓未找到生产消费者；它不是 HTTP 单轨完成的前置条件。
 
 ```mermaid
 flowchart LR
@@ -195,10 +195,10 @@ flowchart LR
     KMP --> HTTP[HTTP 服务]
     RN[RN 通用请求] --> KMP
     Monitor[NWPathMonitor] -. 网络状态 .-> App
-    WS[WebSocket] --> Foundation[URLSessionWebSocketTask]
+    WS[宿主旧 Socket 定义<br/>无生产消费者] -. 无运行时路径 .-> App
 ```
 
-图里的「单轨」专指本次范围内的业务 HTTP transport。这张图画的是 8d 候选的代码形态；截至本文日期最终 MR 仍是 Draft、CI 没跑完，所以别把它当成已合入的状态来读。
+图里的「单轨」专指本次范围内的业务 HTTP transport。宿主旧 Socket 定义虽未迁到 KMP，但没有生产调用，也没有为达成 HTTP 单轨而新建 KMP Socket API。
 
 ## 四、当前证据与未关闭项
 
@@ -211,7 +211,15 @@ flowchart LR
 | CI 流水线 | Runner 上的依赖安装、测试与策略检查 | 本地环境差异、真机业务 |
 | 真机业务请求 | 真实网络、服务端、证书挑战、大文件内存与后台生命周期 | 边界条件的快速回归 |
 
-这次就有两个反例：源码 Pod 验证一度卡在受管 JDK 下载返回空内容，SwiftLint job 又遇到 Runner 拉源码时连接重置。两个作业根本没跑到代码检查，不能记成「lint 通过」或「源码构建通过」。这类误记最容易骗过自己。
+这次有三个反例：源码 Pod 验证一度卡在受管 JDK 下载返回空内容，SwiftLint job 又遇到 Runner 拉源码时连接重置；更隐蔽的是，合并后启动审计 job 因旧 MQTT 事件要求与 KMP 新生命周期不匹配而失败。前两项没有跑到代码检查，不能记成「lint 通过」或「源码构建通过」；第三项则是审计契约过时，不是 HTTP 传输或 App readiness 失败。
+
+### 合并后暴露的审计契约漂移
+
+KMP IoT session 改成按需初始化后，启动时只注册惰性 provider，只有首次业务请求才取得配置并初始化 MQTT。旧启动审计仍要求观测到 `mqtt_configuration_unavailable`，同时检查 token 读取和 SDK 启动计数。新生命周期下前一个事件不会出现，报告被标成证据不完整；但「没有旧事件」也不能证明启动没有向 KMP 请求 IoT 配置。
+
+修复方法是观察仍然有效的边界：在 startup fixture 的 Shared 路由上精确统计 `platform=iot` 配置请求，要求启动期间为零；RTCX 配置拒绝继续作为场景有效性证明，RTCX 注册和私有服务访问仍必须为零。报告器、fixture manifest、UI probe XCTest 与 Python 验证同步升级 schema；启动 runner 还应把 UI 已 ready、只有 state audit 失败的情况记为 `unresolved_state_scope`，不要误记成 `readiness_failed`。
+
+这项修复只在普通 `UgreenHomeTests` scheme 可编译的 4 个 state-evidence XCTest 和 `ios-ci` Python 全量回归中完成本地验证（978 passed、1 skipped）。Shared 路由的 fixture transport XCTest 受 `UGREEN_UI_TESTS` 条件编译保护；本地默认 scheme 没有发现该测试，且 UI-test 源码 Pod 未成功准备，因此该用例仍需 CI 覆盖。不能把 0 项测试发现记成通过，也不能用模拟器普通 suite 代替源码 Pod/UI-test 验证。
 
 截至 2026 年 12 月 17 日，已经拿到的证据：
 
@@ -219,13 +227,14 @@ flowchart LR
 - 候选分支四个定向 XCTest 类共 160 项通过；
 - iPhone Air arm64 Release build、`make pods`、`make verify-lock`、静态扫描与 Release 链接产物依赖检查通过；
 - 独立 Copilot Critical 审核与 GitLab AI Review 都是 Critical 0。
+- 合入流水线中的依赖清理与构建检查通过；一个启动状态审计 job 失败，原因是验证事件仍描述旧宿主 MQTT 生命周期。对应契约修复正在单独跟进。
 
 还没关闭的：
 
-- 最终 MR 仍是 Draft。`unit_tests`、AI Review、branch guard 与安全扫描已成功，模拟器 UI tests 正在跑，SwiftLint 重试 job 仍在排队；
+- 启动状态审计契约修复尚未合入；UI-test 源码 Pod 的本地构建证据也仍缺失；
 - 真机上的网络切换、WebSocket 重连、真实对象存储请求和大文件 RSS，都还没有用本次候选关闭。
 
-所以本文记的是迁移过程和截至当前的证据，不是「迁移完成」。MR 状态、pipeline 结果或设备结论有变化时，本文和路线图都要跟着改。
+所以本文记的是迁移过程和截至当前的证据，不是「所有验收都完成」。HTTP 旧依赖已合入，启动审计修复、UI-test 源码构建和设备级网络/文件验收仍分开跟踪。
 
 ## 五、经验教训
 
@@ -236,6 +245,8 @@ flowchart LR
 **跨语言边界以导出头为准。** Result 怎么装箱、超时折算成什么、取消从哪个入口传下去、completion 跑在哪个队列，都要从实际消费的 XCFramework 导出声明和公开合同里读，不能按 Kotlin 声明推断，更不能靠「编译通过」下判断。
 
 **路线图只记状态，不重新发现状态。** MR 合并后更新对应阶段和目标基线；没有代码或依赖变化就不重跑全仓盘点。把代码迁移、验证、等设备条件这三类批次分开标注，能少掉很多「怎么还在原地」的错觉。
+
+**KMP 生命周期变化时，也要迁移验证契约。** 旧代码路径被移除后，原测试中的 token 读取、SDK 启动或拒绝计数不一定仍能观察新实现。将审计锚点改为当前层仍可观测的边界事件，并同步更新 fixture、报告器和错误分类；否则流水线会把「证明模型过时」报成「业务启动失败」。
 
 **工具链失败先证明命令真的跑到了目标。** JDK 是 Launcher 的还是 Daemon 的、Gradle 项目名是不是磁盘目录、Ruby 从哪来、测试报告里有没有预期计数——这几件事对上了，才谈得上「构建通过」或「测试通过」。
 
