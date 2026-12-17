@@ -15,6 +15,26 @@ tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "构建", "CI/
 
 迁移从试点到最终候选用了约两周。期间路线图多次补充状态，产生了许多小 MR；下载请求尤其分成多批。推进节奏因此显得比“把所有请求换一个 client”慢得多。
 
+### 迁移前：门面后面存在两套 HTTP transport
+
+`UGHttpService` 已经是业务入口，但其内部根据 target、请求形态和 session 条件分流。一部分请求经 Moya provider 和 Alamofire session；另一部分已转换为 Shared 请求交给 KMP。下载、签名上传等专用入口还存在直接使用 `URLSession` 的情况。仅从业务调用点看不出底层是否单轨。
+
+```mermaid
+flowchart LR
+    App[原生业务调用方] --> Facade[UGHttpService 门面]
+    Facade --> Route{请求形态 / fallback 条件}
+    Route -->|兼容或回退| Moya[Moya target / provider]
+    Moya --> AF[Alamofire session]
+    Route -->|已迁移请求| Adapter[宿主请求适配器]
+    Adapter --> Shared[UgreenHomeShared / UHNetwork]
+    Direct[部分文件专用入口] --> URLSession[URLSession]
+    AF --> Server[HTTP 服务]
+    Shared --> Server
+    URLSession --> Server
+```
+
+这张图描述的是宿主请求迁移前的结构，不包括已经独立使用 KMP 的 RN 通用请求。Alamofire 还承载过 reachability；WebSocket 的实际传输仍由 `URLSessionWebSocketTask` 执行。
+
 ## 已验证成因（verified cause）
 
 ### 传输库 API 相同，不代表请求合同相同
@@ -61,6 +81,38 @@ flowchart LR
     D --> E[CI 验证<br/>单测通过 · UI test 运行中 · lint 重试排队]
     D --> F[设备验收<br/>网络切换 · WebSocket · 真实 OSS · RSS]
 ```
+
+### 迁移后：业务 HTTP 在门面后统一到 KMP
+
+8d 候选的目标结构是保留宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层仍调用熟悉的入口，不直接依赖 KMP 类型。reachability 改用 `NWPathMonitor`；WebSocket 继续由 Foundation 承载，因此图中的“单轨”专指本次范围内的业务 HTTP transport。
+
+```mermaid
+flowchart LR
+    App[原生业务调用方] --> Facade[UGHttpService 业务门面]
+    Facade --> Contract[宿主请求合同与业务解码]
+    Contract --> KMP[UgreenHomeShared / UHNetwork]
+    KMP --> HTTP[HTTP 服务]
+    RN[RN 通用请求] --> KMP
+    Monitor[NWPathMonitor] -. 网络状态 .-> App
+    WS[WebSocket] --> Foundation[URLSessionWebSocketTask]
+```
+
+该图表达 8d 候选的代码形态；截至本文日期，最终 MR 仍为 Draft，CI 尚未全部结束，不能把目标图当作已合入的发布状态。
+
+### 中间踩坑与对应记录
+
+这次迁移里发现的行为差异和工程问题分散在多篇短记录中。把它们连回主线，比在复盘里重复一遍所有排障细节更方便后续查阅。
+
+| 阶段 | 已验证的问题 | 经验记录 |
+|---|---|---|
+| Shared 试点 | 编译通过不代表 Swift 能解开 Kotlin 返回值；旧 RC 的 Result 装箱和 30 秒总超时与宿主预期不符，需用固定制品和回环服务验证响应与超时。 | [Swift 消费 KMP Raw HTTP：验证 Result 装箱与 Darwin 超时](../kotlin-result-darwin-http-probe/) |
+| JSON 请求构造 | POST 方法本身不能决定参数放置位置；空字典也不能一概短路。请求和测试还必须区分 JSON 语义相等与原始字节相等。 | [保留 POST query 编码](../ios-http-post-query-encoding/)、[保留空 JSON 请求体](../ios-http-empty-json-parameter-encoding/)、[区分 JSON 语义与字节](../ios-json-transport-semantic-parity/) |
+| 原始响应与回调 | Swift Task 的取消必须传到当前传输 attempt；共享 401 刷新与单个页面请求有不同生命周期。回调队列也要按旧门面合同核对。 | [iOS 原始 HTTP async 门面的取消边界](../ios-async-raw-http-cancellation-boundary/) |
+| 上传与下载 | 复用已有 multipart 能力比重复造 API 更稳；文件下载还要分别确认跳转、字节上限、总超时、取消和临时文件清理。 | [KMP iOS 文件下载边界](../kmp-ios-file-download-contract/) |
+| 请求观察 | 传输路径切换后，日志/检查器会接触更多请求；敏感 header 和 body 必须在进入持久化边界前统一脱敏。 | [iOS HTTP 调试检查器的存储边界脱敏](../ios-http-inspector-sensitive-data-redaction/) |
+| Shared 与源码模式 | 二进制 Pod 通过不证明源码模式通过；worktree 中的 JDK、Gradle 项目路径与 Ruby/CocoaPods 环境都要在真实命令边界验证。Shared 发布成功也要继续核对 tag 与制品是否包含所需提交。 | [Shared worktree 的 JDK 与 Gradle 项目路径](../shared-kmp-worktree-gradle-test/)、[Ruby 环境串味](../xcode-script-rvm-toolchain-injection/)、[KMP iOS RC 发布复盘](../kmp-ios-rc-publish-retro/) |
+
+这些记录对应不同层次，不能互相替代：回环服务验证 Shared transport，宿主 XCTest 验证门面和调用语义，Runner 验证 CI 环境，真实设备验证业务网络和资源占用。
 
 ## 经验教训
 
