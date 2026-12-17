@@ -62,6 +62,23 @@ function downgradeVideoTag(text) {
     .join('');
 }
 
+// Hugo 的 {{< youtube ID >}} 短代码展开成「<div style="position:relative;..."><iframe src="youtube.com/embed/ID"...></iframe></div>」。
+// 掘金防 XSS 会过滤带 allow 属性的 iframe 和内联样式，只剩裸标签或空白。降级成可点击链接，
+// 读者仍能打开视频。按代码块切分，代码块里的示例 iframe 原样保留。
+function downgradeYoutubeIframe(text) {
+  return text
+    .split(/(```[\s\S]*?```)/)
+    .map((segment, i) => {
+      if (i % 2 === 1) return segment;
+      // 整块匹配包裹 div + iframe（允许换行与缩进），从 embed/ID 提取视频 ID。
+      return segment.replace(
+        /<div\b[^>]*style\s*=\s*["'][^"']*padding-bottom[^"']*["'][^>]*>\s*<iframe\b[^>]*\bsrc\s*=\s*["']https:\/\/www\.youtube\.com\/embed\/([\w-]+)[^"']*["'][^>]*>\s*<\/iframe>\s*<\/div>/gi,
+        (_, id) => `[▶ 观看视频](https://www.youtube.com/watch?v=${id})`,
+      );
+    })
+    .join('');
+}
+
 function absolutizeMediaSrc(text, pagePermalink) {
   if (!pagePermalink) return text;
   return text
@@ -167,6 +184,7 @@ export function transform(markdown, opts = {}) {
   out = absolutizeAttachments(out, opts.pagePermalink);
   out = absolutizeMediaSrc(out, opts.pagePermalink);
   out = downgradeVideoTag(out);
+  out = downgradeYoutubeIframe(out);
   // 手写架构图卡片在掘金只显示裸文本，降级成 Markdown 结构（保留层/节点/箭头）。
   out = degradeArchDiagrams(out);
   out = rejectNonWhitelistedHtml(out);

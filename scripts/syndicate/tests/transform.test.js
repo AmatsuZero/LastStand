@@ -220,3 +220,20 @@ test('sanitizeCorporate：transform 的 opts.sanitize 开关，默认不脱敏',
   assert.doesNotMatch(transform(input, { sanitize: true }), /UgreenHome/);
   assert.match(transform(input, { sanitize: true }), /mainapp/);
 });
+
+test('youtube iframe 降级为可点击链接（掘金过滤 iframe/内联样式），代码块内保留', () => {
+  const input = [
+    '**视频：**',
+    '<div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden;">',
+    '\t\t\t<iframe allow="accelerometer; autoplay" loading="eager" src="https://www.youtube.com/embed/bSfcTeEvDpc?autoplay=0&amp;controls=1" style="position: absolute; top: 0;" title="YouTube video"></iframe>',
+    '\t\t</div>',
+    '',
+    '```html',
+    '<iframe src="https://www.youtube.com/embed/KEEPme"></iframe>',
+    '```',
+  ].join('\n');
+  const out = transform(input);
+  assert.match(out, /\[▶ 观看视频\]\(https:\/\/www\.youtube\.com\/watch\?v=bSfcTeEvDpc\)/);
+  assert.doesNotMatch(out, /youtube\.com\/embed\/bSfcTeEvDpc/);
+  assert.match(out, /<iframe src="https:\/\/www\.youtube\.com\/embed\/KEEPme"><\/iframe>/); // 代码块保留
+});
