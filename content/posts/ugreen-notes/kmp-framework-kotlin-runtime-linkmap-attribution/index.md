@@ -32,6 +32,21 @@ tags: ["iOS", "Xcode", "KotlinMultiplatform", "LinkMap", "XCFramework", "踩坑"
 
 三层的答案可以完全不同。产物里有 5 份，符号层面可能只有 1 份生效，体积层面也可能只多出几百 KB。所以「重复了吗」必须先问清是哪一层。
 
+落到这篇的具体问题上，三层各自对应一个判据、一条结论：
+
+```mermaid
+flowchart TD
+    Q["runtime 重复了吗"] --> L1["产物层面：二进制里有几份"]
+    Q --> L2["符号层面：共存会不会撞名"]
+    Q --> L3["体积层面：最终多占多少字节"]
+    L1 --> M1["file / nm / otool 看形态与符号"]
+    L2 --> M2["比对各 framework 的 ObjC 类名前缀"]
+    L3 --> M3["CI 包体积报告 + LinkMap 归因"]
+    M1 --> R1["5 个 framework 各一份"]
+    M2 --> R2["前缀互异，不冲突"]
+    M3 --> R3["runtime 本体 0.12 MB，上限 0.6%"]
+```
+
 ## 2. 背景：Kotlin 代码怎么变成 iOS 产物
 
 KMP（Kotlin Multiplatform）是一份 Kotlin 代码编到多个平台的方案：Android 方向走 JVM，iOS 方向走 Kotlin/Native。Kotlin/Native 用 LLVM 把 Kotlin 直接编成 arm64 机器码，产物是一个 `.framework`（头文件 + 二进制 + modulemap），给 Xcode 侧 import。
@@ -50,6 +65,24 @@ find DerivedData -iname 'Kotlin.framework'
 ```
 
 这两条命令只证明了一件事：**没有独立的 `Kotlin.framework` bundle**。它既推不出「只有一份 runtime」，也推不出「有多份 runtime」。真正的判据在后面。
+
+把编译到链接的路径画出来，「多份」在哪一步产生、又在哪一步被抵消就清楚了。下图略去两个静态 Swift 兼容库，路径与 BLE 库相同：
+
+```mermaid
+flowchart LR
+    SRC["Kotlin 源码<br/>shared / BLE / 引擎"] --> KN["Kotlin/Native 编译"]
+    KN --> F1["共享库框架（静态）<br/>runtime 目标文件已编入"]
+    KN --> F2["BLE 框架（静态）<br/>runtime 目标文件已编入"]
+    KN --> F3["引擎框架（动态）<br/>runtime 目标文件已编入"]
+    F1 --> LINK["App 链接：静态目标文件按需拉取<br/>再 dead-strip 掉无引用部分"]
+    F2 --> LINK
+    LINK --> MAIN["主二进制：runtime 只剩残量 0.12 MB"]
+    F3 --> DYLIB["包内独立 dylib：整份随包"]
+    MAIN --> APP["最终 .app"]
+    DYLIB --> APP
+```
+
+读图注意两个分叉：静态库的目标文件在最终链接时按需拉取，同名符号未定义过才被拉进来，所以产物层面的多份通常不会全部落进主二进制；动态库是独立文件，链接器管不到它内部，那份 runtime 必然整份随包。
 
 ## 3. 判据一：看二进制形态，再数内嵌符号
 
@@ -90,7 +123,15 @@ Kotlin/Native 允许给导出的类加前缀，用前缀把不同 framework 的�
 
 Kotlin/Native 给每个 Kotlin 函数生成的符号名形如 `_kfun:com.xxx.feature.Foo#bar(kotlin.String;kotlin.Int)`。类型出现在**参数签名**里：业务代码只要用了字符串或函数类型，符号名里就带 `kotlin.String`、`kotlin.Function1`。它实质上是业务代码，跟 runtime 无关，但 `grep -i kotlin` 会把它全部算进去。
 
-某次实测，这批「含 kotlin 字样」的符号合计 34 MB，且全部落在共享库里；而真正的 runtime 本体只有约 0.12 MB：
+某次实测，这批「含 kotlin 字样」的符号合计 34 MB，且全部落在共享库里；而真正的 runtime 本体只有约 0.12 MB。两类符号长这样：
+
+```mermaid
+flowchart TD
+    G["grep -i kotlin 命中的符号"] --> BIZ["业务函数：名字里带 kotlin.String<br/>参数签名捎带，不是 runtime"]
+    G --> RT["runtime 本体：kotlin 命名空间下的 C++ 符号<br/>与 KotlinArray 这类 ObjC 基础类"]
+```
+
+runtime 本体的两块构成是：
 
 - `__ZN6kotlin...` 这类 C++ mangled 符号（名字修饰后的 C++ 符号，可读形式是 `kotlin::RWSpinLock::yield()`），对应 GC、内存分配、内存管理，约 0.08 MB；
 - `OBJC_CLASS_$_<前缀>KotlinArray` 这类 ObjC 基础类，约 0.04 MB。
@@ -131,6 +172,23 @@ LinkMap 是链接器生成的文本文件，结构固定，三段就够用：
 ```
 
 上面这行的意思是：这个 runtime 符号在二进制里占 24 字节（`0x18`），来自 2299 号目标文件，也就是 BLE 库。基础四段结构见[已有文章](../ios-mr-app-size-analysis/)。
+
+把三段串起来，就是完整的归因流程 —— 符号行里的编号是唯一的连接键：
+
+```mermaid
+flowchart LR
+    subgraph LM["LinkMap 三段"]
+        P["# Path<br/>校验来自哪次构建"]
+        O["# Object files<br/>[2299] …/DeviceBleKit.framework/…"]
+        S["# Symbols<br/>size + 来源编号 [2299]"]
+    end
+    S --> J{"按编号查归属"}
+    O --> J
+    J --> AGG["把 size 累加到所属 framework"]
+    AGG --> RES["主共享库 99.20 MB<br/>宿主 55.79 MB<br/>BLE 2.22 MB"]
+```
+
+要注意 `# Object files` 的路径才是归属依据：同一个 framework 的多个目标文件会占多个编号，累加时要按路径前缀合并，不能按编号数平均。
 
 LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根>/mr/<build-pipeline>/<App>-LinkMap.txt`，约上百 MB，遍历一次几秒钟。两个坑：
 
