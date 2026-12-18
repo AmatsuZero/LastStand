@@ -1,6 +1,6 @@
 ---
 title: "删两个 Pod 花了两周：iOS 宿主网络从 Moya/Alamofire 迁到 KMP 的复盘"
-description: "iOS 宿主网络从 Moya/Alamofire 迁到 KMP 用了两周：慢在请求合同、跨语言交付、文件下载合同与工具链。合入后还追了一次 fixture 误路由和一处日报原因丢失。"
+description: "iOS 宿主网络从 Moya/Alamofire 迁到 KMP 用了两周：慢在请求合同、跨语言交付、文件下载与观测口径。合入后还追了一次 fixture 误路由和一处日报原因丢失。"
 date: 2026-12-18T10:44:23+08:00
 draft: true
 categories: ["绿联工作笔记"]
@@ -64,7 +64,7 @@ flowchart LR
 
 ## 二、慢在哪：四条战线
 
-把两周拆开看，时间主要花在四个地方：请求构造、跨语言交付、文件下载，以及不在请求路径上却同样卡人的观测与工具链。下面每一条都是实际撞出来的差异，不是推测。
+把两周拆开看，时间主要花在四个地方：请求构造、跨语言交付、文件下载，以及不在请求路径上却同样会误事的观测与跨仓交付。下面每一条都是实际撞出来的差异，不是推测。
 
 ### 1. 请求构造：编码规则不在 HTTP 方法里
 
@@ -128,34 +128,9 @@ Ktor 3.5.1 的 Darwin 引擎把 `socketTimeoutMillis` 折算成 `timeoutInterval
 
 还有一个真机才会遇到的窗口：下载文件已交给图片处理队列，解码却还没读它，此时文件不可读。用 `try?` 直接结束会跳过订阅者 completion，inflight 项也留在原处，后续同一资源只会继续合并到旧项。读取失败要转成脱敏的处理错误、走统一 completion 清理，并在 `defer` 里归还订阅。
 
-### 4. 观测与工具链：不在请求路径上，但一样会卡住
+### 4. 观测与跨仓交付：不在请求路径上，但一样会卡住
 
 **脱敏要放在检查器的统一入口。** 请求从 KMP 发出时不经过宿主注册的 `URLProtocol`，调用方另行把请求和响应塞进调试检查器；只在 URLProtocol 或传输 adapter 外层过滤，就漏掉了这条路径。凭据可能出现在查询参数、认证头和正文里，所以要在检查器保存记录之前统一处理：遮盖 URL 里的用户信息和敏感参数、按字段名过滤认证类 header、对 JSON 正文递归处理敏感键、对非结构化文本处理 Bearer/JWT 值。顺带确认一条 raw 请求只落一条记录——宿主拦截层和传输 adapter 各记一次，既误导排障，也把同一份敏感内容暴露两遍。
-
-**worktree 里先确认 JDK 和 Gradle 项目名。** 独立 checkout 看不到宿主的 `.toolchains`，`java` 直接报找不到 Runtime；补上 JDK 后，把磁盘目录 `core/core-net` 拼成 `:core:core-net` 又会被拒绝，因为根项目里 `core` 这个名字有歧义，实际注册名是 `:core-net`。做法是从宿主根解析受管 JDK 作为单次命令的 `JAVA_HOME`，项目路径从该 checkout 的 `settings.gradle.kts` 读：
-
-```bash
-JAVA_HOME="<宿主仓库>/.toolchains/jdk/<managed-jdk>/Contents/Home" \
-  ./gradlew :core-net:iosSimulatorArm64Test \
-  -Pugreen.enableIos=true --no-daemon --console=plain --rerun-tasks
-```
-
-`./gradlew --version` 里 Launcher 和 Daemon 可以是两个不同 JDK，`--rerun-tasks` 则保证这次真的重编重跑，而不是读上一次 up-to-date。最后必须看 `build/test-results/` 下 XML 的测试、失败、错误与跳过计数，退出码 0 证明不了目标测试跑过——命令在测试任务启动前退出，也是 0。
-
-**Ruby 会串味。** `make pods` 偶发失败，日志里 `pod` 指向 RVM 的 binstub，shebang 是 `#!/usr/bin/env ruby`，在 Xcode script phase 的干净 PATH 下落回系统 Ruby 2.6，gem 里当然没有 cocoapods。
-
-三个条件同时具备才会炸：`local.properties` 里钉了 RVM 的 pod 绝对路径（plugin 自己的报错提示就是让人 `which pod` 写进去）、外部一旦给了值就绕过 wrapper、script phase 的 PATH 里没有 RVM。修法是不动 plugin 的显式配置语义，在 wrapper 里 source 宿主锁定的 Ruby 环境再 `exec gradlew`：
-
-```sh
-RUBY_ENV="$REPO_ROOT/../../iot/fastlane/ruby_env.sh"
-if [ -f "$RUBY_ENV" ]; then
-  export UG_REQUIRE_PINNED_RUBY=true
-  . "$RUBY_ENV"
-fi
-exec "$GRADLEW" "$@"
-```
-
-wrapper 的 shebang 必须是 bash，因为 RVM 脚本在 `/bin/sh` 下 source 不进函数；`ruby_env.sh` 也要从 bash 加载，它靠 `BASH_SOURCE` 定位宿主的 `.ruby-version`。`[ -f ]` 守卫则让没有宿主目录的 standalone checkout 自动跳过，交给 `bundled-pod.sh` 兜底。换成 Homebrew 那份 pod 也能不报错，但那不是项目锁定的版本，可能和锁文件不一致。
 
 **缓冲上传的调试日志会漏签名信息。** 业务拦截器的 bypass 标记只作用于自定义拦截器链，启用 Ktor 内置 `Logging` 之后，预签名 PUT 路径照样把签名 URL、签名头和二进制正文打到标准输出。既有流式上传靠文件传输属性过滤日志，把同一属性加到缓冲二进制路径上才盖住；传输失败的诊断则只记错误域和错误码。验证要往正文里塞独立标记，同时查标准输出和错误输出，去掉过滤属性做反向验证时必须能看到泄漏断言失败。
 
@@ -255,7 +230,7 @@ flowchart LR
 | CI 流水线 | Runner 上的依赖安装、测试与策略检查 | 本地环境差异、真机业务 |
 | 真机业务请求 | 真实网络、服务端、证书挑战、大文件内存与后台生命周期 | 边界条件的快速回归 |
 
-这次有三个反例。前两个是「没跑到检查却记成通过」：源码 Pod 验证卡在受管 JDK 下载返回空内容，SwiftLint job 遇到 Runner 拉源码时连接重置，两个作业都没执行到代码检查。第三个是「报告指错了层」，也就是上一节的 fixture 误路由——它既不是 Shared mapper 的错，也不是传输的错。
+这次最典型的反例是「报告指错了层」：上一节的 fixture 误路由，它既不是 Shared mapper 的错，也不是传输的错。另外也遇到过作业没真正跑到检查、却先记成通过的情况，所以下面这张表按层分开列。
 
 截至本文写作时，已经拿到的证据：
 
@@ -289,8 +264,6 @@ flowchart LR
 **路线图只记状态，不重新发现状态。** MR 合并后更新对应阶段和目标基线；没有代码或依赖变化就不重跑全仓盘点。把代码迁移、验证、等设备条件这三类批次分开标注，能少掉很多「怎么还在原地」的错觉。
 
 **验证失败先分清是契约过时、测试数据错了，还是报告失真。** 审计锚点要跟着当前层的边界事件走；fixture 必须显式标出它模拟的平台，漏字段会让存量型号 fallback 到另一条路径，这时该改 fixture，而不是改正确的 mapper；日报要把样本失败码传到顶层，否则根因会被压成通用错误。
-
-**工具链失败先证明命令真的跑到了目标。** JDK 是 Launcher 的还是 Daemon 的、Gradle 项目名是不是磁盘目录、Ruby 从哪来、测试报告里有没有预期计数——这几件事对上了，才谈得上「构建通过」或「测试通过」。
 
 **评审要拿到真实 diff，问题要能复现。** 独立审查前先确认审查工具看到的是目标分支与候选分支之间的实际 diff。模型报的编译问题，先用编译器和最小复现核验；既不能照模型结论直接改，也不能因为本地测试过了就跳过 CI。
 
