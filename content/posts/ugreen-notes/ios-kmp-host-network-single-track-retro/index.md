@@ -11,32 +11,48 @@ tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "构建", "CI/
 
 > **结论**：迁移慢，不是因为请求数量多。每个请求族都带着自己的合同——参数放 query 还是 body、空值怎么序列化、取消怎么传到传输层、401 怎么刷新；跨语言交付还多一层 Result 装箱和超时语义的翻译；再加上 Shared 的二进制与源码两条消费路径、被抓起来反复重做的全量盘点，以及本地、CI、真机三层证据互不替代，两周里写代码的时间远少于对齐和取证的时间。
 
-## 一、起点：出发时只有一条 transport
+## 一、起点：原生只有一条 transport，KMP 那条在别处
 
-`UGHttpService` 一直是唯一入口。迁移之前，它后面只有一条路：Moya target 交给 Alamofire session，下载、签名上传等文件专用入口直接调 `URLSession`。KMP 那边当时没有 iOS 网络入口——Shared 的网络模块只服务 Android 和 RN；iOS 侧的 `startIosRaw*` 系列是迁移期间才补的，宿主的第一个适配层 `UGSharedJSONTransport` 还比它再晚一步。
+`UGHttpService` 一直是原生业务的唯一入口。迁移之前，它后面只有一条路：Moya target 交给 Alamofire session，下载、签名上传等文件专用入口直接调 `URLSession`。
 
-所以「两套 transport」不是继承来的，是这次迁移自己造出来的：先给 Shared 补 iOS 入口，再在门面后面加一条可切换的新路，然后把请求族一族一族搬过去，最后才谈得上删旧路。
+但 KMP 网络层并不是没人用。RN 的通用请求一直走 `NetworkRNBridge`，由原生网关转给 KMP 的 `NetworkClient`——这条线早于本次迁移，也全程没动。所以 iOS 侧缺的不是网络能力，而是给原生宿主用的那层 Swift 入口：`startIosRaw*` 系列是迁移期间才补的，宿主的第一个适配层 `UGSharedJSONTransport` 还比它再晚一步。
+
+迁移前，原生和 RN 各走各的：
+
+```mermaid
+flowchart LR
+    App[原生业务调用方] --> Facade[UGHttpService 门面]
+    Facade --> Moya[Moya target / provider]
+    Moya --> AF[Alamofire session]
+    Direct[部分文件专用入口] --> URLSession[URLSession]
+    RN[RN 业务请求] --> Bridge[NetworkRNBridge 原生网关]
+    Bridge --> KMP[Shared / KMP NetworkClient]
+    AF --> Server[HTTP 服务]
+    URLSession --> Server
+    KMP --> Server
+```
+
+迁移期间，门面后面才多出第三条可切换的路，旧路径留着当回退：
 
 ```mermaid
 flowchart LR
     App[原生业务调用方] --> Facade[UGHttpService 门面]
     Facade --> Route{请求形态 / fallback 条件}
-    Route -->|迁移前唯一路径| Moya[Moya target / provider]
+    Route -->|还没搬的请求| Moya[Moya target / provider]
     Moya --> AF[Alamofire session]
+    Route -->|已切换的请求| Adapter[宿主请求适配器]
+    Adapter --> Shared[Shared iOS 网络入口<br/>UgreenHomeShared / UHNetwork]
     Direct[部分文件专用入口] --> URLSession[URLSession]
+    RN[RN 业务请求] --> Bridge[NetworkRNBridge 原生网关]
+    Bridge --> Shared
     AF --> Server[HTTP 服务]
     URLSession --> Server
-
-    subgraph Added[迁移期间新增]
-        Adapter[宿主请求适配器]
-        Shared[Shared iOS 网络入口<br/>UgreenHomeShared / UHNetwork]
-        Adapter --> Shared
-    end
-    Route -->|逐族切换的请求| Adapter
     Shared --> Server
 ```
 
-框外是迁移前就存在的唯一路径，框内是迁移期间新开的第二条。RN 通用请求已独立使用 KMP，不在图内。Alamofire 同时还兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——所以「删掉 Alamofire」牵动的从来不止 HTTP。
+所以「两套 transport」不是继承来的，是这次迁移自己造出来的：先给 Shared 补 iOS 入口，再在门面后面加一条可切换的新路，然后把请求族一族一族搬过去，每切完一批旧路径都还能回退，直到所有请求族都搬完才删掉旧依赖。
+
+两张图里都有两条与 HTTP 无关的线：Alamofire 同时兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——「删掉 Alamofire」牵动的从来不止 HTTP。
 
 删掉 Pod 声明是一行的事，但要回答三个问题才有资格删：
 
