@@ -7,13 +7,13 @@ categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "构建", "CI/CD", "原创"]
 ---
 
-12 月 3 日，KMP 网络试点开始；12 月 17 日，移除宿主 Moya/Alamofire 的变更合入。12 月 18 日，启动基线 fixture 路由修正并通过 3/3 模拟器样本。两周里没有一次性的整体替换，只有一批批请求族、一次次 Shared 版本对齐和一层层验证。表面目标是删掉两个 Pod，真正难的是证明业务请求换了传输之后，合同一点没变。
+迁移从 KMP 网络试点起步，到移除宿主 Moya/Alamofire 的变更合入，再到合入后修正启动基线，前后两周。中间没有一次性的整体替换，只有一批批请求族、一次次 Shared 版本对齐和一层层验证。表面目标是删掉两个 Pod，真正难的是证明业务请求换了传输之后，合同一点没变。
 
 > **结论**：迁移慢，不是因为请求数量多。每个请求族都带着自己的合同——参数放 query 还是 body、空值怎么序列化、取消怎么传到传输层、401 怎么刷新；跨语言交付还多一层 Result 装箱和超时语义的翻译；再加上 Shared 的二进制与源码两条消费路径、被抓起来反复重做的全量盘点，以及本地、CI、真机三层证据互不替代，两周里写代码的时间远少于对齐和取证的时间。
 
 ## 一、起点：出发时只有一条 transport
 
-`UGHttpService` 一直是唯一入口。12 月 3 日动工之前，它后面只有一条路：Moya target 交给 Alamofire session，下载、签名上传等文件专用入口直接调 `URLSession`。KMP 那边当时没有 iOS 网络入口——Shared 的网络模块只服务 Android 和 RN；iOS 侧的 `startIosRaw*` 系列要到 12 月 8 日才出现，宿主的第一个适配层 `UGSharedJSONTransport` 是 12 月 9 日落地的。
+`UGHttpService` 一直是唯一入口。迁移之前，它后面只有一条路：Moya target 交给 Alamofire session，下载、签名上传等文件专用入口直接调 `URLSession`。KMP 那边当时没有 iOS 网络入口——Shared 的网络模块只服务 Android 和 RN；iOS 侧的 `startIosRaw*` 系列是迁移期间才补的，宿主的第一个适配层 `UGSharedJSONTransport` 还比它再晚一步。
 
 所以「两套 transport」不是继承来的，是这次迁移自己造出来的：先给 Shared 补 iOS 入口，再在门面后面加一条可切换的新路，然后把请求族一族一族搬过去，最后才谈得上删旧路。
 
@@ -36,7 +36,7 @@ flowchart LR
     Shared --> Server
 ```
 
-框外是 12 月 3 日之前就存在的唯一路径，框内是迁移期间新开的第二条。RN 通用请求已独立使用 KMP，不在图内。Alamofire 同时还兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——所以「删掉 Alamofire」牵动的从来不止 HTTP。
+框外是迁移前就存在的唯一路径，框内是迁移期间新开的第二条。RN 通用请求已独立使用 KMP，不在图内。Alamofire 同时还兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——所以「删掉 Alamofire」牵动的从来不止 HTTP。
 
 删掉 Pod 声明是一行的事，但要回答三个问题才有资格删：
 
@@ -181,10 +181,10 @@ Shared 侧走独立项目流程：合并、发布不可变 RC、宿主更新锁�
 
 ```mermaid
 flowchart LR
-    A[12 月 3 日至 8 日<br/>试点、行为基线与 iOS 入口] --> B[12 月 11 日至 14 日<br/>JSON、原始响应、multipart]
-    B --> C[12 月 15 日至 16 日<br/>上传下载、分片、观测与 reachability]
-    C --> D[12 月 17 日<br/>合入删除 Moya/Alamofire]
-    D --> E[12 月 18 日<br/>修正 fixture 平台 · 启动基线 3/3 通过]
+    A[起点<br/>试点、行为基线与 iOS 入口] --> B[第一批<br/>JSON、原始响应、multipart]
+    B --> C[第二批<br/>上传下载、分片、观测与 reachability]
+    C --> D[代码单轨<br/>删除 Moya/Alamofire]
+    D --> E[合入后<br/>修正 fixture 平台 · 启动基线 3/3 通过]
     E --> F[设备验收<br/>网络切换 · 真实 OSS · 大文件 RSS]
 ```
 
@@ -192,7 +192,7 @@ flowchart LR
 
 ### 迁移之后是什么样
 
-12 月 17 日合入的依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`。MR !886 随后删除了没有生产消费者的 `UGWebSocket.swift`，没有引入 KMP Socket API。
+合入的依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`。后续清理删掉了没有生产消费者的 `UGWebSocket.swift`，没有引入 KMP Socket API。
 
 ```mermaid
 flowchart LR
@@ -208,13 +208,13 @@ flowchart LR
 
 ## 四、合入之后：失败报告先指向了错误的层
 
-12 月 17 日合入后，启动基线 job 失败，报告写的是状态审计不完整。顺着这个名字查，很容易得出「审计契约没跟上 KMP 新生命周期」的结论——KMP 侧 IoT session 已改成按需初始化，启动时只注册惰性 provider，配置要到首次业务请求才取，旧审计等的那个事件自然不再出现。
+依赖清理合入之后，启动基线 job 失败，报告写的是状态审计不完整。顺着这个名字查，很容易得出「审计契约没跟上 KMP 新生命周期」的结论——KMP 侧 IoT session 已改成按需初始化，启动时只注册惰性 provider，配置要到首次业务请求才取，旧审计等的那个事件自然不再出现。
 
 但「没观察到旧事件」既不能证明启动没向 KMP 要过配置，也不能证明审计模型过期。继续核对请求计数和 fixture，真因在测试数据：样本里的墨水屏型号 `0C0001` 缺少 `productPlatform` 字段，Shared 对这类存量型号按设计回退到 UGIOT。mapper 的行为是对的，是 fixture 没有描述清楚它要模拟的 RTCX 设备，「模拟 RTCX」于是变成了「访问 IoT 配置」。
 
-MR !886 从两头修：fixture 补上明确的 `productPlatform: "rtcx"`；审计边界改成精确统计 Shared 的 `platform=iot` 配置请求，启动期间必须为零，同时继续要求 RTCX 注册和私有服务访问为零。合入后模拟器 Job 39590 的 build、baseline、functional 全部通过，基线 3/3 样本有效，每个样本的 `kmp_iot_configuration_request`、`rtcx_register`、`rtcx_private_service` 都是 0。这不是把失败改名，是真的没有再发那条请求。
+修复从两头下手：fixture 补上明确的 `productPlatform: "rtcx"`；审计边界改成精确统计 Shared 的 `platform=iot` 配置请求，启动期间必须为零，同时继续要求 RTCX 注册和私有服务访问为零。合入后模拟器的 build、baseline、functional 三项检查全部通过，基线 3/3 样本有效，每个样本的 `kmp_iot_configuration_request`、`rtcx_register`、`rtcx_private_service` 都是 0。这不是把失败改名，是真的没有再发那条请求。
 
-另一个问题独立存在：失败码其实已经写在每个样本的 `manifest.json` 里，但没有汇总到 daily reader 读的 `run.json.failure`，上层只看到通用的 `execution_failed`。MR !887 把首个受控失败码汇总到顶层，同时保留样本 manifest 和 JUnit 明细；它只改善诊断，不决定基线通过。12 月 18 日合入，合并提交 `9d693252`，pipeline 13459 成功，`unit_tests` 报告 2,086 项通过、0 项失败。
+另一个问题独立存在：失败码其实已经写在每个样本的 `manifest.json` 里，但没有汇总到 daily reader 读的 `run.json.failure`，上层只看到通用的 `execution_failed`。随后的报表修复把首个受控失败码汇总到顶层，同时保留样本 manifest 和 JUnit 明细；它只改善诊断，不决定基线通过。合入后的 pipeline 成功，`unit_tests` 报告 2,086 项通过、0 项失败。
 
 这两件事都不在 HTTP 传输里，却都发生在「代码已经合入」之后。一次误判加一处诊断盲区，正好说明下一节那张表为什么要按层列：报告说「审计失败」，实际是测试数据错；报告说 `execution_failed`，实际是明细没有上浮。
 
@@ -231,14 +231,14 @@ MR !886 从两头修：fixture 补上明确的 `productPlatform: "rtcx"`；审�
 
 这次有三个反例。前两个是「没跑到检查却记成通过」：源码 Pod 验证卡在受管 JDK 下载返回空内容，SwiftLint job 遇到 Runner 拉源码时连接重置，两个作业都没执行到代码检查。第三个是「报告指错了层」，也就是上一节的 fixture 误路由——它既不是 Shared mapper 的错，也不是传输的错。
 
-截至 2026 年 12 月 18 日，已经拿到的证据：
+截至本文写作时，已经拿到的证据：
 
 - Podfile 与 lockfile 中已无 Moya、Alamofire，生产适配层已删除；
 - 候选分支四个定向 XCTest 类共 160 项通过；
 - iPhone Air arm64 Release build、`make pods`、`make verify-lock`、静态扫描与 Release 链接产物依赖检查通过；
 - 独立 Copilot Critical 审核与 GitLab AI Review 都是 Critical 0；
-- MR !886 的模拟器 UI job 与启动基线通过，三次样本的 KMP IoT 配置请求均为 0；
-- MR !887 的报告原因回归与必需 CI 通过，`unit_tests` 2,086 项零失败。
+- 合入后的模拟器 UI job 与启动基线通过，三次样本的 KMP IoT 配置请求均为 0；
+- 报表修复的原因回归与必需 CI 通过，`unit_tests` 2,086 项零失败。
 
 还没关闭的只有设备侧：真机网络切换、真实对象存储上传下载和大文件 RSS 仍需设备与服务条件，模拟器替代不了。
 
