@@ -45,13 +45,13 @@ flowchart LR
 
 后面会反复出现 Moya、Alamofire、Ktor 三个名字，各自的角色不一样，混着看容易乱：
 
-- **Moya** 是 iOS 侧的声明式封装。一个接口用一个枚举描述：请求方法、`task`、请求头。`task` 很关键——它不只携带参数值，还携带编码规则（参数放 query、放 JSON body、还是干脆没有 body）。Provider 负责把枚举变成 `URLRequest`、执行、把结果回调到指定队列。
-- **Alamofire** 是更底层的 session 与请求构造，还附带网络可达性监听（`NetworkReachabilityManager`）。Moya 的执行层就是它。
+- **Moya** 是 iOS 侧的声明式封装。一个接口用一个枚举描述：请求方法、`task`、请求头。`task` 很关键——它不只携带参数值，还携带编码规则（参数放 query、放 JSON body、还是干脆没有 body）。Provider 负责把枚举变成 `URLRequest`、执行、把结果回调到指定队列[^moya-task]。
+- **Alamofire** 是更底层的 session 与请求构造，还附带网络可达性监听（`NetworkReachabilityManager`）。Moya 的执行层就是它[^alamofire-reachability]。
 - **Ktor** 是 Kotlin 侧的 HTTP 客户端。在 iOS 上它通过 Darwin engine 落到 `NSURLSession`，但超时参数是 Ktor 自己的语义，需要折算。
 
 另外两个词在文中反复出现：**门面**指 `UGHttpService`，业务代码唯一调用的那层入口，它保证的东西（回调队列、错误形态、取消行为）就是所谓的「合同」；**适配层**指这次新写的 Swift 代码，把门面的请求翻译成 KMP 客户端的调用。
 
-KMP 暴露给 Swift 的方式也值得提前说明：Kotlin 的 public API 会被导出成 Objective-C 头文件，Swift 通过 XCFramework 消费。挂起函数变成带 completion 的方法，泛型和密封类在 Objective-C 侧会退化——后面第五节那些怪现象，根子都在这里。
+KMP 暴露给 Swift 的方式也值得提前说明：Kotlin 的 public API 会被导出成 Objective-C 头文件，Swift 通过 XCFramework 消费。挂起函数变成带 completion 的方法，泛型和密封类在 Objective-C 侧会退化[^kotlin-objc-interop]——后面第五节那些怪现象，根子都在这里；XCFramework 则是跨语言交付的打包单位[^kmp-xcframework]。
 
 Moya 的 target 大致长这样（示意，省略了 `sampleData` 等必填项）：
 
@@ -154,15 +154,46 @@ if case let .requestParameters(parameters, encoding) = target.task {
 
 **编译通过，不代表 Swift 解得开返回值。** 回环服务器返回了 200，Swift 侧仍然拿不到响应：两个被测静态 XCFramework 把挂起函数的 Kotlin `Result<T>` 导出成了 Objective-C 通用对象，成功和失败在运行时是同一个类型，两条路径的 `NSError` 都为空。诊断文本能显示 Success 还是 Failure，但它不承诺字段和格式。
 
-修法是在 iOS 入口导出一个结果对象，由私有构造保证 `response` 和 `error` 恰有一个带值：完整的 HTTP 响应（包括空正文的 401）带状态码和正文，传输失败保留 Darwin 原始 `NSError`，引擎把 Foundation 超时转成 Ktor 异常时，再把错误码恢复成 `NSURLErrorDomain`。
+把这条缝摊开，看项目里真实的 iOS 入口。Kotlin 侧的声明是这样：
 
-取证靠的是固定制品加回环服务：向原传输和候选传输各喂正常 JSON、直接断连、响应空闲和分块传输四类输入，逐项记录 Swift 类型转换结果、回调错误与耗时。在 iOS 26 模拟器上，两份旧制品对正常响应的类型转换都失败；新入口拿到完整的 200 正文和空正文的 401，直接断连得到 `-1005`，响应头之后停止发送约 21 秒得到 `-1001`。
+```kotlin
+// core-net/src/iosMain —— 给宿主的 raw HTTP 入口之一
+fun NetworkClient.startIosRawBytes(
+    request: RawHttpRequest,
+    idleTimeoutMillis: Long,
+    completion: (IosRawBytesResponse?, NSError?) -> Unit,
+): IosRawHttpCall
+```
+
+导出成头文件之后，它长这样：
+
+```objc
+// UgreenHomeShared.h（XCFramework 里真实导出的声明）
+- (UHSIosRawHttpCall *)startIosRawBytesRequest:(UHSRawHttpRequest *)request
+                            idleTimeoutMillis:(int64_t)idleTimeoutMillis
+                                   completion:(void (^)(UHSIosRawBytesResponse * _Nullable,
+                                                        NSError * _Nullable))completion
+    __attribute__((swift_name("startIosRawBytes(request:idleTimeoutMillis:completion:)")));
+```
+
+一行声明里能看出四件事：类名统一加框架前缀（`NetworkClient` → `UHSNetworkClient`）；Kotlin 的扩展函数在 Objective-C 里变成一个 category（`UHSNetworkClient (Extensions)`）；`Long` 变 `int64_t`；带两个返回位的函数类型变成 block。Kotlin 侧那句注释「completion 在哪个线程不确定」也一并继承下来——Swift 调用方拿到的回调可能在任意队列，这就是后面要显式切回主队列的原因。
+
+`Result` 版本更糟。Kotlin 里写 `suspend fun ...: Result<RawResponse>`，导出后泛型被擦成一个 `id`，静态上成功和失败是同一个类型：
+
+```objc
+// 旧制品里的导出（示意）：成功与失败都只能从这个 id 里猜
+- (void)fetchRawWithCompletion:(void (^)(id _Nullable, NSError * _Nullable))completion;
+```
+
+修法是在 iOS 入口导出一个结果对象，由私有构造保证 `response` 和 `error` 恰有一个带值。在 Kotlin 里它是一个私有构造的类，导出到 Objective-C 只有两个只读属性，Swift 侧第一次能看见「要么响应、要么错误」：`IosRawHttpResult`（`UHSIosRawHttpResult`）。它的语义是：完整的 HTTP 响应（包括空正文的 401）带状态码和正文，传输失败保留 Darwin 原始 `NSError`，引擎把 Foundation 超时转成 Ktor 异常时，再把错误码恢复成 `NSURLErrorDomain`。
+
+取证靠的是固定制品加回环服务：向原传输和候选传输各喂正常 JSON、直接断连、响应空闲和分块传输四类输入，逐项记录 Swift 类型转换结果、回调错误与耗时。在 iOS 26 模拟器上，两份旧制品对正常响应的类型转换都失败；新入口拿到完整的 200 正文和空正文的 401，直接断连得到 `-1005`，响应头之后停止发送约 21 秒得到 `-1001`[^nsurlerror]。
 
 **30 秒总超时和 20 秒空闲超时不是一回事。** 老实现装的是 30 秒总请求时限，对照组 URLSession 设的是 20 秒等待新数据。响应空闲时，前者约 30 秒才放弃、后者约 21 秒；改成一个每 5 秒发一段、持续 35 秒的响应，URLSession 完整成功，共享客户端仍在 30 秒被中止。
 
-Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterval`，只设它仍会继承客户端的总时限；需要空闲超时的请求要同时设置 `socketTimeoutMillis = 20_000` 和 `requestTimeoutMillis = INFINITE_TIMEOUT_MS`，缺一个，长响应就会中途断掉。
+Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterval`[^ktor-timeout]，只设它仍会继承客户端的总时限；需要空闲超时的请求要同时设置 `socketTimeoutMillis = 20_000` 和 `requestTimeoutMillis = INFINITE_TIMEOUT_MS`，缺一个，长响应就会中途断掉。
 
-**`Task.cancel()` 不会自己走到传输句柄。** Swift Task 和 callback transport 分属两层：页面退出时取消 Task，底层请求照跑，只是没人再听结果。做法是给「页面拥有生命周期」的请求单独开一个入口，用 `withTaskCancellationHandler` 把取消交给当前句柄；桥接状态按 attempt 记录唯一标识，取消先标记完成、摘除句柄，再取消传输并恢复 continuation，迟到或重复的回调不会再恢复一次。
+**`Task.cancel()` 不会自己走到传输句柄。** Swift Task 和 callback transport 分属两层：页面退出时取消 Task，底层请求照跑，只是没人再听结果。做法是给「页面拥有生命周期」的请求单独开一个入口，用 `withTaskCancellationHandler` 把取消交给当前句柄[^task-cancellation]；桥接状态按 attempt 记录唯一标识，取消先标记完成、摘除句柄，再取消传输并恢复 continuation，迟到或重复的回调不会再恢复一次。
 
 这里还叠着两个所有权边界。401 刷新由 token manager 持有，多个请求可能等同一个刷新结果，页面取消只结束自己那次等待，刷新完成后 operation 仍有效才重试。登出更麻烦：早期实现先交付 `tokenExpired` 再清空取消闭包，此时底层请求还在跑，之后谁也取消不到它——测试里期望取消一次，实际记录零次。登出必须走会取消当前传输的收尾路径，并在同一同步边界里先标记结束。同步完成还藏着一个坑：不按 attempt 记录取消对象时，旧请求晚返回的句柄会把刚启动的重试一起取消，回归里看到的取消顺序是 `[1, 0]`，预期只有 `[1]`。
 
@@ -180,7 +211,7 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 验证跳转策略时，别用 POST 当探针。被测 Ktor 配置下，默认策略同样会保留 POST 的 302，于是「接到了默认入口」的实现也能通过断言。改用同一客户端的两个 GET 分别指向独立目标：禁止跟随的入口必须返回原始 302、`Location` 和原始正文，默认入口必须返回目标页的 200 和目标正文，服务端再按路径和次数比对访问记录。故意换错入口时，服务端会因多收到一次目标请求而让测试失败，这才算真的验到了路线。
 
-测试替身有两处容易误判。`NSURLProtocol` 分两段发送正文时，`NSURLSession` 可能合并成一次进度回调，所以只能断言已报告字节数单调递增、终值等于总字节数，再单独校验落盘内容，不能把 fixture 的块数写成回调次数断言。要验证重定向委托，fixture 必须走 `URLProtocol(_:wasRedirectedTo:redirectResponse:)`，只回一个 302 证明的是「把原始重定向交给调用方」，不是「跟着跳了」。
+测试替身有两处容易误判。`NSURLProtocol` 分两段发送正文时，`NSURLSession` 可能合并成一次进度回调，所以只能断言已报告字节数单调递增、终值等于总字节数，再单独校验落盘内容，不能把 fixture 的块数写成回调次数断言。要验证重定向委托，fixture 必须走 `URLProtocol(_:wasRedirectedTo:redirectResponse:)`[^urlprotocol-redirect]，只回一个 302 证明的是「把原始重定向交给调用方」，不是「跟着跳了」。
 
 还有一个真机才会遇到的窗口：下载文件已交给图片处理队列，解码却还没读它，此时文件不可读。用 `try?` 直接结束会跳过订阅者 completion，inflight 项也留在原处，后续同一资源只会继续合并到旧项。读取失败要转成脱敏的处理错误、走统一 completion 清理，并在 `defer` 里归还订阅。
 
@@ -244,7 +275,7 @@ reachability 有真实消费者：`UGNetworkMonitor` 里 `NetworkReachabilityMan
 
 还没关闭的是设备侧：真机网络切换、真实对象存储上传下载和大文件 RSS 仍需设备与服务条件，模拟器能验路由、错误和生命周期，但替代不了这些。
 
-## 十一、现在的形状
+## 十一、小结：单轨现在长什么样
 
 依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`；WebSocket 不在图里，因为它已经不在了。
 
@@ -259,3 +290,12 @@ flowchart LR
 ```
 
 这次真正换掉的是门面下面那一层，不是门面本身。判断换得对不对，看的也是门面合同有没有被破坏：同一个接口，参数还在原来的位置、头还是那几个头、错误码还能落到同一个域、回调还在原来的队列、取消还是取消得掉。业务代码一行没改，才是这次迁移成功的标志。
+
+[^moya-task]: Moya 的 `Task` 与编码规则：<https://github.com/Moya/Moya/blob/master/docs/Endpoints.md>
+[^alamofire-reachability]: Alamofire 的网络可达性监听：<https://github.com/Alamofire/Alamofire/blob/master/Documentation/AdvancedUsage.md#network-reachability>
+[^kotlin-objc-interop]: Kotlin/Native 与 Objective-C 互操作，含类型映射与标准库类型的导出方式：<https://kotlinlang.org/docs/native-objc-interop.html>
+[^kmp-xcframework]: 构建 XCFramework 作为跨端交付单位：<https://kotlinlang.org/docs/multiplatform-build-native-binaries.html#build-xcframeworks>
+[^ktor-timeout]: Ktor 客户端超时，`HttpTimeout` 区分请求、连接与 socket 三个口径：<https://ktor.io/docs/client-timeout.html>
+[^nsurlerror]: `NSURLError` 错误码，`-1001` 为超时、`-1005` 为连接中断：<https://developer.apple.com/documentation/foundation/nsurlerrordomain>
+[^task-cancellation]: `withTaskCancellationHandler(operation:onCancel:)`：<https://developer.apple.com/documentation/swift/withtaskcancellationhandler(operation:oncancel:)>
+[^urlprotocol-redirect]: `URLProtocol`（重定向委托见 `wasRedirectedTo(_:redirectResponse:)`）：<https://developer.apple.com/documentation/foundation/urlprotocol>
