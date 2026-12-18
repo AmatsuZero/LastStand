@@ -688,31 +688,31 @@
           "path": "part-two/index.md",
           "heading": "MagicDanmaku 工程探索",
           "claimText": "我们起初新建一个 Cocos 项目来进行开发，计划是仅拿出打包工程的 JS 及 assets 部分拿到主工程，复用已有逻辑来进行加载。",
-          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+          "sourceSha256": "54e8d9f66d6ed699b3515adce01fbf8e8fa13bbe93ecee8bdcd504b6b18a74a1"
         },
         {
           "path": "part-two/index.md",
           "heading": "MagicDanmaku 工程探索",
           "claimText": "可以看到，产物里有一个 `main.js` 文件，这里就是游戏的入口函数文件。前面提到了，主工程已经有了 MagicDanmaku 的相关资源，也就有同名的 `main.js` 入口。",
-          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+          "sourceSha256": "54e8d9f66d6ed699b3515adce01fbf8e8fa13bbe93ecee8bdcd504b6b18a74a1"
         },
         {
           "path": "part-two/index.md",
           "heading": "MagicDanmaku 工程探索",
           "claimText": "这里的 `assets/CocosFiles` 就是查找目录之一，在只传入`main.js`的前提下，路径会被补全成`assets/CocosFiles/main.js`。",
-          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+          "sourceSha256": "54e8d9f66d6ed699b3515adce01fbf8e8fa13bbe93ecee8bdcd504b6b18a74a1"
         },
         {
           "path": "part-two/index.md",
           "heading": "MagicDanmaku 工程探索",
           "claimText": "我们于是放弃了 3D 球场部分作为一个独立的项目存在，将其整合进了MagicDanmaku仓库中，在业务的层面控制加载哪一个。",
-          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+          "sourceSha256": "54e8d9f66d6ed699b3515adce01fbf8e8fa13bbe93ecee8bdcd504b6b18a74a1"
         },
         {
           "path": "part-two/index.md",
           "heading": "MagicDanmaku 工程探索",
           "claimText": "视觉上可能存在一闪而过弹幕元素。这里我决定再引入一个无 UI 的纯路由 `scene-route.scene`",
-          "sourceSha256": "29aea3f8171e3e86519d6c5360570523d6ba57a153b97cc6ac676f6e4360cb2a"
+          "sourceSha256": "54e8d9f66d6ed699b3515adce01fbf8e8fa13bbe93ecee8bdcd504b6b18a74a1"
         }
       ],
       "durationMs": 43900

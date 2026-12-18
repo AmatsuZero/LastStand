@@ -34,7 +34,7 @@
           "path": "part-three/index.md",
           "heading": "3D球场项目 (三)",
           "claimText": "腾讯体育采买了 Opta WTA 网球比赛的数据，我们可以通过 Opta 的 API 来获取数据。",
-          "sourceSha256": "bb7f4154d63519e1e950a9c6e458ad6411fe0ed84662da5fa5cc1f333c1ff03d"
+          "sourceSha256": "0a9ff2aa6f38d0d211f6f032a9be1c5df94680b5d4af7e5402a03270a0584497"
         }
       ],
       "durationMs": 60000
