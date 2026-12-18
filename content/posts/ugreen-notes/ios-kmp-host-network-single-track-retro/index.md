@@ -52,7 +52,7 @@ flowchart LR
 
 所以「两套 transport」不是继承来的，是这次迁移自己造出来的：先给 Shared 补 iOS 入口，再在门面后面加一条可切换的新路，然后把请求族一族一族搬过去，每切完一批旧路径都还能回退，直到所有请求族都搬完才删掉旧依赖。
 
-两张图里都有两条与 HTTP 无关的线：Alamofire 同时兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——「删掉 Alamofire」牵动的从来不止 HTTP。
+两张图里都还挂着两条与 HTTP 无关的线：Alamofire 兼着 reachability，WebSocket 走 `URLSessionWebSocketTask`。删 Alamofire 之前这两条都得有答案——一个换实现，另一个得先问清还有没有人在用。
 
 删掉 Pod 声明是一行的事，但要回答三个问题才有资格删：
 
@@ -193,6 +193,12 @@ wrapper 的 shebang 必须是 bash，因为 RVM 脚本在 `/bin/sh` 下 source �
 
 范围本身也要钉住，否则盘点会反复重做。UHNetwork 里已经有 multipart，就不该再实现一套；部分 `URLSession` 下载是独立的文件生命周期，不等同于普通 HTTP；有些旧 target 没有生产构造点，迁它并不增加线上覆盖。早期每变一次范围就重跑一次全量搜索，方向没错，但反复吃掉实现时间。后来的做法是把路线图当成唯一状态源，每个 MR 只更新受影响的行，只有碰到依赖边界变化（删 Pod、改 Shared pin）时才重跑对应的全量搜索。
 
+范围里最后划掉的一项，是 WebSocket。
+
+它一开始被当成「要迁移的能力」，按三端统一来排。真去查调用链才发现：`UGWebSocket.swift` 全仓除了它自己没有一处引用，RN 也没在用，Android 侧同样搜不到生产 Socket 客户端。没有调用方的连接能力，验不出真问题，只能变成一条永远挂着的设备验收项。
+
+于是它从「怎么迁」变成「怎么删」：445 行的类型文件在收尾清理里一并删掉，也没有为了「三端统一」在 KMP 里预先造 Socket API。reachability 那条线则相反——有真实消费者，所以换成 `NWPathMonitor` 保留下来。同样是「Alamofire 之外的东西」，一个删、一个换，判断依据都是调用链，不是计划里的措辞。
+
 Shared 侧走独立项目流程：合并、发布不可变 RC、宿主更新锁定版本。宿主验证同时覆盖已发布的二进制和实际需要的源码模式。清理旧依赖之前，再搜一遍生产 import、fallback、provider、插件、Pod lock 和链接产物。
 
 ```mermaid
@@ -210,7 +216,7 @@ flowchart LR
 
 ### 迁移之后是什么样
 
-合入的依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`。后续清理删掉了没有生产消费者的 `UGWebSocket.swift`，没有引入 KMP Socket API。
+合入的依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`；WebSocket 不在图里，因为它已经不在了。
 
 ```mermaid
 flowchart LR
@@ -264,7 +270,7 @@ flowchart LR
 
 **UHNetwork 公共 API 的重设计。** 本次只保留 `UGHttpService` 门面和业务解码边界，复用现有 Shared HTTP API；没有重新设计整套 UHNetwork 接口，也没有把宿主解码和登录生命周期整体下沉。Shared 的 `feature-auth` 已承载可共享的认证会话与 token 策略，iOS coordinator 继续负责原生登录与系统集成。往下走是独立的架构议题，不是这次单轨的验收缺口。
 
-**WebSocket 的三端统一。** iOS 侧的类型没有生产调用，Android 搜索也没有生产 Socket 客户端。为「三端统一」预先造 API，等于给不存在的需求定合同；真出现调用时，再先定义连接、消息、鉴权、重连与生命周期。
+**WebSocket 的三端统一。** 这一项是划掉，不是延后：盘点时发现 iOS 的类型没有生产调用，Android 也没有生产 Socket 客户端，iOS 侧的代码已在清理里删掉。为「三端统一」预先造 API，等于给不存在的需求定合同；真出现调用时，再先定义连接、消息、鉴权、重连与生命周期。
 
 **证书信任的跨端共享。** iOS 的 Shared trust policy 仍要 Darwin challenge 和 C interop，Android 用系统默认 TLS 信任，没有等价的自定义绕过逻辑可以搬。能共享的是策略数据与规则，判定仍由各平台分别执行、分别验证。
 
@@ -286,7 +292,7 @@ flowchart LR
 
 **评审要拿到真实 diff，问题要能复现。** 独立审查前先确认审查工具看到的是目标分支与候选分支之间的实际 diff。模型报的编译问题，先用编译器和最小复现核验；既不能照模型结论直接改，也不能因为本地测试过了就跳过 CI。
 
-**给设备验收留明确尾项。** 模拟器能验路由、错误和生命周期，但替代不了真实 OSS、网络切换和大文件 RSS。没有生产调用的 WebSocket 不应被保留为虚假的设备验收项；代码单轨和运行环境验收要分别记状态。
+**给设备验收留明确尾项。** 模拟器能验路由、错误和生命周期，但替代不了真实 OSS、网络切换和大文件 RSS。没有生产调用的能力不该留成设备验收项——WebSocket 这次是删除前先查调用链、发现零引用后连代码一起删掉；代码单轨和运行环境验收要分别记状态。
 
 ## 小结
 
