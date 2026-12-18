@@ -2,7 +2,7 @@
 title = "绿联工作笔记"
 date = 2026-11-04T10:00:00+08:00
 draft = false
-tags = ["绿联", "工作笔记", "排障", "CI/CD", "GitLab"]
+tags = ["绿联", "工作笔记", "排障", "CI/CD", "GitLab", "KotlinMultiplatform", "架构"]
 categories = ["绿联工作笔记"]
 +++
 
