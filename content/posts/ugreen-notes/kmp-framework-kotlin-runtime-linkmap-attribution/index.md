@@ -1,6 +1,6 @@
 ---
-title: "iOS KMP framework 的 Kotlin runtime 重复吗：判据与包体积符号归因"
-description: "iOS 宿主里 5 个 KMP framework 各内嵌一份 Kotlin runtime，却没有独立 bundle、类名前缀互异；用 CI 包体积报告加 LinkMap 符号归因，实测可回收上限约 0.6%。"
+title: "iOS KMP framework 的 Kotlin runtime 重复吗：判据、符号归因与版本风险"
+description: "iOS 宿主里 5 个 KMP framework 各内嵌一份 Kotlin runtime，既无独立 bundle、类名前缀也互异；用 CI 报告加 LinkMap 归因后，体积不是问题，版本不一致才是。"
 date: 2026-12-18T14:35:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
@@ -19,6 +19,7 @@ tags: ["iOS", "Xcode", "KotlinMultiplatform", "LinkMap", "XCFramework", "踩坑"
 | 是不是每个 framework 各带一份？ | 是。5 个 framework 各一份，产物层面确实重复 |
 | 多份会不会打架？ | 不会。各 framework 的 ObjC 导出类前缀互不相同 |
 | 实际多占多少体积？ | 主二进制里 runtime 本体约 0.12 MB；整包 329 MB，可回收上限约 0.6% |
+| 多份能长期共存吗？ | 只在同一 Kotlin 版本下安全；版本不一致会静默混搭 runtime |
 
 后面每一节都在补这张表的证据。想先弄清概念，可以直接跳到文末的「名词补充」。
 
@@ -216,7 +217,71 @@ LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根
 
 注意这是**上限口径**：1.8 MB 是整个动态引擎的体积，不是其中 runtime 的部分，等于假设整块都能省掉。即便这样也只到 0.6%，说明这件事不构成一个值得立项的优化项 —— 同一份报告里主共享库占 99.20 MB，那才是体积的真正抓手。
 
-## 9. 两条容易越界的判断
+但体积只是这件事的一半。这 5 份 runtime 能不能长期共存，取决于另一个更硬的前提：它们是不是同一个 Kotlin 版本编出来的。
+
+## 9. 比体积更危险的是版本不一致
+
+同版本、且导出前缀互异的多份，是纯体积问题；跨版本的多份，是运行时一致性问题。
+
+### 9.1 链接器不认版本
+
+每个 framework 自带的 runtime 目标文件里，符号名是 C++ mangled（`__ZN6kotlin...`），名字里不含版本号。链接器只按符号名匹配，不关心这个符号是哪个编译器产出的。
+
+静态库的目标文件按需拉取，谁先满足符号谁生效。于是同一个链接动作会有两种结果：
+
+| 版本关系 | 链接结果 | 后果 |
+|---|---|---|
+| 符号集合基本一致 | 只落地一套 runtime，另一套被跳过 | 链接成功，另一个 framework 运行在别人的 runtime 上 |
+| 版本引入了新增或改名符号 | 两套 runtime 各有一批目标文件被拉进来 | 轻则 `duplicate symbol` 报错，重则两套运行时状态并存 |
+
+第二种会报错，反而是好事——它至少把问题暴露在构建阶段。真正麻烦的是第一种：零告警、能启动、能跑通测试，只在特定路径上偶发崩溃。
+
+```mermaid
+flowchart TD
+    A["framework A：Kotlin 2.0 编出"] --> RA["自带 runtime 目标文件 A"]
+    B["framework B：Kotlin 2.2 编出"] --> RB["自带 runtime 目标文件 B"]
+    RA --> L{"链接器按符号名匹配<br/>名字里没有版本号"}
+    RB --> L
+    L -->|"符号集合一致"| S1["先满足者生效，另一套被跳过"]
+    S1 --> S2["主二进制只有一套 runtime"]
+    S2 --> S3["B 的业务代码跑在 A 的 runtime 上<br/>链接零告警"]
+    L -->|"版本引入新增或改名符号"| S4["两套各被拉进一部分"]
+    S4 --> S5["duplicate symbol 报错<br/>或两套运行时状态并存"]
+```
+
+这类故障有个很好用的特征：**症状随链接顺序变化**。调换 Pod / framework 的链接顺序，问题就好或坏，基本可以确诊是两套 runtime 混搭。
+
+### 9.2 坏在哪几层
+
+编译期最先撞上的是 klib 兼容性。klib 自 1.9.20 起向后兼容，但向前不保证：2.0 编译器能读 1.9.2x 产出的 klib，2.1 产出的不保证被 2.0 读[^klib]。上游仓库先升级，下游直接编不过；platform library 的映射也会随版本变化，表现为「源码没动、编译失败」。
+
+链接与运行期撞上的是 ObjC 类名。`KotlinBase`、`KotlinArray` 这类类名同样不带版本，撞上会得到 `Class ... is implemented in both ...`；Kotlin 官方在动态 framework 的文档里记录过这个告警，并说明它会带来「看似类型正确却转换失败」和原因不明的崩溃[^dup-class]。
+
+运行期则是三处状态各一份：
+
+- **GC 与内存管理**：对象在一个 runtime 分配、被另一个 runtime 扫描或释放，堆直接损坏，崩溃栈全是 runtime 内部帧，符号化后看不到业务代码；
+- **线程与协程调度**：两套 worker 和调度器，`Dispatchers` 行为不一致，表现为任务丢失或主线程卡顿；
+- **全局单例**：Compose 的 Snapshot 系统是进程级全局状态，两份 runtime 就是两套快照，表现为「改了状态界面不刷新」。
+
+还有一层慢性的：某个版本修掉的 runtime bug（GC、内存管理类）只在一部分 framework 里生效，症状是「同样的写法 A 模块稳定、B 模块偶发崩溃」，排查时几乎不会怀疑到版本上。
+
+### 9.3 排查四步
+
+1. **拉版本矩阵**：每个 framework 由哪个 Kotlin 版本构建（Gradle catalog、CI 日志、klib manifest 里的 `compiler_version`）；
+2. **搜链接日志**：`is implemented in both`、`duplicate symbol`；
+3. **比对符号集合**：对每份 framework 跑 `nm -gU`，比较 `__ZN6kotlin` 前缀的符号集合，集合有差异即版本不同；
+4. **看崩溃栈的镜像分布**：`kotlin_*` 帧落在两个不同镜像或两段地址区间，基本可确认两套 runtime 并存。
+
+### 9.4 治理：一条硬规则加三条约束
+
+1. **所有 KMP framework 用同一个 Kotlin 版本**，CI 里校验，不齐直接卡住合并。这条比任何事后排查都便宜；
+2. **能合就合**：公共层编进一个 framework，业务按 klib / module 拆，runtime 只留一份——多仓库不等于多 framework；
+3. **前缀必须互异**，即使版本相同，否则即使不崩也会持续收到 duplicate class 告警，类型判断还会串；
+4. **跨 framework 边界不传 Kotlin 对象**，只走 Swift / ObjC 原生类型或纯数据接口，把 runtime 耦合切断。
+
+> **结论**：体积账只有 0.6%，但版本账是把 ABI 当赌注——这条规则要进 CI，不能靠评审时记得。
+
+## 10. 两条容易越界的判断
 
 排查中还有一层认知坑。某个交付为 Swift framework 的 SDK，**本身可能就是 KMP 项目**，Swift framework 只是它针对 iOS 的产物，能产出 klib、被 shared 依赖。不能因为「交付物是 Swift framework」就断言「这个库是 Swift 写的、编不进 Kotlin framework」——前者是产物形态，后者是源码能力，是两件事。
 
@@ -229,7 +294,9 @@ LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根
 - 多份不等于冲突：ObjC 类名全局唯一，抗冲突靠各 framework 的导出前缀互异。
 - `grep -i kotlin` 会把带 `kotlin.String` 的业务符号当成 runtime，实测高估两个数量级（34 MB 对 0.12 MB）；定性要按 size 抽样看符号名。
 - 包体积权威值取 CI 的 MR 评论；静态库贡献只能用 LinkMap 按目标文件编号归因，动态库不在主二进制 LinkMap 里。
-- 可回收上限约 1.9 MB、占整包 0.6%，不值得为它立项；同时别把产物形态当成源码语言，也别用成本收益替代架构判断。
+- 可回收上限约 1.9 MB、占整包 0.6%，为省体积不值得立项。
+- 真正的治理理由是版本一致性：链接器按符号先到先得，跨版本会把一套 runtime 装配上另一版本编出的业务代码，只能靠「所有 framework 同一 Kotlin 版本」这条硬规则挡住。
+- 同时别把产物形态当成源码语言，也别用成本收益替代架构判断。
 
 ## 名词补充
 
@@ -244,3 +311,9 @@ LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根
 - **ObjC 类名冲突**：ObjC 运行时按名字全局注册类，两个同名类只有一个能注册成功，另一个行为不可预期。KMP 靠给导出类加前缀规避。
 - **dead-strip**：链接阶段把没有任何引用的函数、数据整段删除，是最终二进制远小于 framework 原始体积的主要原因之一。
 - **LinkMap**：链接器生成的文本清单，记录目标文件清单、符号地址与大小、来源目标文件编号，用于把主二进制字节归因到具体静态库或模块。
+- **ABI（应用二进制接口）**：已经编译好的代码之间相互调用的约定，涵盖符号命名、参数传递、对象内存布局等。ABI 不兼容的两份代码可以在链接期拼到一起，但运行结果不可预期。
+- **重复符号（duplicate symbol）**：同一个符号被两个目标文件定义且都被拉进链接，链接器报错；静态库场景下只有两个目标文件同时被需要时才会出现。
+
+[^klib]: Kotlin 演进原则：klib 自 1.9.20 起向后兼容，向前兼容不做保证。<https://kotlinlang.org/docs/kotlin-evolution-principles.html>
+
+[^dup-class]: Kotlin 文档《Adding Swift packages as dependencies to KMP modules》记录了动态 framework 场景下的 duplicate ObjC class 告警，以及由此引发的类型转换失败与原因不明的崩溃。<https://kotlinlang.org/docs/multiplatform/multiplatform-spm-import.html>
