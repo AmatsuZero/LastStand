@@ -14,6 +14,7 @@ categories = ["绿联工作笔记"]
 
 按时间倒序：
 
+{{% note-index-entry "ios-kmp-host-network-single-track-retro" %}}
 {{% note-index-entry "kmp-ios-rc-publish-retro" %}}
 {{% note-index-entry "swift-macro-appversionkit" %}}
 - 2026-11-24 · [两台 Mac 怎样共享构建缓存：一次 NAS 迁移的取舍](./gitlab-runner-nas-cache-migration-retrospective/)

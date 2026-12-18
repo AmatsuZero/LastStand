@@ -1,6 +1,6 @@
 ---
 title: "删两个 Pod 花了两周：iOS 宿主网络从 Moya/Alamofire 迁到 KMP 的复盘"
-description: "iOS 宿主网络从 Moya/Alamofire 迁到 KMP 用了两周：慢在请求合同、跨语言交付、工具链和审计语义同步。补记 fixture 平台误路由、日报原因丢失与 WebSocket 死代码删除。"
+description: "iOS 宿主网络从 Moya/Alamofire 迁到 KMP 用了两周：慢在请求合同、跨语言交付、文件下载合同与工具链。合入后还追了一次 fixture 误路由和一处日报原因丢失。"
 date: 2026-12-18T10:44:23+08:00
 draft: true
 categories: ["绿联工作笔记"]
@@ -29,7 +29,7 @@ flowchart LR
     URLSession --> Server
 ```
 
-图里是宿主迁移前的结构，不含已经独立使用 KMP 的 RN 通用请求。Alamofire 同时还兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——所以「删掉 Alamofire」牵动的从来不止 HTTP。迁移后期全仓搜索确认 `UGWebSocket.swift` 没有生产消费者，MR !886 将这段死代码删除；并没有把它改写成 KMP Socket。
+图里是宿主迁移前的结构，不含已经独立使用 KMP 的 RN 通用请求。Alamofire 同时还兼着 reachability，WebSocket 的实际传输由 `URLSessionWebSocketTask` 执行——所以「删掉 Alamofire」牵动的从来不止 HTTP。
 
 删掉 Pod 声明是一行的事，但要回答三个问题才有资格删：
 
@@ -181,7 +181,7 @@ flowchart LR
     E --> F[设备验收<br/>网络切换 · 真实 OSS · 大文件 RSS]
 ```
 
-时间线把代码迁移的阶段和最后的依赖清理分开画。每个节点都是若干批可单独回退的改动，末端两条验证线仍然各自独立。
+时间线把代码迁移、合入后的基线修复和设备验收分开画。每个节点都是若干批可单独回退的改动；设备验收从基线修复之后单独起一条，并没有因为基线通过就算完成。
 
 ### 迁移之后是什么样
 
@@ -197,15 +197,21 @@ flowchart LR
     Monitor[NWPathMonitor] -. 网络状态 .-> App
 ```
 
-图里的「单轨」专指本次范围内的业务 HTTP transport。Socket 没有生产调用，因此删除死代码并结束该验收项；它不是待下沉到 KMP 的功能。
+图里的「单轨」专指本次范围内的业务 HTTP transport。
 
-### 本次收口之外的跨端架构建议
+## 四、合入之后：失败报告先指向了错误的层
 
-本次迁移保留 `UGHttpService` 业务门面，并复用现有 Shared HTTP API；它没有重新设计整套 UHNetwork 公共 API，也没有把宿主业务解码和登录生命周期整体下沉。Shared 的 `feature-auth` 已承载可共享的认证会话与 token 策略，iOS coordinator 继续适配原生登录、用户状态和系统集成。进一步扩大 KMP 业务边界属于单独的架构设计工作，不是本次 HTTP 单轨验收缺口。
+12 月 17 日合入后，启动基线 job 失败，报告写的是状态审计不完整。顺着这个名字查，很容易得出「审计契约没跟上 KMP 新生命周期」的结论——KMP 侧 IoT session 已改成按需初始化，启动时只注册惰性 provider，配置要到首次业务请求才取，旧审计等的那个事件自然不再出现。
 
-WebSocket 也不需要为「三端统一」而预先造 API：iOS 类型没有生产调用，Android 搜索也没有生产 Socket 客户端。若未来出现真实调用，再先定义连接、消息、鉴权、重连与生命周期合同。证书信任同样保持平台执行边界：iOS 的 Shared trust policy 仍需 Darwin challenge/C interop；Android 使用系统默认 TLS 信任，没有同等的自定义绕过逻辑可直接搬入 KMP。若以后有跨端产品需求，可共享策略数据与规则，再由各平台分别验证 TLS enforcement。
+但「没观察到旧事件」既不能证明启动没向 KMP 要过配置，也不能证明审计模型过期。继续核对请求计数和 fixture，真因在测试数据：样本里的墨水屏型号 `0C0001` 缺少 `productPlatform` 字段，Shared 对这类存量型号按设计回退到 UGIOT。mapper 的行为是对的，是 fixture 没有描述清楚它要模拟的 RTCX 设备，「模拟 RTCX」于是变成了「访问 IoT 配置」。
 
-## 四、当前证据与未关闭项
+MR !886 从两头修：fixture 补上明确的 `productPlatform: "rtcx"`；审计边界改成精确统计 Shared 的 `platform=iot` 配置请求，启动期间必须为零，同时继续要求 RTCX 注册和私有服务访问为零。合入后模拟器 Job 39590 的 build、baseline、functional 全部通过，基线 3/3 样本有效，每个样本的 `kmp_iot_configuration_request`、`rtcx_register`、`rtcx_private_service` 都是 0。这不是把失败改名，是真的没有再发那条请求。
+
+另一个问题独立存在：失败码其实已经写在每个样本的 `manifest.json` 里，但没有汇总到 daily reader 读的 `run.json.failure`，上层只看到通用的 `execution_failed`。MR !887 把首个受控失败码汇总到顶层，同时保留样本 manifest 和 JUnit 明细；它只改善诊断，不决定基线通过。12 月 18 日合入，合并提交 `9d693252`，pipeline 13459 成功，`unit_tests` 报告 2,086 项通过、0 项失败。
+
+这两件事都不在 HTTP 传输里，却都发生在「代码已经合入」之后。一次误判加一处诊断盲区，正好说明下一节那张表为什么要按层列：报告说「审计失败」，实际是测试数据错；报告说 `execution_failed`，实际是明细没有上浮。
+
+## 五、当前证据与未关闭项
 
 前面每一层的结论，只能由对应的那一层来回答：
 
@@ -216,32 +222,30 @@ WebSocket 也不需要为「三端统一」而预先造 API：iOS 类型没有�
 | CI 流水线 | Runner 上的依赖安装、测试与策略检查 | 本地环境差异、真机业务 |
 | 真机业务请求 | 真实网络、服务端、证书挑战、大文件内存与后台生命周期 | 边界条件的快速回归 |
 
-这次有三个反例：源码 Pod 验证一度卡在受管 JDK 下载返回空内容，SwiftLint job 又遇到 Runner 拉源码时连接重置；合并后启动基线也曾因 fixture 平台字段缺失而错误访问 Shared IoT 配置。前两项没有跑到代码检查，不能记成「lint 通过」或「源码构建通过」；第三项是测试数据路由错误，不是 Shared mapper 或网络传输错误。
-
-### 合并后暴露的 fixture 路由与报告信息丢失
-
-最初的失败报告让人先怀疑审计契约没有跟上 KMP IoT session 的惰性初始化。继续核对请求计数和 fixture 后，真正触发意外请求的是样本中的墨水屏型号 `0C0001` 缺少 `productPlatform`。Shared 对这类存量型号按设计回退到 UGIOT；mapper 行为正确，是 fixture 没有描述它要模拟的 RTCX 设备。
-
-MR !886 给 fixture 补上明确的 `productPlatform: "rtcx"`，并把审计边界改为精确统计 Shared `platform=iot` 配置请求，同时继续要求 RTCX 注册和私有服务访问为零。合入后的模拟器 Job 39590 中，build、baseline、functional 都通过；基线 3/3 样本有效，失败数为 0，每个样本的 `kmp_iot_configuration_request`、`rtcx_register` 和 `rtcx_private_service` 均为 0。这证明 fixture 路由问题已解决，不是把失败改名而已。
-
-另有一个独立的报告问题：失败码已写在每个样本的 `manifest.json`，但未汇总到 daily reader 读取的 `run.json.failure`，所以旧失败只显示通用 `execution_failed`。MR !887 将首个受控失败码汇总到顶层，同时保留样本 manifest 和 JUnit 明细；它只改进失败诊断，不决定基线是否通过。MR !887 于 2026 年 12 月 18 日合入，合并提交为 `9d693252`；pipeline 13459 成功，`unit_tests` 日志报告 2,086 项通过、0 项失败。
+这次有三个反例。前两个是「没跑到检查却记成通过」：源码 Pod 验证卡在受管 JDK 下载返回空内容，SwiftLint job 遇到 Runner 拉源码时连接重置，两个作业都没执行到代码检查。第三个是「报告指错了层」，也就是上一节的 fixture 误路由——它既不是 Shared mapper 的错，也不是传输的错。
 
 截至 2026 年 12 月 18 日，已经拿到的证据：
 
 - Podfile 与 lockfile 中已无 Moya、Alamofire，生产适配层已删除；
 - 候选分支四个定向 XCTest 类共 160 项通过；
 - iPhone Air arm64 Release build、`make pods`、`make verify-lock`、静态扫描与 Release 链接产物依赖检查通过；
-- 独立 Copilot Critical 审核与 GitLab AI Review 都是 Critical 0。
-- MR !886 的模拟器 UI job 与启动基线通过，三次样本的 KMP IoT 配置请求均为 0；MR !887 的报告原因回归与必需 CI 通过。
+- 独立 Copilot Critical 审核与 GitLab AI Review 都是 Critical 0；
+- MR !886 的模拟器 UI job 与启动基线通过，三次样本的 KMP IoT 配置请求均为 0；
+- MR !887 的报告原因回归与必需 CI 通过，`unit_tests` 2,086 项零失败。
 
-还没关闭的：
+还没关闭的只有设备侧：真机网络切换、真实对象存储上传下载和大文件 RSS 仍需设备与服务条件，模拟器替代不了。
 
-- 真机网络切换、真实对象存储上传/下载和大文件 RSS 仍需设备与服务条件；模拟器不能替代这些验收。
-- UHNetwork 公共 API 的更大范围重设计与更多业务逻辑下沉尚未纳入这条路线图，应另行形成范围和验收标准。
+### 范围之外：这次没有做的三件事
 
-因此，原定 iOS HTTP 单轨代码迁移和模拟器基线修复已经完成；真机网络/文件验收仍开放。WebSocket 不属于未完成项，UHNetwork 进一步扩展属于下一阶段的独立架构选择。
+**UHNetwork 公共 API 的重设计。** 本次只保留 `UGHttpService` 门面和业务解码边界，复用现有 Shared HTTP API；没有重新设计整套 UHNetwork 接口，也没有把宿主解码和登录生命周期整体下沉。Shared 的 `feature-auth` 已承载可共享的认证会话与 token 策略，iOS coordinator 继续负责原生登录与系统集成。往下走是独立的架构议题，不是这次单轨的验收缺口。
 
-## 五、经验教训
+**WebSocket 的三端统一。** iOS 侧的类型没有生产调用，Android 搜索也没有生产 Socket 客户端。为「三端统一」预先造 API，等于给不存在的需求定合同；真出现调用时，再先定义连接、消息、鉴权、重连与生命周期。
+
+**证书信任的跨端共享。** iOS 的 Shared trust policy 仍要 Darwin challenge 和 C interop，Android 用系统默认 TLS 信任，没有等价的自定义绕过逻辑可以搬。能共享的是策略数据与规则，判定仍由各平台分别执行、分别验证。
+
+因此，原定的 iOS HTTP 单轨代码迁移和模拟器基线修复已经完成，真机网络与文件验收仍开放；WebSocket 不属于未完成项，UHNetwork 的进一步扩展是下一阶段的独立选择。
+
+## 六、经验教训
 
 **把「删除依赖」定义成可测量的出口条件。** 除了 Podfile 与 lockfile，还要查生产源码、测试 target、生成的 Pods 工程、Debug/Release/UI-test 三种构建、链接 map 和最终二进制。每一项都得有自己的结果。
 
@@ -251,7 +255,7 @@ MR !886 给 fixture 补上明确的 `productPlatform: "rtcx"`，并把审计边�
 
 **路线图只记状态，不重新发现状态。** MR 合并后更新对应阶段和目标基线；没有代码或依赖变化就不重跑全仓盘点。把代码迁移、验证、等设备条件这三类批次分开标注，能少掉很多「怎么还在原地」的错觉。
 
-**KMP 生命周期变化时，也要迁移验证契约。** 审计锚点应对应当前层的边界事件，同时 fixture 必须显式标出要模拟的平台。若 fixture 漏字段，存量型号 fallback 会按生产规则选中另一平台；这时应修正测试输入，不能改坏正确的 mapper。日报也要把样本失败码传到顶层，否则根因仍会在编排层被压成通用错误。
+**验证失败先分清是契约过时、测试数据错了，还是报告失真。** 审计锚点要跟着当前层的边界事件走；fixture 必须显式标出它模拟的平台，漏字段会让存量型号 fallback 到另一条路径，这时该改 fixture，而不是改正确的 mapper；日报要把样本失败码传到顶层，否则根因会被压成通用错误。
 
 **工具链失败先证明命令真的跑到了目标。** JDK 是 Launcher 的还是 Daemon 的、Gradle 项目名是不是磁盘目录、Ruby 从哪来、测试报告里有没有预期计数——这几件事对上了，才谈得上「构建通过」或「测试通过」。
 
@@ -261,4 +265,4 @@ MR !886 给 fixture 补上明确的 `productPlatform: "rtcx"`，并把审计边�
 
 ## 小结
 
-这两周不是 API 替换，是围绕请求语义、跨语言交付边界、共享库发布、源码与二进制双消费和多层验证，把双轨一点点消掉。真正省时间的是三件事：把真实调用点和可复核的合同写进每批的出口条件；把路线图当唯一状态源，少做重复盘点；在计划里就把「代码完成」「CI 通过」「真机验收」拆成三件事写。
+这两周不是 API 替换，是围绕请求语义、跨语言交付边界、共享库发布、源码与二进制双消费和多层验证，把双轨一点点消掉。合入之后还有一次 fixture 误路由和一处日报盲区，提醒「删掉依赖」只是代码层的终点。真正省时间的是三件事：把真实调用点和可复核的合同写进每批的出口条件；把路线图当唯一状态源，少做重复盘点；在计划里就把「代码完成」「CI 通过」「真机验收」拆成三件事写。
