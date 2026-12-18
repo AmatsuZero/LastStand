@@ -1,59 +1,49 @@
 ---
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
-description: "一个 App 里同时有 Swift 原生、RN 和 Android，网络层由三套技术栈分担。把 iOS 原生那套也交给 KMP 之后，真正要处理的是三套 HTTP 库之间那些看不见的语义缝隙。"
+description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor 客户端。并成一条之后，编译通过只是起点：参数位置、空值、超时、取消与回调队列都要重新证明。"
 date: 2026-12-18T10:44:23+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
 ---
 
-换掉一层 HTTP 实现，代码能编译、接口签名不变，调用方却仍然可能察觉差异：参数跑到了 URL 上还是请求体里、空对象发出去的是 `{}` 还是什么都不发、超时是从发起算总时长还是从最后一次收到数据算、页面退出后底层请求有没有真的停、回调回到了哪个队列。
+这是一个智能家居 App：iOS 和 Android 两个宿主，iOS 里既有大量 Swift 原生页面，也有一批 React Native 页面，两个平台共用一层 Kotlin Multiplatform（KMP）代码，放业务模型、设备协议和网络客户端。KMP 用 Ktor 做 HTTP，Android 侧一直走它，RN 侧经原生桥接进来。
 
-这些差异读文档看不出来，只能把同一份输入同时喂给旧实现和新实现，逐项比对 URL、header、body、状态码、错误码和取消次数。下面按「调用方能感知的边界」把这次迁移里真实撞到的问题写一遍，包括每处差异产生在哪、旧实现的可观察行为是什么、新实现容易怎么错。
+同一个后端接口，三处各写一遍请求；任何一份改了编码方式或超时口径，线上表现就不一致。这次把 iOS 原生页面的网络也交给 KMP，两条路并成一条。
 
-先说清楚这是个什么项目，否则后面「为什么会有三条路径」会显得莫名其妙。
+## 一、三条路径是怎么来的
 
-## 一、背景：一个 App，三条网络路径
-
-这是一个智能家居 App：iOS 和 Android 两个宿主，iOS 里有大量 Swift 原生页面，也有一批 React Native 页面；两个平台还共用一层 Kotlin Multiplatform（KMP）代码，放业务模型、设备协议和网络客户端。三套技术栈在一台手机上同时跑，各自都要访问同一批后端接口。
-
-KMP 那一层用 Ktor 做 HTTP。Android 侧从一开始就走它，RN 侧走原生桥接之后再进同一个 Kotlin 客户端。唯独 iOS 原生页面，出于历史原因自己维护了一套 Moya + Alamofire，外加几处直接调 `URLSession` 的文件入口——这就是「三条路径」的由来。
-
-于是同一个后端接口，Android、RN、iOS 原生可能各写一遍请求；三份实现里任何一份改了编码方式或超时口径，线上表现就会不一致。这次要做的事很朴素：把 iOS 原生那套也交给 KMP，最后只留一条。
+iOS 原生页面出于历史原因自己维护了一套 Moya + Alamofire，外加几处直接调 `URLSession` 的文件入口，和 Android、RN 走的 KMP 客户端并存——这就是「三条路径」的由来。KMP 那边并不是空的：RN 的通用请求早就在经 `NetworkRNBridge` 调 KMP 的 `NetworkClient`，缺的只是给 Swift 原生调用的那层入口。
 
 ```mermaid
 flowchart LR
-    subgraph iOS[iOS 宿主]
-        Swift[Swift 原生页面]
-        RNi[RN 页面]
-        Legacy[Moya / Alamofire<br/>+ URLSession 文件入口]
-    end
-    subgraph Android[Android 宿主]
-        Kotlin[原生页面]
-    end
-    RNi --> Bridge[RN 原生桥接]
-    Swift --> Legacy
-    Legacy --> API[后端接口]
-    Bridge --> KMPNet[KMP 网络客户端<br/>Ktor]
-    Kotlin --> KMPNet
+    Swift[Swift 原生页面] --> Facade[UGHttpService 门面]
+    Facade --> Moya[Moya target / provider]
+    Moya --> AF[Alamofire session]
+    Direct[文件专用入口] --> URLSession[URLSession]
+    RNi[RN 页面] --> Bridge[NetworkRNBridge 原生网关]
+    Kotlin[Android 页面] --> KMPNet[KMP 网络客户端<br/>Ktor]
+    Bridge --> KMPNet
+    AF --> API[后端接口]
+    URLSession --> API
     KMPNet --> API
 ```
 
-注意 iOS 那两条线要去的地方是一样的：后端接口。换句话说，迁移不是「加一个能力」，而是「把一条已经能工作的路径，换成另一条已经能工作的路径」，并且不能让调用方察觉换过。
+两条线打的是同一批后端接口，所以这次不是加能力，是替换一条已经能工作的路径，而且不能让调用方察觉换过。编译能过、签名能对上，只说明起点，不说明终点：参数还在不在原来的位置、空对象发的还是不是 `{}`、超时从哪一刻开始算、页面退出后底层请求真的停没停、回调落在哪个队列，这些都要重新证明。
 
-## 二、先认识三套 API
+## 二、三套 API 与两个词
 
-后面会反复出现 Moya、Alamofire、Ktor 三个名字，各自的角色不一样，混着看容易乱：
+Moya、Alamofire、Ktor 在文中各指一层：
 
 - **Moya** 是 iOS 侧的声明式封装。一个接口用一个枚举描述：请求方法、`task`、请求头。`task` 很关键——它不只携带参数值，还携带编码规则（参数放 query、放 JSON body、还是干脆没有 body）。Provider 负责把枚举变成 `URLRequest`、执行、把结果回调到指定队列[^moya-task]。
 - **Alamofire** 是更底层的 session 与请求构造，还附带网络可达性监听（`NetworkReachabilityManager`）。Moya 的执行层就是它[^alamofire-reachability]。
 - **Ktor** 是 Kotlin 侧的 HTTP 客户端。在 iOS 上它通过 Darwin engine 落到 `NSURLSession`，但超时参数是 Ktor 自己的语义，需要折算。
 
-另外两个词在文中反复出现：**门面**指 `UGHttpService`，业务代码唯一调用的那层入口，它保证的东西（回调队列、错误形态、取消行为）就是所谓的「合同」；**适配层**指这次新写的 Swift 代码，把门面的请求翻译成 KMP 客户端的调用。
+文中还有两个词：**门面**指 `UGHttpService`，业务代码唯一调用的那层入口，它保证的东西（回调队列、错误形态、取消行为）就是所谓的「合同」；**适配层**指这次新写的 Swift 代码，把门面的请求翻译成 KMP 客户端的调用。
 
-KMP 暴露给 Swift 的方式也值得提前说明：Kotlin 的 public API 会被导出成 Objective-C 头文件，Swift 通过 XCFramework 消费。挂起函数变成带 completion 的方法，泛型和密封类在 Objective-C 侧会退化[^kotlin-objc-interop]——后面第五节那些怪现象，根子都在这里；XCFramework 则是跨语言交付的打包单位[^kmp-xcframework]。
+Kotlin 的 public API 会被导出成 Objective-C 头文件，Swift 通过 XCFramework 消费；挂起函数变成带 completion 的方法，泛型和密封类在 Objective-C 侧会退化[^kotlin-objc-interop]。跨语言交付的一切怪现象都从这一层开始[^kmp-xcframework]。
 
-Moya 的 target 大致长这样（示意，省略了 `sampleData` 等必填项）：
+一个 Moya target 的声明（省略 `sampleData` 等必填项）：
 
 ```swift
 enum DeviceAPI {
@@ -70,26 +60,11 @@ extension DeviceAPI: TargetType {
 }
 ```
 
-方法写着 `.post`，参数却要进 query——这段声明本身就是后面第四章那个 bug 的伏笔。这次迁移做的事，是把这类声明所隐含的语义，逐个翻译成「KMP 客户端调用 + 宿主解码」。
+方法写着 `.post`，参数却要求进 query——编码规则藏在 `task` 里，只看方法名会读错这个请求。迁移要做的，就是把这类声明隐含的语义逐个翻译成「KMP 客户端调用 + 宿主解码」。
 
-## 三、迁移前后的形状
+## 三、迁移期间：门面后面多出一条可切换的路
 
 `UGHttpService` 是原生业务的唯一入口，也是最该被保住的那层合同。迁移之前它后面只有一条路：Moya target 交给 Alamofire session，下载、签名上传等文件专用入口直接调 `URLSession`。
-
-迁移前，原生和 RN 各走各的：
-
-```mermaid
-flowchart LR
-    App[原生业务调用方] --> Facade[UGHttpService 门面]
-    Facade --> Moya[Moya target / provider]
-    Moya --> AF[Alamofire session]
-    Direct[部分文件专用入口] --> URLSession[URLSession]
-    RN[RN 业务请求] --> Bridge[NetworkRNBridge 原生网关]
-    Bridge --> KMP[Shared / KMP NetworkClient]
-    AF --> Server[HTTP 服务]
-    URLSession --> Server
-    KMP --> Server
-```
 
 迁移期间，门面后面多出可切换的一条，旧路径留作回退：
 
@@ -150,11 +125,11 @@ if case let .requestParameters(parameters, encoding) = target.task {
 
 ## 五、跨语言边界：Kotlin 的返回值到 Swift 长什么样
 
-这一节的问题都不在 HTTP 协议里，而在「Kotlin 编译成 Objective-C 再被 Swift 消费」这条缝上。
+跨语言这一层的坑不在 HTTP 协议里，而在「Kotlin 编译成 Objective-C 再被 Swift 消费」这条缝上。
 
 **编译通过，不代表 Swift 解得开返回值。** 回环服务器返回了 200，Swift 侧仍然拿不到响应：两个被测静态 XCFramework 把挂起函数的 Kotlin `Result<T>` 导出成了 Objective-C 通用对象，成功和失败在运行时是同一个类型，两条路径的 `NSError` 都为空。诊断文本能显示 Success 还是 Failure，但它不承诺字段和格式。
 
-把这条缝摊开，看项目里真实的 iOS 入口。Kotlin 侧的声明是这样：
+项目里真实的 iOS 入口长这样。先看 Kotlin 侧：
 
 ```kotlin
 // core-net/src/iosMain —— 给宿主的 raw HTTP 入口之一
@@ -176,7 +151,7 @@ fun NetworkClient.startIosRawBytes(
     __attribute__((swift_name("startIosRawBytes(request:idleTimeoutMillis:completion:)")));
 ```
 
-一行声明里能看出四件事：类名统一加框架前缀（`NetworkClient` → `UHSNetworkClient`）；Kotlin 的扩展函数在 Objective-C 里变成一个 category（`UHSNetworkClient (Extensions)`）；`Long` 变 `int64_t`；带两个返回位的函数类型变成 block。Kotlin 侧那句注释「completion 在哪个线程不确定」也一并继承下来——Swift 调用方拿到的回调可能在任意队列，这就是后面要显式切回主队列的原因。
+一行声明里能看出四件事：类名统一加框架前缀（`NetworkClient` → `UHSNetworkClient`）；Kotlin 的扩展函数在 Objective-C 里变成一个 category（`UHSNetworkClient (Extensions)`）；`Long` 变 `int64_t`；带两个返回位的函数类型变成 block。Kotlin 侧那句注释「completion 在哪个线程不确定」也一并继承下来——Swift 调用方拿到的回调可能在任意队列，这也是适配层必须显式切回主队列的原因。
 
 `Result` 版本更糟。Kotlin 里写 `suspend fun ...: Result<RawResponse>`，导出后泛型被擦成一个 `id`，静态上成功和失败是同一个类型：
 
@@ -225,7 +200,7 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 ## 八、差异清单
 
-把上面的问题按「调用方实际能感知到的东西」列成表，比按 GET/POST 分组更接近真实差异面：同一族请求里，参数位置、头的默认值和取消语义都可能各自不同。第三列是新实现最容易写错的地方，第四列是验证手段——这两列比术语名更值得记。
+按调用方能感知的东西归类，比按 GET/POST 分组更贴近真实的差异面：同一族请求里，参数位置、头的默认值和取消语义都可能各自不同。第三列是新实现最容易写错的地方，第四列是把它验出来的手段。
 
 | 检查项 | 旧实现的可观察行为 | 新实现容易怎么错 | 怎么验 |
 |---|---|---|---|
@@ -242,7 +217,7 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 | 观测 | 一条请求只落一条记录，凭据不进存储 | KMP 请求绕过 `URLProtocol`，脱敏被跳过 | 注入合成凭据，断言原文不进存储 |
 | 资源 | 大文件不整包读进内存，支持后台生命周期 | 一次性读进内存，或没有后台任务兜底 | 真机长响应；模拟器只能覆盖状态机 |
 
-表里每一行都可能对应一次返工，但它们是可枚举的；这比「把所有请求换一个 client」这句计划更接近实际工作量。
+表里每一行都可能对应一次返工。工作量不在「把请求换一个 client」这一步，而在这十二行各自的对齐与取证。
 
 ## 九、删还是换：由调用链决定
 
@@ -252,7 +227,7 @@ reachability 有真实消费者：`UGNetworkMonitor` 里 `NetworkReachabilityMan
 
 它不属于「要迁移的能力」，而是死代码：445 行的类型文件整份删掉，也没有为「三端统一」在 KMP 里预先造 Socket API——Shared 的 Kotlin 源码和 RN 侧同样搜不到 Socket 客户端，当时没有一端的生产代码在用。
 
-一个换实现、一个整份删除，两件事在计划里都写成「Alamofire 依赖」。真正区分它们的是调用链，不是计划里的措辞。
+两件事在依赖清单上都写作「Alamofire 相关」，实际一个是换实现、一个是整份删除；区分它们的是调用链，不是清单上的措辞。
 
 ## 十、验证：四层证据各回答什么
 
@@ -265,7 +240,7 @@ reachability 有真实消费者：`UGNetworkMonitor` 里 `NetworkReachabilityMan
 | CI 流水线 | Runner 上的依赖安装、测试与策略检查 | 本地环境差异、真机业务 |
 | 真机业务请求 | 真实网络、服务端、证书挑战、大文件内存与后台生命周期 | 边界条件的快速回归 |
 
-这张表最有用的地方，是报告指错层时能立刻定位。有一次启动基线失败，报告写的是「状态审计不完整」，顺着查下去很容易得出「审计契约没跟上 KMP 惰性初始化」的结论——但「没观察到旧事件」既不能证明启动没向 KMP 要过配置，也不能证明审计模型过期。核对请求计数和 fixture 才找到真因：样本里的墨水屏型号 `0C0001` 缺少 `productPlatform` 字段，Shared 对这类存量型号按设计回退到 UGIOT。mapper 的行为是对的，是 fixture 没描述清楚它要模拟的 RTCX 设备，「模拟 RTCX」于是变成了「访问 IoT 配置」。
+报告指错层时，这张表能立刻给出该去哪一层核对。有一次启动基线失败，报告写的是「状态审计不完整」，顺着查下去很容易得出「审计契约没跟上 KMP 惰性初始化」的结论——但「没观察到旧事件」既不能证明启动没向 KMP 要过配置，也不能证明审计模型过期。核对请求计数和 fixture 才找到真因：样本里的墨水屏型号 `0C0001` 缺少 `productPlatform` 字段，Shared 对这类存量型号按设计回退到 UGIOT。mapper 的行为是对的，是 fixture 没描述清楚它要模拟的 RTCX 设备，「模拟 RTCX」于是变成了「访问 IoT 配置」。
 
 修法从两头下手：fixture 补上明确的 `productPlatform: "rtcx"`；审计边界改成精确统计 Shared 的 `platform=iot` 配置请求，启动期间必须为零，同时继续要求 RTCX 注册和私有服务访问为零。改完三个样本的 `kmp_iot_configuration_request`、`rtcx_register`、`rtcx_private_service` 都是 0——不是把失败改名，是真的没有再发那条请求。
 
@@ -277,7 +252,7 @@ reachability 有真实消费者：`UGNetworkMonitor` 里 `NetworkReachabilityMan
 
 ## 十一、小结：单轨现在长什么样
 
-依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`；WebSocket 不在图里，因为它已经不在了。
+依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`；WebSocket 已整份删除，图里只剩 HTTP 与网络状态。
 
 ```mermaid
 flowchart LR
