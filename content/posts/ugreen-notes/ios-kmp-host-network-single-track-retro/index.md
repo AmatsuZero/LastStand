@@ -7,7 +7,7 @@ categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
 ---
 
-UgreenHome 是一个纯原生工程：宿主里既有 Swift 页面，也有一批 React Native 页面，业务模型、设备协议和网络客户端沉在一层 Kotlin Multiplatform（KMP）里，Android 与 iOS 共用这套共享代码。于是这个 App 的网络栈天然分成三层：Swift 门面、跨语言边界、共享传输。
+UgreenHome 是一个原生与 React Native 混编的工程：宿主里有 Swift 页面，也有一批 React Native 页面，业务模型、设备协议和网络客户端沉在一层 Kotlin Multiplatform（KMP）里，Android 与 iOS 共用这套共享代码。于是这个 App 的网络栈天然分成三层：Swift 门面、跨语言边界、共享传输。
 
 网络请求因此被切成了几块。Android 一直走 KMP 里的 Ktor 客户端，RN 页面经原生桥接也进同一个客户端；唯独 iOS 原生页面自己维护着一套 Moya + Alamofire，另有几处直接调 `URLSession` 的文件下载与签名上传入口。
 
