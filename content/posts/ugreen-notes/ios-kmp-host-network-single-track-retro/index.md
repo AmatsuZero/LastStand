@@ -1,21 +1,80 @@
 ---
-title: "把 transport 换掉：iOS 网络层从 Moya/Alamofire 到 KMP 的等价问题"
-description: "同一条请求换一个 transport，编译通过不等于行为等价：参数位置、空值序列化、超时口径、取消路径与回调队列都要逐项对照。文中给出每处差异的产生点与可复现的用例写法。"
+title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
+description: "一个 App 里同时有 Swift 原生、RN 和 Android，网络层由三套技术栈分担。把 iOS 原生那套也交给 KMP 之后，真正要处理的是三套 HTTP 库之间那些看不见的语义缝隙。"
 date: 2026-12-18T10:44:23+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
 ---
 
-同一条业务请求换一个 transport，编译通过、签名不变，调用方仍然可能察觉差异：参数放在 query 还是 body、空字典序列化成 `{}` 还是什么都不发、超时按总时长还是空闲时长算、页面退出时取消能不能传到 socket、completion 回到哪个队列。
+换掉一层 HTTP 实现，代码能编译、接口签名不变，调用方却仍然可能察觉差异：参数跑到了 URL 上还是请求体里、空对象发出去的是 `{}` 还是什么都不发、超时是从发起算总时长还是从最后一次收到数据算、页面退出后底层请求有没有真的停、回调回到了哪个队列。
 
-这些差异读文档看不出来，只能把同一份输入同时喂给旧传输和新传输，逐项比对 URL、headers、body、状态码、错误码和取消次数。下面按「调用方能感知的边界」分组，写清每处差异产生在哪一行，以及用什么用例把它钉住。
+这些差异读文档看不出来，只能把同一份输入同时喂给旧实现和新实现，逐项比对 URL、header、body、状态码、错误码和取消次数。下面按「调用方能感知的边界」把这次迁移里真实撞到的问题写一遍，包括每处差异产生在哪、旧实现的可观察行为是什么、新实现容易怎么错。
 
-## 一、起点：一条 transport，和藏在别处的第二条
+先说清楚这是个什么项目，否则后面「为什么会有三条路径」会显得莫名其妙。
+
+## 一、背景：一个 App，三条网络路径
+
+这是一个智能家居 App：iOS 和 Android 两个宿主，iOS 里有大量 Swift 原生页面，也有一批 React Native 页面；两个平台还共用一层 Kotlin Multiplatform（KMP）代码，放业务模型、设备协议和网络客户端。三套技术栈在一台手机上同时跑，各自都要访问同一批后端接口。
+
+KMP 那一层用 Ktor 做 HTTP。Android 侧从一开始就走它，RN 侧走原生桥接之后再进同一个 Kotlin 客户端。唯独 iOS 原生页面，出于历史原因自己维护了一套 Moya + Alamofire，外加几处直接调 `URLSession` 的文件入口——这就是「三条路径」的由来。
+
+于是同一个后端接口，Android、RN、iOS 原生可能各写一遍请求；三份实现里任何一份改了编码方式或超时口径，线上表现就会不一致。这次要做的事很朴素：把 iOS 原生那套也交给 KMP，最后只留一条。
+
+```mermaid
+flowchart LR
+    subgraph iOS[iOS 宿主]
+        Swift[Swift 原生页面]
+        RNi[RN 页面]
+        Legacy[Moya / Alamofire<br/>+ URLSession 文件入口]
+    end
+    subgraph Android[Android 宿主]
+        Kotlin[原生页面]
+    end
+    RNi --> Bridge[RN 原生桥接]
+    Swift --> Legacy
+    Legacy --> API[后端接口]
+    Bridge --> KMPNet[KMP 网络客户端<br/>Ktor]
+    Kotlin --> KMPNet
+    KMPNet --> API
+```
+
+注意 iOS 那两条线要去的地方是一样的：后端接口。换句话说，迁移不是「加一个能力」，而是「把一条已经能工作的路径，换成另一条已经能工作的路径」，并且不能让调用方察觉换过。
+
+## 二、先认识三套 API
+
+后面会反复出现 Moya、Alamofire、Ktor 三个名字，各自的角色不一样，混着看容易乱：
+
+- **Moya** 是 iOS 侧的声明式封装。一个接口用一个枚举描述：请求方法、`task`、请求头。`task` 很关键——它不只携带参数值，还携带编码规则（参数放 query、放 JSON body、还是干脆没有 body）。Provider 负责把枚举变成 `URLRequest`、执行、把结果回调到指定队列。
+- **Alamofire** 是更底层的 session 与请求构造，还附带网络可达性监听（`NetworkReachabilityManager`）。Moya 的执行层就是它。
+- **Ktor** 是 Kotlin 侧的 HTTP 客户端。在 iOS 上它通过 Darwin engine 落到 `NSURLSession`，但超时参数是 Ktor 自己的语义，需要折算。
+
+另外两个词在文中反复出现：**门面**指 `UGHttpService`，业务代码唯一调用的那层入口，它保证的东西（回调队列、错误形态、取消行为）就是所谓的「合同」；**适配层**指这次新写的 Swift 代码，把门面的请求翻译成 KMP 客户端的调用。
+
+KMP 暴露给 Swift 的方式也值得提前说明：Kotlin 的 public API 会被导出成 Objective-C 头文件，Swift 通过 XCFramework 消费。挂起函数变成带 completion 的方法，泛型和密封类在 Objective-C 侧会退化——后面第五节那些怪现象，根子都在这里。
+
+Moya 的 target 大致长这样（示意，省略了 `sampleData` 等必填项）：
+
+```swift
+enum DeviceAPI {
+    case algorithms(model: String)
+}
+
+extension DeviceAPI: TargetType {
+    var path: String { "/algorithm/list" }
+    var method: Moya.Method { .post }
+    var task: Task {
+        .requestParameters(parameters: ["model": model], encoding: URLEncoding.queryString)
+    }
+    var headers: [String: String]? { ["Content-Type": "application/json"] }
+}
+```
+
+方法写着 `.post`，参数却要进 query——这段声明本身就是后面第四章那个 bug 的伏笔。这次迁移做的事，是把这类声明所隐含的语义，逐个翻译成「KMP 客户端调用 + 宿主解码」。
+
+## 三、迁移前后的形状
 
 `UGHttpService` 是原生业务的唯一入口，也是最该被保住的那层合同。迁移之前它后面只有一条路：Moya target 交给 Alamofire session，下载、签名上传等文件专用入口直接调 `URLSession`。
-
-但 KMP 网络层并不是没人用。RN 的通用请求走 `NetworkRNBridge`，由原生网关转给 KMP 的 `NetworkClient`——这条线早于本次迁移，迁移期间也没有改动。所以 iOS 侧缺的不是网络能力，而是给原生宿主用的那层 Swift 入口：`startIosRaw*` 系列是迁移期间才补的，宿主的第一个适配层 `UGSharedJSONTransport` 还比它再晚一步。
 
 迁移前，原生和 RN 各走各的：
 
@@ -50,21 +109,24 @@ flowchart LR
     Shared --> Server
 ```
 
-双轨不是继承来的，是迁移过程中造出来的：先给 Shared 补 iOS 入口，再在门面后面加一条可切换的新路，然后把请求族一族一族搬过去，每切完一批旧路径都还能回退，直到所有请求族都搬完才删掉旧依赖。
+双轨不是继承来的，是迁移过程中造出来的：先给 KMP 补 iOS 入口，再在门面后面加一条可切换的新路，然后把请求一族一族搬过去，每切完一批旧路径都还能回退，直到所有请求族都搬完才删掉旧依赖。
 
 两张图都省略了一条与 HTTP 无关的线：Alamofire 还兼着 reachability——`UGNetworkMonitor` 和 `UGWebSocket.swift` 都在用它判断网络回来了没有。WebSocket 的数据传输本身走 `URLSessionWebSocketTask`，只有「断线后等网络恢复再重连」这一步依赖 Alamofire。
 
 删掉 Pod 声明是一行的事，但要回答三个问题才有资格删：所有生产调用点是否都已迁移？迁移后的行为是否与旧路径等价？旧路径是否真的没有调用方了？三个问题对应三种证据，也决定了验证只能分层做。
 
-## 二、请求构造：编码规则不在 HTTP 方法里
+## 四、请求构造：编码规则不在方法名里
 
-**POST 不等于 JSON body。** 一个算法清单接口声明的是 POST 加 `URLEncoding.queryString`，适配器只看方法就调用 `JSONSerialization`，型号参数从 URL 里消失了。原因是 target 的 `.requestParameters(parameters:encoding:)` 同时带着参数值和编码规则，旧适配器只读了值，把此前已迁移接口的 JSON 规则推广到了所有 POST。修法是先写入 target 的 URL、方法和请求头，再把参数交给它自带的 encoder；鉴权重试时重建请求，也要沿用同一个编码器。
+**POST 不等于 JSON body。** 这是最容易先撞上的一条。iOS 侧一个算法清单接口声明的是 POST 加 `URLEncoding.queryString`——方法名是 POST，参数却要拼在 URL 上。适配层只看了方法名就调用 `JSONSerialization`，结果型号参数从 URL 里消失了，服务端拿到一个空参数请求。
+
+根子在于 Moya 的 `task` 同时带着参数值和编码规则，旧适配层只读了值，把此前已迁移接口的 JSON 规则推广到了所有 POST。修法是先写入 target 的 URL、方法和请求头，再把参数交给它自带的 encoder；鉴权重试时重建请求，也要沿用同一个编码器。
 
 ```swift
 var request = URLRequest(url: endpointURL)
 request.httpMethod = target.method.rawValue
 request.allHTTPHeaderFields = target.headers
 
+// task 里的 encoding 才是"参数去哪儿"的答案，method 不是
 if case let .requestParameters(parameters, encoding) = target.task {
     request = try encoding.encode(request, with: parameters)
 }
@@ -72,7 +134,7 @@ if case let .requestParameters(parameters, encoding) = target.task {
 
 对照用例用带空格、加号、与号、斜杠和中文的型号，一次就能同时检出参数位置和转义差异。这类差异只在切换前用旧构造器对照才看得见，等业务报错再回头查，成本高得多。
 
-**空字典不等于没有参数。** 新编码器在判断编码类型之前，统一做了「参数为空就返回原请求」的短路，于是两条既有空参数请求丢了 `{}`，默认请求头也从 `application/json; charset=utf-8` 退成 `application/json`。麻烦在于三种编码规则对空值的处理本来就不一样：
+**空字典不等于没有参数。** 新编码器在判断编码类型之前，统一做了「参数为空就返回原请求」的短路，于是两条既有空参数请求丢了 `{}`，默认请求头也从 `application/json; charset=utf-8` 退成 `application/json`。麻烦在于两种编码规则对空值的处理本来就不一样：
 
 | 参数状态 | URL 编码（default / queryString） | JSON 编码 |
 |---|---|---|
@@ -80,13 +142,15 @@ if case let .requestParameters(parameters, encoding) = target.task {
 | 空字典 | 保持原请求，不追加 query、不生成表单正文 | 序列化出 `{}`，并补默认请求头 |
 | 非空字典 | 追加 query | 序列化正文 |
 
-所以短路只能放在 `nil` 这一个分支上，之后按编码类型分派；调用方显式给了 `Content-Type` 就保留原值，`.requestPlain` 也不该凭空生成 `{}`。
+所以短路只能放在 `nil` 这一个分支上，之后按编码类型分派；调用方显式给了 `Content-Type` 就保留原值，明确声明「没有参数」的请求也不该凭空生成 `{}`。
 
 固定留一个空 JSON 用例，比只用带字段的 fixture 可靠——正是它让两条老用例把差异暴露了出来。
 
 **JSON 的等价关系不是字节相等。** 一条 PUT 用例断言两份请求体 `Data` 相等：都是 38 字节，`XCTAssertEqual` 却失败，解析后是同一个对象——差异只来自字段顺序和空白。断言要跟着合同走：JSON 对象比较解析后的语义，原始响应、签名覆盖的正文才逐字节比；解析失败要让测试失败，不能静默跳过比较。两类断言混在一起，序列化器的表示差异会被报成接口行为失败，反过来也可能掩盖真正的字节损坏。
 
-## 三、跨语言交付：Result 装箱、超时口径与取消
+## 五、跨语言边界：Kotlin 的返回值到 Swift 长什么样
+
+这一节的问题都不在 HTTP 协议里，而在「Kotlin 编译成 Objective-C 再被 Swift 消费」这条缝上。
 
 **编译通过，不代表 Swift 解得开返回值。** 回环服务器返回了 200，Swift 侧仍然拿不到响应：两个被测静态 XCFramework 把挂起函数的 Kotlin `Result<T>` 导出成了 Objective-C 通用对象，成功和失败在运行时是同一个类型，两条路径的 `NSError` 都为空。诊断文本能显示 Success 还是 Failure，但它不承诺字段和格式。
 
@@ -96,21 +160,23 @@ if case let .requestParameters(parameters, encoding) = target.task {
 
 **30 秒总超时和 20 秒空闲超时不是一回事。** 老实现装的是 30 秒总请求时限，对照组 URLSession 设的是 20 秒等待新数据。响应空闲时，前者约 30 秒才放弃、后者约 21 秒；改成一个每 5 秒发一段、持续 35 秒的响应，URLSession 完整成功，共享客户端仍在 30 秒被中止。
 
-Ktor 3.5.1 的 Darwin 引擎把 `socketTimeoutMillis` 折算成 `timeoutInterval`，只设它仍会继承客户端的总时限；需要空闲超时的请求要同时设置 `socketTimeoutMillis = 20_000` 和 `requestTimeoutMillis = INFINITE_TIMEOUT_MS`，缺一个，长响应就会中途断掉。
+Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterval`，只设它仍会继承客户端的总时限；需要空闲超时的请求要同时设置 `socketTimeoutMillis = 20_000` 和 `requestTimeoutMillis = INFINITE_TIMEOUT_MS`，缺一个，长响应就会中途断掉。
 
-**`Task.cancel()` 不会自己走到传输句柄。** Swift Task 和 callback transport 分属两层，页面退出时取消 Task，底层请求照跑。做法是给「页面拥有生命周期」的请求单独开一个入口，用 `withTaskCancellationHandler` 把取消交给当前句柄；桥接状态按 attempt 记录唯一标识，取消先标记完成、摘除句柄，再取消传输并恢复 continuation，迟到或重复的回调不会再恢复一次。
+**`Task.cancel()` 不会自己走到传输句柄。** Swift Task 和 callback transport 分属两层：页面退出时取消 Task，底层请求照跑，只是没人再听结果。做法是给「页面拥有生命周期」的请求单独开一个入口，用 `withTaskCancellationHandler` 把取消交给当前句柄；桥接状态按 attempt 记录唯一标识，取消先标记完成、摘除句柄，再取消传输并恢复 continuation，迟到或重复的回调不会再恢复一次。
 
 这里还叠着两个所有权边界。401 刷新由 token manager 持有，多个请求可能等同一个刷新结果，页面取消只结束自己那次等待，刷新完成后 operation 仍有效才重试。登出更麻烦：早期实现先交付 `tokenExpired` 再清空取消闭包，此时底层请求还在跑，之后谁也取消不到它——测试里期望取消一次，实际记录零次。登出必须走会取消当前传输的收尾路径，并在同一同步边界里先标记结束。同步完成还藏着一个坑：不按 attempt 记录取消对象时，旧请求晚返回的句柄会把刚启动的重试一起取消，回归里看到的取消顺序是 `[1, 0]`，预期只有 `[1]`。
 
 这些边界能用一组小而刁的用例钉住：进入前取消、传输中取消、句柄晚附加、401 刷新等待、重试取消、同步完成、重复回调，共 11 个；取消与完成的竞争再重复跑 80 轮。
 
-**失败分支漏了 completion。** multipart 上传的 URL 解析失败分支只有日志和 `return`，调用方会一直 pending。另外旧上传没有指定回调队列，Moya provider 默认 `callbackQueue` 为 `nil`，实际跑在主队列，而 UHNetwork 的 `sendMultipart` 不提供队列参数——适配层要在交付结果前显式切回主队列，才算保住门面合同。测试侧对应地要用带超时的 expectation 并断言只完成一次，否则「漏回调」会变成测试自己挂住。
+**失败分支漏了 completion，队列也换了。** multipart 上传的 URL 解析失败分支只有日志和 `return`，调用方会一直 pending。另外旧上传没有指定回调队列，Moya provider 默认 `callbackQueue` 为 `nil`，实际跑在主队列，而 KMP 侧的上传接口不提供队列参数——适配层要在交付结果前显式切回主队列，才算保住门面合同。测试侧对应地要用带超时的 expectation 并断言只完成一次，否则「漏回调」会变成测试自己挂住。
 
-## 四、文件下载：合同写在导出头里
+## 六、文件下载：合同写在导出头里
 
 方法名带 download，不代表语义齐全。宿主锁定的 Shared `ios/1.12.0.rc32` 导出头写明：不跟随重定向；响应正文超过 `maximumBytes` 就停止写入；取消或传输失败会关闭并删除部分文件；完整响应留下文件，由调用方继续校验或移动。
 
-它只暴露 idle timeout，没有资源总时限，所以旧请求的 30 秒总超时仍要由宿主适配器自己维护；非 2xx 和长度不一致这类业务校验失败，也由宿主删除已完成响应留下的临时文件。到了 rc34 才多出显式的 `startIosRawFileDownloadFollowingRedirects`，跨 origin 时会移除调用方提供的 header——重定向是显式选择，升级版本号不等于所有下载都开始跟随跳转。这里还有个容易写错的实现细节：克隆 `NSMutableURLRequest` 后重新给 `allHTTPHeaderFields` 赋一个过滤后的字典，并不会删掉 clone 里已有的头，必须逐个 `setValue(nil, forHTTPHeaderField:)` 才能真的把 `Authorization` 摘掉。
+它只暴露 idle timeout，没有资源总时限，所以旧请求的 30 秒总超时仍要由宿主适配器自己维护；非 2xx 和长度不一致这类业务校验失败，也由宿主删除已完成响应留下的临时文件。到了 rc34 才多出显式的「下载并跟随重定向」入口，跨 origin 时会移除调用方提供的 header——重定向是显式选择，升级版本号不等于所有下载都开始跟随跳转。
+
+这里还有个容易写错的实现细节：克隆 `NSMutableURLRequest` 后重新给 `allHTTPHeaderFields` 赋一个过滤后的字典，并不会删掉 clone 里已有的头，必须逐个 `setValue(nil, forHTTPHeaderField:)` 才能真的把 `Authorization` 摘掉。
 
 验证跳转策略时，别用 POST 当探针。被测 Ktor 配置下，默认策略同样会保留 POST 的 302，于是「接到了默认入口」的实现也能通过断言。改用同一客户端的两个 GET 分别指向独立目标：禁止跟随的入口必须返回原始 302、`Location` 和原始正文，默认入口必须返回目标页的 200 和目标正文，服务端再按路径和次数比对访问记录。故意换错入口时，服务端会因多收到一次目标请求而让测试失败，这才算真的验到了路线。
 
@@ -118,36 +184,36 @@ Ktor 3.5.1 的 Darwin 引擎把 `socketTimeoutMillis` 折算成 `timeoutInterval
 
 还有一个真机才会遇到的窗口：下载文件已交给图片处理队列，解码却还没读它，此时文件不可读。用 `try?` 直接结束会跳过订阅者 completion，inflight 项也留在原处，后续同一资源只会继续合并到旧项。读取失败要转成脱敏的处理错误、走统一 completion 清理，并在 `defer` 里归还订阅。
 
-## 五、观测：脱敏入口与日志
+## 七、观测：脱敏入口与日志
 
-**脱敏要放在检查器的统一入口。** 请求从 KMP 发出时不经过宿主注册的 `URLProtocol`，调用方另行把请求和响应塞进调试检查器；只在 URLProtocol 或传输 adapter 外层过滤，就漏掉了这条路径。凭据可能出现在查询参数、认证头和正文里，所以要在检查器保存记录之前统一处理：遮盖 URL 里的用户信息和敏感参数、按字段名过滤认证类 header、对 JSON 正文递归处理敏感键、对非结构化文本处理 Bearer/JWT 值。顺带确认一条 raw 请求只落一条记录——宿主拦截层和传输 adapter 各记一次，既误导排障，也把同一份敏感内容暴露两遍。
+**脱敏要放在检查器的统一入口。** 宿主网络调试器靠注册 `URLProtocol` 抓包，但请求一旦从 KMP 发出，就不再经过宿主注册的那层；调用方另行把请求和响应塞进调试检查器。只在 `URLProtocol` 或适配层外层过滤，就漏掉了这条路径。凭据可能出现在查询参数、认证头和正文里，所以要在检查器保存记录之前统一处理：遮盖 URL 里的用户信息和敏感参数、按字段名过滤认证类 header、对 JSON 正文递归处理敏感键、对非结构化文本处理 Bearer/JWT 值。顺带确认一条 raw 请求只落一条记录——宿主拦截层和适配层各记一次，既误导排障，也把同一份敏感内容暴露两遍。
 
 **缓冲上传的调试日志会漏签名信息。** 业务拦截器的 bypass 标记只作用于自定义拦截器链，启用 Ktor 内置 `Logging` 之后，预签名 PUT 路径照样把签名 URL、签名头和二进制正文打到标准输出。既有流式上传靠文件传输属性过滤日志，把同一属性加到缓冲二进制路径上才盖住；传输失败的诊断则只记错误域和错误码。验证要往正文里塞独立标记，同时查标准输出和错误输出，去掉过滤属性做反向验证时必须能看到泄漏断言失败。
 
 同一个坑还有跨仓版本这一层。宿主 pin 的 Shared API 已包含文件 PUT 能力，源码模式的 gitlink 却还指向缺少该 API 的提交——「发布成功」只说明 tag 存在，不说明被消费的那份制品里有这个接口。合并提交、tag 指向、制品内容、宿主锁定版本，四样对上才算一致。
 
-## 六、差异清单
+## 八、差异清单
 
-把上面这些差异按「调用方实际能感知到的东西」列成一张表，比按 GET/POST 分组更接近真实的差异面：同一族请求里，参数位置、头的默认值和取消语义都可能各自不同。
+把上面的问题按「调用方实际能感知到的东西」列成表，比按 GET/POST 分组更接近真实差异面：同一族请求里，参数位置、头的默认值和取消语义都可能各自不同。第三列是新实现最容易写错的地方，第四列是验证手段——这两列比术语名更值得记。
 
-| 检查项 | 要对齐的边界 | 取证方式 |
-|---|---|---|
-| 参数位置 | 由 target 的编码规则决定，POST 不默认 JSON body | 旧 target 走 `defaultEndpointMapping(...).urlRequest()` 对照 |
-| 空值 | `nil`、空字典、非空字典分别对照；JSON 空字典要发 `{}` | 固定一条空 JSON 用例 |
-| 默认请求头 | `Content-Type` 是否带 charset；调用方显式头是否保留 | 断言的完整头字符串 |
-| 序列化细节 | 布尔、数组、大整数、中文的文本形式 | 带特殊字符的参数，比对语义与字节 |
-| 状态码与响应头 | 非 2xx、空正文 401、3xx 是否交给调用方 | 回环服务造出每种响应 |
-| 取消 | Task 取消是否传到当前 attempt；句柄晚附加、同步完成 | 进入前取消、传输中取消、重复回调用例 |
-| 刷新与重试 | 401 刷新的所有权；重试是否沿用同一编码器与头 | 一次刷新后重试的断言 |
-| 回调队列 | 每个门面原有的队列合同（主队列或直接回调） | XCTest 断言 completion 的线程 |
-| 上传 | 二进制正文、签名头、自定义 `Content-Type`、进度 | 先查导出头的签名，再跑字节级回环 |
-| 下载 | 跳转策略、字节上限、总时限、临时文件清理 | 分别为「拒绝跳转」和「跟随跳转」建用例 |
-| 观测 | 脱敏入口在哪；一条请求只落一条记录 | 注入合成凭据，断言原文不进存储 |
-| 资源 | 大文件内存、后台生命周期、迟到回调 | 真机与长响应，模拟器只能覆盖状态机 |
+| 检查项 | 旧实现的可观察行为 | 新实现容易怎么错 | 怎么验 |
+|---|---|---|---|
+| 参数位置 | Moya 的 `task` 决定参数进 query 还是 body，POST 也可能走 query | 只看请求方法，一律序列化成 JSON body | 用旧 target 生成一次 `URLRequest`，比对 URL 与 body |
+| 空值 | URL 编码下 `nil`/空字典都不发正文；JSON 编码下空字典要发 `{}` | 统一短路「参数为空就跳过」，把 `{}` 也跳掉 | 固定一条「空字典 + JSON」用例 |
+| 默认请求头 | `Content-Type` 带 `charset=utf-8`；调用方显式头优先 | 手写头常量，覆盖或丢掉 charset | 断言完整的头字符串 |
+| 序列化细节 | 布尔、数组、大整数、中文的文本形式由旧序列化器决定 | 换库后逐字节比较，或反过来只比语义 | 对象比语义，签名正文比字节 |
+| 状态码 | 非 2xx、空正文 401、3xx 都原样交给调用方 | 新客户端自动跟随 3xx、把 401 吞成通用错误 | 回环服务按需造出每种响应 |
+| 取消 | 取消 Swift Task 后，底层请求随之停止 | 只取消 Task，传输继续跑到完成 | 进入前取消、传输中取消、句柄晚附加 |
+| 刷新与重试 | 401 由 token 管理器统一刷新，多请求等同一结果 | 每个请求各自刷新，或重试用错编码器 | 一次刷新后重试的断言 |
+| 回调队列 | 门面 completion 固定在主队列 | 新客户端在后台队列回调，UI 更新炸线程 | XCTest 里断言 completion 所在线程 |
+| 上传 | multipart 正文、签名头、自定义 `Content-Type` | 上传接口没有队列参数，进度语义也不同 | 先读导出头，再跑字节级回环 |
+| 下载 | 不跟随重定向、字节上限、失败删半截文件 | 默认跟随跳转，失败后留下残文件 | 分别给「拒绝跳转」「跟随跳转」建用例 |
+| 观测 | 一条请求只落一条记录，凭据不进存储 | KMP 请求绕过 `URLProtocol`，脱敏被跳过 | 注入合成凭据，断言原文不进存储 |
+| 资源 | 大文件不整包读进内存，支持后台生命周期 | 一次性读进内存，或没有后台任务兜底 | 真机长响应；模拟器只能覆盖状态机 |
 
 表里每一行都可能对应一次返工，但它们是可枚举的；这比「把所有请求换一个 client」这句计划更接近实际工作量。
 
-## 七、删还是换：由调用链决定
+## 九、删还是换：由调用链决定
 
 清理 Alamofire 时，挂在它上面的其实有两样东西：reachability，和 `UGWebSocket.swift` 里「网络恢复后重连」那段逻辑。两者结局不同，判断依据是同一个——有没有调用方。
 
@@ -157,7 +223,7 @@ reachability 有真实消费者：`UGNetworkMonitor` 里 `NetworkReachabilityMan
 
 一个换实现、一个整份删除，两件事在计划里都写成「Alamofire 依赖」。真正区分它们的是调用链，不是计划里的措辞。
 
-## 八、验证：每层证据只能回答自己的问题
+## 十、验证：四层证据各回答什么
 
 前面每一层的结论，只能由对应的那一层来回答：
 
@@ -172,13 +238,13 @@ reachability 有真实消费者：`UGNetworkMonitor` 里 `NetworkReachabilityMan
 
 修法从两头下手：fixture 补上明确的 `productPlatform: "rtcx"`；审计边界改成精确统计 Shared 的 `platform=iot` 配置请求，启动期间必须为零，同时继续要求 RTCX 注册和私有服务访问为零。改完三个样本的 `kmp_iot_configuration_request`、`rtcx_register`、`rtcx_private_service` 都是 0——不是把失败改名，是真的没有再发那条请求。
 
-同一轮里还有一处诊断盲区：失败码其实已经写在每个样本的 `manifest.json` 里，但没有汇总到 daily reader 读的 `run.json.failure`，上层只看到通用的 `execution_failed`。报表修复把首个受控失败码汇总到顶层，同时保留样本 manifest 和 JUnit 明细。
+同一轮里还有一处诊断盲区：失败码其实已经写在每个样本的 `manifest.json` 里，但没有汇总到日报读取的 `run.json.failure`，上层只看到通用的 `execution_failed`。报表修复把首个受控失败码汇总到顶层，同时保留样本 manifest 和 JUnit 明细。
 
 「删干净」本身也要可测量：除了 Podfile 与 lockfile，还要查生产源码、测试 target、生成的 Pods 工程、Debug/Release/UI-test 三种构建、链接 map 和最终二进制，每一项都得有自己的结果。
 
 还没关闭的是设备侧：真机网络切换、真实对象存储上传下载和大文件 RSS 仍需设备与服务条件，模拟器能验路由、错误和生命周期，但替代不了这些。
 
-## 九、现在的形状
+## 十一、现在的形状
 
 依赖清理保留了宿主门面和业务解码边界，由门面把支持的 HTTP 形态统一交给 Shared/UHNetwork。业务层还是调用熟悉的入口，不直接依赖 KMP 类型；reachability 使用 `NWPathMonitor`；WebSocket 不在图里，因为它已经不在了。
 
@@ -192,4 +258,4 @@ flowchart LR
     Monitor[NWPathMonitor] -. 网络状态 .-> App
 ```
 
-这里的「单轨」只指本次范围内的业务 HTTP transport。`UGHttpService` 门面、业务解码和回调队列是留下来的合同——换掉的是它下面那层，不是它；判断换得对不对，看的也是这层合同有没有被破坏。
+这次真正换掉的是门面下面那一层，不是门面本身。判断换得对不对，看的也是门面合同有没有被破坏：同一个接口，参数还在原来的位置、头还是那几个头、错误码还能落到同一个域、回调还在原来的队列、取消还是取消得掉。业务代码一行没改，才是这次迁移成功的标志。
