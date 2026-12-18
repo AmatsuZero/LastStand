@@ -1,82 +1,127 @@
 ---
 title: "iOS KMP framework 的 Kotlin runtime 重复吗：判据与包体积符号归因"
-description: "iOS 多个 KMP framework 各内嵌 Kotlin runtime：无独立 bundle、类名前缀隔离；用 CI 报告和 LinkMap 归因定量。"
+description: "iOS 宿主里 5 个 KMP framework 各内嵌一份 Kotlin runtime，却没有独立 bundle、类名前缀互异；用 CI 包体积报告加 LinkMap 符号归因，实测可回收上限约 0.6%。"
 date: 2026-12-18T14:35:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Xcode", "KotlinMultiplatform", "LinkMap", "XCFramework", "踩坑", "原创"]
 ---
 
-一个同时服务双端的 KMP 共享库，在 iOS 宿主里被拆成多个 framework 交付，评审时有人担心「是不是重复打包了 Kotlin.framework」。字面检索查不到这个 bundle，但问题不能就此否定——需要分清交付产物形态与运行时内嵌，再用符号级证据回答「到底多占多少」。
+一个同时服务双端的 KMP 共享库，在 iOS 宿主里被拆成 5 个 framework 交付。评审时有人提出：是不是每个 framework 都内嵌了一份 Kotlin runtime，同一段运行时被重复打了五遍？
 
-## 问题：字面查不到，不等于没有多份 runtime
+这个问题一句话答不了，因为它混着三个层面的事：产物里到底有几份、多份会不会冲突、最终多占多少体积。只看其中一层，就会得出「搜不到就是没有」或者「有一份就多占五份体积」这两种相反的错结论。
 
-Kotlin/Native 2.x 把 Kotlin runtime 静态链进每个 framework 的二进制，通常**不会**产生独立的 `Kotlin.framework` bundle。所以：
+## 0. 结论先放前面
+
+| 疑问 | 实测结论 |
+|---|---|
+| 有没有独立的 `Kotlin.framework`？ | 没有。runtime 被静态链进每个 framework 的二进制 |
+| 是不是每个 framework 各带一份？ | 是。5 个 framework 各一份，产物层面确实重复 |
+| 多份会不会打架？ | 不会。各 framework 的 ObjC 导出类前缀互不相同 |
+| 实际多占多少体积？ | 主二进制里 runtime 本体约 0.12 MB；整包 329 MB，可回收上限约 0.6% |
+
+后面每一节都在补这张表的证据。想先弄清概念，可以直接跳到文末的「名词补充」。
+
+## 1. 「重复」在三个层面是三个问题
+
+混在一起的根源是「重复」这个词太笼统。拆开看：
+
+- **产物层面**：交付出去的 framework 二进制里，runtime 的代码有几份；
+- **符号层面**：这些代码链接进同一个 App 后，会不会出现同名类、同名函数互相顶掉；
+- **体积层面**：最终 `.app` 因此多出多少字节。
+
+三层的答案可以完全不同。产物里有 5 份，符号层面可能只有 1 份生效，体积层面也可能只多出几百 KB。所以「重复了吗」必须先问清是哪一层。
+
+## 2. 背景：Kotlin 代码怎么变成 iOS 产物
+
+KMP（Kotlin Multiplatform）是一份 Kotlin 代码编到多个平台的方案：Android 方向走 JVM，iOS 方向走 Kotlin/Native。Kotlin/Native 用 LLVM 把 Kotlin 直接编成 arm64 机器码，产物是一个 `.framework`（头文件 + 二进制 + modulemap），给 Xcode 侧 import。
+
+Kotlin 代码跑起来离不开 Kotlin runtime：标准库，加上 GC、内存管理、异常、并发原语、字符串这些基础实现。这些不是系统自带的，必须跟着产物一起发出去。Kotlin/Native 的做法是**把 runtime 的目标文件直接编进 framework 的二进制**，而不是单独发一个 `Kotlin.framework`。
+
+于是最直觉的检索必然落空：
 
 ```bash
-find Pods -iname '*kotlin*'          # 基本只命中 tooling 元数据目录
-find DerivedData -iname 'Kotlin.framework'  # 空
+find Pods -iname '*kotlin*'
+find DerivedData -iname 'Kotlin.framework'
 ```
 
-这只能证明「没有独立 bundle」，不能证明「只有一份 runtime」。要判断重复与否，分三层看。
+```text
+# 第一条只命中 tooling 元数据目录，第二条为空
+```
 
-## 三层判据
+这两条命令只证明了一件事：**没有独立的 `Kotlin.framework` bundle**。它既推不出「只有一份 runtime」，也推不出「有多份 runtime」。真正的判据在后面。
 
-### 判据一：按二进制形态与内嵌符号逐个定性
+## 3. 判据一：看二进制形态，再数内嵌符号
+
+这里要引入「符号」这个概念：代码编译、链接之后，函数、全局变量、类都会在二进制里留下一个带名字的条目，体积统计和链接都是按符号为单位做的。
+
+三个命令分别回答三个不同的问题：
+
+| 命令 | 回答的问题 |
+|---|---|
+| `file <framework-binary>` | 这个 framework 是静态库还是动态库 |
+| `nm -gU <binary> \| grep -i kotlin` | 导出了多少带 kotlin 字样的符号、类名前缀是什么 |
+| `otool -L <dynamic-dylib>` | 动态库还依赖谁；只依赖系统库说明 runtime 完全自带 |
+
+`file` 的两种结果要能对上号：输出 `current ar archive` 是静态库归档（内部是一堆 `.o` 目标文件）；输出 `Mach-O ... dynamically linked shared library` 是动态库。`otool -L` 只对动态库有意义，静态库没有依赖链。
+
+逐个量下来，某次实测是 5 个 KMP framework 各自带一份 runtime：
+
+- 主 KMP 共享库：静态库；
+- BLE 库：静态库；
+- 引擎：动态库；
+- 两个 Swift 兼容库：静态库。
+
+形态决定了后面体积怎么算：静态库的目标文件在最终链接时**按需拉取**，字节混进主二进制；动态库是包里一个独立文件，运行时加载，谁都不掺。
+
+另外，`Kotlin/` 目录里全是 klib / module / pom / metadata，那是给其他模块编译时用的元数据，属于编译期输入，不是运行时 framework，统计体积时不要算进来。
+
+## 4. 判据二：类名前缀是隔离手段，不是冲突
+
+ObjC 的类名是**进程级全局唯一**的：谁先把 `KotlinArray` 这个名字注册进去，后面同名类就注册不上，行为不可预期。Kotlin 导出到 ObjC 的每个类（`KotlinArray`、`KotlinBase` 这类基础类也在其中）都是真实存在的 ObjC 类，所以这一步必须查。
+
+Kotlin/Native 允许给导出的类加前缀，用前缀把不同 framework 的同名类区分开。实测这三个 framework 里：主共享库不带前缀（`KotlinArray`），动态引擎一套前缀，BLE 库另一套。
+
+**前缀互异，就说明多份 runtime 在同一个进程里共存是安全的**。所以「有 5 份」不能直接读成「有 5 个冲突」——冲突风险看的是前缀是否重复，不是份数。
+
+## 5. 判据三：`grep kotlin` 会把体积高估两个数量级
+
+这是最容易踩的坑，也是「看起来体积暴涨」的主要来源。
+
+Kotlin/Native 给每个 Kotlin 函数生成的符号名形如 `_kfun:com.xxx.feature.Foo#bar(kotlin.String;kotlin.Int)`。类型出现在**参数签名**里：业务代码只要用了字符串或函数类型，符号名里就带 `kotlin.String`、`kotlin.Function1`。它实质上是业务代码，跟 runtime 无关，但 `grep -i kotlin` 会把它全部算进去。
+
+某次实测，这批「含 kotlin 字样」的符号合计 34 MB，且全部落在共享库里；而真正的 runtime 本体只有约 0.12 MB：
+
+- `__ZN6kotlin...` 这类 C++ mangled 符号（名字修饰后的 C++ 符号，可读形式是 `kotlin::RWSpinLock::yield()`），对应 GC、内存分配、内存管理，约 0.08 MB；
+- `OBJC_CLASS_$_<前缀>KotlinArray` 这类 ObjC 基础类，约 0.04 MB。
+
+两者都已大量 dead-strip（链接器把没人引用的函数和数据整段删掉），所以留在最终二进制里的只是残量。
+
+定性方法很简单：按符号大小排序，抽样看最大的几十条名字，而不是拿 grep 的总数当 runtime 体积。
 
 ```bash
-file <framework-binary>                 # ar archive = 静态；dynamically linked shared library = 动态 dylib
-nm -gU <framework-binary> | grep -i kotlin   # 看 Kotlin 符号数与类名前缀
-otool -L <dynamic-dylib>                # 动态库依赖链：只依赖系统库说明 runtime 完全自带
+nm -S --defined-only <framework-binary> | sort -k2 -r | head -30
 ```
 
-逐个量下来，某次实测是 5 个 KMP framework 各自带一份 runtime：一个静态共享库、一个静态 BLE 库、一个动态引擎、两个静态 Swift 兼容库。`Kotlin/` 目录里全是 klib/module/pom/metadata，是编译器输入，不是运行时 framework。
+## 6. 定量之前，先确认数据源的权威性
 
-### 判据二：ObjC 类名前缀是隔离手段，不是冲突
+回答「当前包多大、某组件占多少」时，数据源优先级如下：
 
-多个 KMP framework 共存时，各自给导出的 Kotlin 基础类加前缀：主共享库无前缀（`KotlinArray`）、动态引擎用一套前缀、BLE 库用另一套。**前缀不同即已规避同进程类名冲突**，不能把「多份」直接读成「冲突」。
-
-### 判据三：用符号名 grep kotlin 会严重高估
-
-这是最容易踩的坑。直接 `grep -i kotlin` 聚合体积，会命中大量 `_kfun:com.xxx.feature.*` 符号——它们只是函数签名里参数写成 `kotlin.String` / `kotlin.Function1`，实质是业务代码，不是 runtime。某次实测这批「含 kotlin 字样」的符号达 34 MB，全在共享库里；而**真正的 runtime 本体只有约 0.12 MB**：
-
-- `__ZN6kotlin...` 这类 C++ mangled（gc / alloc / mm）约 0.08 MB
-- `OBJC_CLASS_$_<前缀>KotlinArray` 这类 ObjC 基础类约 0.04 MB
-
-两者都已大量 dead-strip。要定性，抽样打印最大的几条含 kotlin 符号看名字即可，不要拿 grep 总数当 runtime 体积。
-
-```mermaid
-flowchart TD
-    A[发现多个 KMP framework] --> B{有独立 Kotlin.framework bundle?}
-    B -->|有| Z[直接确认重复]
-    B -->|无| C[file/nm 逐个看二进制内嵌符号]
-    C --> D{ObjC 类名前缀是否互异?}
-    D -->|互异| E[无类名冲突]
-    D -->|相同| F[有冲突风险]
-    C --> G[抽样最大 kotlin 符号定性]
-    G --> H{签名含 kotlin.String 的业务函数?}
-    H -->|是| I[业务代码, 不算 runtime]
-    H -->|否, 是 C++ mangled/基础类| J[runtime 本体]
-```
-
-## 发布包体积的权威数据源
-
-回答「当前包多大、某组件占多少」时，数据源优先级：
-
-1. **CI 的 app-size MR 评论**（marker `ugreenhome-app-size:v1`）是权威值，含 `.app` 总大小、二进制/资源拆分、模块明细与增量。用 GitLab API 拉 MR notes 取带该 marker 的评论。
-2. **本地残留的 `package_size.json` 往往不可用**：某次本机那份是旧的 Debug-iphoneos 扫描，首行路径可见 Debug、LinkMap 仅十几 KB 且 grep 不到任何 KMP 符号，不能拿来推 Release 结论。
+1. **CI 的 app-size MR 评论**（带 marker `ugreenhome-app-size:v1`）是权威值，含 `.app` 总大小、二进制 / 资源拆分、模块明细与增量。用 GitLab API 拉 MR notes，取带该 marker 的那条。
+2. **本地残留的 `package_size.json` 往往不可用**：某次本机那份是旧的 Debug-iphoneos 扫描，首行路径里能看到 Debug，LinkMap 只有十几 KB 且 grep 不到任何 KMP 符号，不能拿来推 Release 结论。
 3. job 的 artifacts 元数据可能为空、trace 只打印产物路径不含数字——**数字只在 MR 评论里**。
 
-模块明细只列动态库：静态 framework 被链进主程序二进制，报告里看不到独立行。要拿静态库的入包贡献只能做 A/B 两个 Release 构建，或分析 LinkMap（见下）。
+还有一个口径限制：模块明细只列动态库。静态 framework 没有独立文件，字节已经链进主程序二进制，报告里看不到它的独立行。要拿静态库的入包贡献，只有两条路：做 A/B 两次 Release 构建，或者分析 LinkMap。
 
-## LinkMap 符号归因：把静态库贡献拆出来
+## 7. LinkMap 归因：把静态库的贡献从主二进制里拆出来
 
-LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根>/mr/<build-pipeline>/<App>-LinkMap.txt`，约上百 MB，几秒即可遍历一次。两个关键坑：
+LinkMap 是链接器生成的文本文件，结构固定，三段就够用：
 
-- **pipeline id 取 build 用的那个，不是 MR 评论顶部写的那个**。判据是分析 job 的 trace 里 `fetching MR IPA from Nexus for pipeline <id>`；用错会 404。LinkMap 头部 `# Path: .../derived_data/<build-job>/Beta/...` 能校验来自哪次构建。
-- **动态 framework 不在主二进制 LinkMap 里**——它是独立 dylib、运行时加载，其体积只能从包体积报告的独立模块行拿。
+- `# Path`：这份 LinkMap 来自哪次构建，用来校验身份；
+- `# Object files`：参与链接的所有目标文件，每个带一个编号 `[N]`，路径里能看到它属于哪个 framework；
+- `# Symbols`：每个符号的地址、size 和来源编号 `[N]`。
 
-归因方法（基础四段结构见[已有文章](../ios-mr-app-size-analysis/)）：
+所以按 `[N]` 把 size 累加到对应 framework，就得到了每个静态库的链接后贡献：
 
 ```text
 # Object files:
@@ -85,7 +130,14 @@ LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根
 0x1019E314C  0x00000018  [2299] __ZN6kotlin10RWSpinLock5yieldEv
 ```
 
-按 `[N]` 把符号 size 累加到对应 framework。某次实测（Beta / arm64 / 主二进制符号段合计 160.36 MB）：
+上面这行的意思是：这个 runtime 符号在二进制里占 24 字节（`0x18`），来自 2299 号目标文件，也就是 BLE 库。基础四段结构见[已有文章](../ios-mr-app-size-analysis/)。
+
+LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根>/mr/<build-pipeline>/<App>-LinkMap.txt`，约上百 MB，遍历一次几秒钟。两个坑：
+
+- **pipeline id 要取 build 用的那个，不是 MR 评论顶部写的那个**。判据是分析 job 的 trace 里 `fetching MR IPA from Nexus for pipeline <id>` 这一行；用错会 404。LinkMap 头部 `# Path: .../derived_data/<build-job>/Beta/...` 也能反查来自哪次构建。
+- **动态 framework 不在主二进制 LinkMap 里**。它是独立 dylib、运行时加载，体积只能从包体积报告的独立模块行拿。
+
+某次实测（Beta / arm64，主二进制符号段合计 160.36 MB）：
 
 | 组件 | 链接后贡献 | 符号数 |
 |---|---:|---:|
@@ -96,19 +148,41 @@ LinkMap 从构建产物仓库拉取（匿名可读），位置形如 `<产物根
 | 静态 Swift 兼容库 A | 0.25 MB | 4383 |
 | 静态 Swift 兼容库 B | 0.10 MB | 1986 |
 
-主共享库的 99.20 MB 主体是 Kotlin/Compose 业务代码，不是 runtime；动态引擎 1.8 MB 不在表内，只能从包体积报告拿。
+主共享库那 99.20 MB 的主体是 Kotlin/Compose 业务代码，不是 runtime；动态引擎 1.8 MB 不在表内，只能从包体积报告拿。
 
-> **结论**：这批数值随版本漂移，复用判据、勿复用数值。多份 runtime 的可回收上限 ≈ 动态库 1.8 MB + 静态 runtime 本体 0.12 MB，约占 329 MB 包的 0.6%。
+## 8. 这份「重复」值多少钱
 
-## 边界：区分「产物形态」与「源码语言」
+把三层的账合起来算：动态引擎整块 1.8 MB，加上静态侧残留的 runtime 本体 0.12 MB，合计约 1.92 MB。
 
-排查中还有一层认知坑值得记下：某个交付为 Swift framework 的 SDK，**本身可能是 KMP 项目**，Swift framework 只是它针对 iOS 的产物，能产出 klib、接入 shared。不能因为「交付物是 Swift framework」就断言「库是 Swift 写的、编不进 Kotlin framework」——前者是产物，后者是源码能力，是两件事。
+> **结论**：数值随版本漂移，复用判据、勿复用数值。可回收上限约 1.9 MB，占 329 MB 包的 0.6%。
 
-同理，评估「逻辑下沉 KMP 双端一码」这类架构方案时，架构合理性（单一事实源、双端一致性）与成本收益是两个维度，别用「收益 0.6%、不划算」替代架构判断，也别把「工作量大」说成「技术上做不到」。
+注意这是**上限口径**：1.8 MB 是整个动态引擎的体积，不是其中 runtime 的部分，等于假设整块都能省掉。即便这样也只到 0.6%，说明这件事不构成一个值得立项的优化项 —— 同一份报告里主共享库占 99.20 MB，那才是体积的真正抓手。
+
+## 9. 两条容易越界的判断
+
+排查中还有一层认知坑。某个交付为 Swift framework 的 SDK，**本身可能就是 KMP 项目**，Swift framework 只是它针对 iOS 的产物，能产出 klib、被 shared 依赖。不能因为「交付物是 Swift framework」就断言「这个库是 Swift 写的、编不进 Kotlin framework」——前者是产物形态，后者是源码能力，是两件事。
+
+同理，评估「逻辑下沉 KMP、双端一码」这类架构方案时，架构合理性（单一事实源、双端一致性）与成本收益是两个维度。别用「runtime 收益只有 0.6%、不划算」去替代架构判断，也别把「工作量大」说成「技术上做不到」。
 
 ## 小结
 
-- 「有没有重复 Kotlin.framework」按三层判据答：无独立 bundle + 多份内嵌 runtime + 类名前缀隔离，`Kotlin/` 目录是 tooling 不是运行时。
-- runtime 本体很小（约 0.12 MB），`grep kotlin` 会把业务代码当 runtime 严重高估，须抽样定性。
-- 包体积权威值取 CI MR 评论；静态库贡献靠 LinkMap 按 object 路径归因，动态库不在主二进制 LinkMap。
-- 架构判断与成本收益分开讲，产物形态不等于源码语言。
+- 要回答「runtime 重复吗」，必须分三层：产物里几份、符号会不会冲突、体积多占多少。只看一层就会得出相反结论。
+- 没有独立的 `Kotlin.framework`，只因 Kotlin/Native 把 runtime 静态编进了每个 framework 二进制；`find` 查不到不等于没有重复。
+- 多份不等于冲突：ObjC 类名全局唯一，抗冲突靠各 framework 的导出前缀互异。
+- `grep -i kotlin` 会把带 `kotlin.String` 的业务符号当成 runtime，实测高估两个数量级（34 MB 对 0.12 MB）；定性要按 size 抽样看符号名。
+- 包体积权威值取 CI 的 MR 评论；静态库贡献只能用 LinkMap 按目标文件编号归因，动态库不在主二进制 LinkMap 里。
+- 可回收上限约 1.9 MB、占整包 0.6%，不值得为它立项；同时别把产物形态当成源码语言，也别用成本收益替代架构判断。
+
+## 名词补充
+
+- **KMP（Kotlin Multiplatform）**：一份 Kotlin 代码编到多个平台的方案。Android 方向编到 JVM 字节码，iOS 方向经 Kotlin/Native 编成机器码。
+- **Kotlin/Native**：Kotlin 的 native 后端，基于 LLVM 直接产出机器码和 `.framework` / 静态库，不经过 JVM。
+- **Kotlin runtime**：Kotlin 代码运行所依赖的运行时支撑，含标准库、GC、内存管理、异常、并发原语等。它不是 iOS 系统组件，必须随产物一起分发。
+- **framework / XCFramework**：iOS 的产物封装，`.framework` 是一个目录，含头文件、二进制、modulemap。XCFramework 是把多架构 / 多平台切片打成一个包的分发格式。
+- **静态库 / 动态库**：静态库（`.a` 或静态 framework，`file` 显示 `ar archive`）在链接时把用到的目标文件复制进主二进制；动态库（dylib）是包里独立文件，运行时加载，多个进程 / 多个 App 可共用。
+- **klib**：Kotlin 库的编译期元数据包，供其他 Kotlin 模块编译时读取接口信息，不是运行时产物。
+- **符号（symbol）**：二进制里给函数、全局变量、类留下的名字条目，链接器靠它解决引用，体积统计也以它为单位。
+- **名字修饰（mangled name）**：编译器把命名空间、类、参数类型编码进符号名的规则，C++ 修饰后形如 `__ZN6kotlin10RWSpinLock5yieldEv`；Kotlin 函数用 `_kfun:` 前缀。
+- **ObjC 类名冲突**：ObjC 运行时按名字全局注册类，两个同名类只有一个能注册成功，另一个行为不可预期。KMP 靠给导出类加前缀规避。
+- **dead-strip**：链接阶段把没有任何引用的函数、数据整段删除，是最终二进制远小于 framework 原始体积的主要原因之一。
+- **LinkMap**：链接器生成的文本清单，记录目标文件清单、符号地址与大小、来源目标文件编号，用于把主二进制字节归因到具体静态库或模块。
