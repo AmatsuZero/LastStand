@@ -3,7 +3,7 @@ title: "MR 分支守卫的 override label 不生效：status check 没挂目标�
 date: 2026-12-11T20:36:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["踩坑", "GitLab", "GitLabCI", "CI/CD", "故障"]
+tags : ["踩坑", "GitLab", "CI/CD", "故障"]
 ---
 
 ## 现象

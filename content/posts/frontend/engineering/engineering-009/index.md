@@ -4,7 +4,7 @@ date = '2025-08-07T00:00:00+08:00'
 lastmod = '2025-10-23T00:00:00+08:00'
 draft = false
 weight = 9
-tags = ["面试", "前端", "工程化", "持续集成/持续部署（CI/CD）", "ecool"]
+tags = ["面试", "前端", "工程化", "CI/CD", "ecool"]
 categories = ["前端开发", "面试"]
 source = "https://fe.ecool.fun/knowledge-learn"
 +++

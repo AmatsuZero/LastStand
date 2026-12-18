@@ -2,7 +2,7 @@
 title: "KMP 独立发布不能隐式依赖 iOS 宿主目录"
 date: 2026-11-09T21:00:00+08:00
 draft: true
-tags: ["Kotlin Multiplatform", "CocoaPods", "CI/CD", "踩坑", "构建"]
+tags : ["KotlinMultiplatform", "CocoaPods", "CI/CD", "踩坑", "构建"]
 categories: ["绿联工作笔记"]
 ---
 

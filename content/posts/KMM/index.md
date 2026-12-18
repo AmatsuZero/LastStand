@@ -3,7 +3,7 @@ date = '2026-06-01T16:14:41+08:00'
 draft = false
 title = 'KMM 跨平台落地：从基础认知到 ovCompose iOS/鸿蒙实践'
 description = "从 KMM 基础到 ovCompose 在 iOS 与鸿蒙的落地：编译器级移植、混排与性能问题、平台能力补齐，以及可复验的踩坑记录。"
-tags = ['KMM踩坑笔记', '原创']
+tags = ['KotlinMultiplatform', '原创']
 categories = ['iOS 开发']
 +++
 

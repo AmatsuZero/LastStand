@@ -3,7 +3,7 @@ date = '2026-06-02T20:30:00+08:00'
 draft = false
 title = 'AIRead 实战拆解：KMM 语音播报 SDK 从 start 到双端播放链路'
 description = "AIRead 语音播报 SDK 的端到端拆解：仓库分层、构建与发布配置，以及 start 之后 WebSocket 数据如何驱动 iOS 与 Android 双端播放。"
-tags = ['KMM实践', 'Kotlin Multiplatform', '语音播报', 'WebSocket', 'ExoPlayer', 'AVPlayer', '原创']
+tags = ['KotlinMultiplatform', '语音播报', 'WebSocket', 'ExoPlayer', 'AVPlayer', '原创']
 categories = ['iOS 开发']
 +++
 

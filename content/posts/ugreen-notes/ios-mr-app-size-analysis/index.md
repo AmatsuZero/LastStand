@@ -3,7 +3,7 @@ title: "iOS MR 包体积分析实践：APPAnalyze、Link Map 与跨项目接入"
 description: "MR 包体积预检的搭建方式：复用 build_app 的无签名产物，APPAnalyze 扫 .app、Link Map 归因二进制，报告自动写进 MR 评论，增量按目标分支基线计算。"
 date: 2026-11-02T18:24:53+08:00
 categories: ["绿联工作笔记"]
-tags: ["iOS", "CI", "包体积", "APPAnalyze", "LinkMap", "原创"]
+tags : ["iOS", "CI/CD", "包体积", "APPAnalyze", "LinkMap", "原创"]
 aliases: ["/posts/ios-mr-app-size-analysis/"]
 ---
 包体积的增长通常在上线后才被发现，那时已经很难定位是哪次 MR 带来的。把预检挪到合并前，答案就能直接出现在 MR 评论里。

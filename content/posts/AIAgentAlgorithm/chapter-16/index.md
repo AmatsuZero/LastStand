@@ -2,7 +2,7 @@
 date = '2026-06-09T00:00:00+08:00'
 draft = false
 title = "第16章：Agent 算法思想的升华"
-tags = ["AI Agent", "Claude Code", "算法思想", "Agent 思想", "架构演进"]
+tags = ["AI Agent", "Claude Code", "算法思想", "架构演进"]
 categories = ["AI Agent", "Claude Code"]
 weight = 18
 +++

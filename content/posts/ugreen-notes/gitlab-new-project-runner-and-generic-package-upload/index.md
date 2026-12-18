@@ -3,7 +3,7 @@ title: "GitLab 新建私有项目发二进制包：Runner 未分配导致 Job �
 date: 2026-11-18T18:16:00+0800
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["踩坑", "GitLab", "GitLabCI", "GitLabRunner", "PackageRegistry", "CocoaPods", "CI/CD"]
+tags : ["踩坑", "GitLab", "CI/CD", "GitLabRunner", "PackageRegistry", "CocoaPods"]
 ---
 
 ## 现象

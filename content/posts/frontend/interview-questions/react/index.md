@@ -1,7 +1,7 @@
 +++
 title = "React.js 面试题"
 draft = false
-tags = ["面试", "前端", "React.js", "ecool"]
+tags = ["面试", "前端", "React", "ecool"]
 categories = ["前端开发", "面试"]
 source = "https://fe.ecool.fun/topic-list"
 generatedAt = "2026-08-01T04:28:24.685Z"

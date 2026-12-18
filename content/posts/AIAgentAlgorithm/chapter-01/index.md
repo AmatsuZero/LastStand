@@ -2,7 +2,7 @@
 date = '2026-06-09T00:00:00+08:00'
 draft = false
 title = "第1章 Agent 的本质"
-tags = ["AI Agent", "Claude Code", "算法思想", "Agent 架构", "感知推理行动"]
+tags = ["AI Agent", "Claude Code", "算法思想", "感知推理行动"]
 categories = ["AI Agent", "Claude Code"]
 weight = 3
 +++

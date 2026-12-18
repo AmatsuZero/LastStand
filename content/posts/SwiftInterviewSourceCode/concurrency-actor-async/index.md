@@ -2,7 +2,7 @@
 date = '2026-06-16T09:06:27+08:00'
 draft = false
 title = 'Swift 面试：并发、async/await 与 Actor 源码解析'
-tags = ['Swift', 'Concurrency', 'async-await', 'Actor', '源码分析', '面试']
+tags = ['Swift', 'Concurrency', 'Async/Await', 'Actor', '源码分析', '面试']
 categories = ['iOS开发']
 weight = 4
 +++

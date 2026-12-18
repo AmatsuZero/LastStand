@@ -2,7 +2,7 @@
 title: "GitLab macOS Runner 构建成功后卡死 27 分钟排查"
 description: "构建 8 分钟、收尾清理卡 27 分钟：同机并发 3 的重 job 把 CPU 与 IO 打满，收尾清理被拖成假死；给出负载、concurrent 配置、builds 目录占用三个观察点。"
 date: 2026-10-19T16:48:13+08:00
-tags: ["GitLab", "CI/CD", "macOS", "Runner", "性能排查", "原创"]
+tags : ["GitLab", "CI/CD", "macOS", "Runner", "性能优化", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/gitlab-macos-runner-hang/"]
 ---

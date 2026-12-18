@@ -4,7 +4,7 @@ description: "KMP iOS 发布流水线均值高达 24.5 分钟且存在 36 分钟
 date: 2026-12-16T18:20:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["踩坑", "构建", "CI/CD", "KotlinMultiplatform", "Gradle", "XCFramework", "GitLabCI", "原创"]
+tags : ["踩坑", "构建", "CI/CD", "KotlinMultiplatform", "Gradle", "XCFramework", "原创"]
 ---
 
 一个同时服务 Android 与 iOS 的 Kotlin Multiplatform（KMP）共享库，iOS 二进制 Pod 发布流水线均值长期停在 24.5 分钟，落到低内存构建机上甚至飙到 36 分钟；与此同时，每次 MR 都要拉起双架构构建，导致 macOS Runner 频繁排队。拆完最近 15 次发布日志后发现，慢并不只是因为 LLVM LTO 本身，而是缓存静默失效、单机双进程争抢内存与多余同步任务叠加的结果。

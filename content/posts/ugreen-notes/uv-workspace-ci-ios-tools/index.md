@@ -3,7 +3,7 @@ title: "uv 统管 CI 脚本：virtual 包、PYTHONPATH 共享源码与无网 Run
 date: 2026-11-17T16:28:00+08:00
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["踩坑", "构建", "CI/CD", "GitLabCI", "依赖", "CLI", "macOS"]
+tags : ["踩坑", "构建", "CI/CD", "依赖", "CLI", "macOS"]
 ---
 
 ## 现象（symptom）

@@ -1,7 +1,7 @@
 +++
 title = "Agent 面试题"
 draft = false
-tags = ["面试", "前端", "Agent", "ecool"]
+tags = ["面试", "前端", "AI Agent", "ecool"]
 categories = ["前端开发", "面试"]
 source = "https://fe.ecool.fun/topic-list"
 generatedAt = "2026-08-01T05:16:14.534Z"

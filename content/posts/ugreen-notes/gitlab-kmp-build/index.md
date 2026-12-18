@@ -2,7 +2,7 @@
 title: "GitLab 上 KMP 二进制的发布链路与踩坑"
 description: "KMP 共享库以 XCFramework 发布到 iOS 的完整链路：构建、二进制 Podspec、私有 Specs 与 Package Registry，以及版本不可覆盖、发布后必须远端回读。"
 date: 2026-09-22T14:12:53+08:00
-tags: ["Kotlin Multiplatform", "iOS", "CocoaPods", "GitLab", "XCFramework", "CI/CD", "原创"]
+tags : ["KotlinMultiplatform", "iOS", "CocoaPods", "GitLab", "XCFramework", "CI/CD", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/gitlab-kmp-build/"]
 ---

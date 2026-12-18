@@ -4,7 +4,7 @@ date = '2024-12-17T00:00:00+08:00'
 lastmod = '2025-03-14T00:00:00+08:00'
 draft = false
 weight = 9
-tags = ["面试", "前端", "React", "react 事件机制", "ecool"]
+tags = ["面试", "前端", "React", "React 事件机制", "ecool"]
 categories = ["前端开发", "面试"]
 source = "https://fe.ecool.fun/knowledge-learn"
 +++

@@ -4,7 +4,7 @@ description: "发布作业在 Nexus 状态探测阶段收到 403 时，先核实
 date: 2026-12-11T18:27:04+08:00
 draft: true
 categories: ["绿联工作笔记"]
-tags: ["踩坑", "故障", "构建", "CI/CD", "GitLab", "GitLabCI", "GitLabRunner", "Nexus", "CocoaPods", "原创"]
+tags : ["踩坑", "故障", "构建", "CI/CD", "GitLab", "GitLabRunner", "Nexus", "CocoaPods", "原创"]
 ---
 
 两个受保护的发布作业都完成了本地构建，却在写入 Nexus 前的对象探测处停止。排查日志、Runner 出口策略和制品摘要后，发现 403、404 与版本冲突需要分开判断。

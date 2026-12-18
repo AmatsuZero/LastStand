@@ -2,7 +2,7 @@
 title: "UgreenHome 共享库 CI：依赖安全扫描与内网构建复盘"
 description: "KMP 共享库的 SCA 落地：先在内网把 SBOM 完整导出来，再跑 Grype 比对漏洞库，结果写进内部 Wiki；含三条 pipeline 的验收对照。"
 date: 2026-11-04T08:56:35+08:00
-tags: ["CI/CD", "Gradle", "Kotlin Multiplatform", "SCA", "SBOM", "依赖管理", "Nexus", "原创"]
+tags : ["CI/CD", "Gradle", "KotlinMultiplatform", "SCA", "SBOM", "依赖", "Nexus", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/ugreenhome-shared-ci-sca/"]
 ---

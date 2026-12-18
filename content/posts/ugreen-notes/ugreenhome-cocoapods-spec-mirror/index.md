@@ -2,7 +2,7 @@
 title: "UgreenHome CocoaPods Specs / 镜像 tag 故障复盘"
 description: "FCUUID-bin 的 spec 把旧内网地址带进传递依赖：一次 Specs 与镜像 tag 故障的排查，以及 fail-closed 校验脚本如何防止坏 spec 再次合入。"
 date: 2026-10-21T14:06:24+08:00
-tags: ["CocoaPods", "iOS", "Specs", "镜像", "依赖管理", "原创"]
+tags : ["CocoaPods", "iOS", "Specs", "镜像", "依赖", "原创"]
 categories: ["绿联工作笔记"]
 aliases: ["/posts/ugreenhome-cocoapods-spec-mirror/"]
 ---

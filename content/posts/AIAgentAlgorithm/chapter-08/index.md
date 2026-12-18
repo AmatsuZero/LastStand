@@ -2,7 +2,7 @@
 date = '2026-06-09T00:00:00+08:00'
 draft = false
 title = "第8章 多 Agent 协调算法"
-tags = ["AI Agent", "Claude Code", "算法思想", "多 Agent", "协作算法"]
+tags = ["AI Agent", "Claude Code", "算法思想", "协作算法"]
 categories = ["AI Agent", "Claude Code"]
 weight = 10
 +++

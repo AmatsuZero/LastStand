@@ -1,7 +1,7 @@
 +++
 title = "Typescript 面试题"
 draft = false
-tags = ["面试", "前端", "Typescript", "ecool"]
+tags = ["面试", "前端", "TypeScript", "ecool"]
 categories = ["前端开发", "面试"]
 source = "https://fe.ecool.fun/topic-list"
 generatedAt = "2026-08-01T04:29:26.219Z"
