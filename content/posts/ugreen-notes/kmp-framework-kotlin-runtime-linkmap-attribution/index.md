@@ -2,7 +2,7 @@
 title: "iOS KMP framework 的 Kotlin runtime 重复吗：判据、符号归因与版本风险"
 description: "iOS 宿主里 5 个 KMP framework 各内嵌一份 Kotlin runtime，既无独立 bundle、类名前缀也互异；用 CI 报告加 LinkMap 归因后，体积不是问题，版本不一致才是。"
 date: 2026-12-18T14:35:00+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Xcode", "KotlinMultiplatform", "LinkMap", "XCFramework", "踩坑", "原创"]
 ---
