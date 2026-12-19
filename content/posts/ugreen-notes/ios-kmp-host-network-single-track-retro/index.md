@@ -2,6 +2,7 @@
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
 description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor 客户端。并成一条之后，编译通过只是起点：参数位置、空值、超时、取消与回调队列都要重新证明。"
 date: 2026-12-18T10:44:23+08:00
+lastmod: 2026-12-19T11:13:38+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -273,6 +274,12 @@ flowchart LR
 判断换得对不对，看的也是门面合同有没有被破坏：同一个接口，参数还在原来的位置、头还是那几个头、错误码还能落到同一个域、回调还在原来的队列、取消还是取消得掉。业务代码一行没改，才是这次迁移成功的标志。
 
 至于共享层接下来往哪走——UHNetwork 公共 API 的重设计、证书信任里可共享的策略数据——都是下一阶段的独立议题，不挂在这次专项上。
+
+## 后续：文件传输 facade 收敛（2026-12-19）
+
+原生 HTTP 单轨迁移完成后，文件传输 API 又单独做了一轮边界收敛：MR !891–!893 将文件型 PUT 与 multipart 调用接入 UHNetwork facade；MR !894–!895 将剩余活跃下载 adapter 也收敛到 facade，并把宿主依赖升级到 UHNetwork 0.4.5。至此，已盘点的活跃文件传输调用不再由宿主直接触达 Shared 的底层文件传输入口。
+
+这轮是现有能力的 facade 收敛，不代表 `UGHttpService` 或 UHNetwork 已完成更广的 API 重设计，也没有把业务编排、鉴权或文件策略整体下沉。真实 NAS/OSS、真机网络切换和大文件 RSS 仍缺少合适验收条件，模拟器测试与 CI 不能替代这些证据；后续 API 设计应继续按真实调用方和可验证合同拆分。
 
 [^moya-task]: Moya 的 `Task` 与编码规则：<https://github.com/Moya/Moya/blob/master/docs/Endpoints.md>
 [^alamofire-reachability]: Alamofire 的网络可达性监听：<https://github.com/Alamofire/Alamofire/blob/master/Documentation/AdvancedUsage.md#network-reachability>
