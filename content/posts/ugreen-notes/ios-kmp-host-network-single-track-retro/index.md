@@ -112,6 +112,8 @@ if case let .requestParameters(parameters, encoding) = target.task {
 
 对照用例用带空格、加号、与号、斜杠和中文的型号，一次就能同时检出参数位置和转义差异。这类差异只在切换前用旧构造器对照才看得见，等业务报错再回头查，成本高得多。
 
+这类差异的最小复现和旧 target 对照方法另记在[POST query 编码经验](../ios-http-post-query-encoding/)里。
+
 第二处坑在空值。新编码器在判断编码类型之前，统一做了「参数为空就返回原请求」的短路，于是两条既有空参数请求丢了 `{}`，默认请求头也从 `application/json; charset=utf-8` 退成 `application/json`。麻烦在于两种编码规则对空值的处理本来就不一样：
 
 | 参数状态 | URL 编码（default / queryString） | JSON 编码 |
@@ -121,6 +123,8 @@ if case let .requestParameters(parameters, encoding) = target.task {
 | 非空字典 | 追加 query | 序列化正文 |
 
 所以短路只能放在 `nil` 这一个分支上，之后按编码类型分派；调用方显式给了 `Content-Type` 就保留原值，明确声明「没有参数」的请求也不该凭空生成 `{}`。空 JSON 的用例值得固定留一条，比只用带字段的 fixture 可靠——正是它让两条老用例把差异暴露了出来。
+
+空字典和显式 `Content-Type` 的复现条件见[空 JSON 参数编码经验](../ios-http-empty-json-parameter-encoding/)。
 
 第三处差异只在断言写法上暴露。一条 PUT 用例断言两份请求体 `Data` 相等，都是 38 字节，`XCTAssertEqual` 却失败；解析后是同一个对象，差异只来自字段顺序和空白。断言要跟着合同走：JSON 对象比较解析后的语义，原始响应、签名覆盖的正文才逐字节比；解析失败要让测试失败，不能静默跳过比较。两类断言混在一起，序列化器的表示差异会被报成接口行为失败，反过来也可能掩盖真正的字节损坏。
 
@@ -171,6 +175,8 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 取消更容易被想当然：`Task.cancel()` 不会自己走到传输句柄。Swift Task 和 callback transport 分属两层：页面退出时取消 Task，底层请求照跑，只是没人再听结果。做法是给「页面拥有生命周期」的请求单独开一个入口，用 `withTaskCancellationHandler` 把取消交给当前句柄[^task-cancellation]；桥接状态按 attempt 记录唯一标识，取消先标记完成、摘除句柄，再取消传输并恢复 continuation，迟到或重复的回调不会再恢复一次。
 
+Swift async 门面如何把取消传到 KMP 传输句柄，及其重试竞争边界，单独记录在[原始 HTTP async 取消经验](../ios-async-raw-http-cancellation-boundary/)里。
+
 这里还叠着两个所有权边界。401 刷新由 token manager 持有，多个请求可能等同一个刷新结果，页面取消只结束自己那次等待，刷新完成后 operation 仍有效才重试。登出更麻烦：早期实现先交付 `tokenExpired` 再清空取消闭包，此时底层请求还在跑，之后谁也取消不到它——测试里期望取消一次，实际记录零次。登出必须走会取消当前传输的收尾路径，并在同一同步边界里先标记结束。同步完成还藏着一个坑：不按 attempt 记录取消对象时，旧请求晚返回的句柄会把刚启动的重试一起取消，回归里看到的取消顺序是 `[1, 0]`，预期只有 `[1]`。
 
 这些边界靠一组细碎的用例钉住：进入前取消、传输中取消、句柄晚附加、401 刷新等待、重试取消、同步完成、重复回调，共 11 个；取消与完成的竞争再重复跑 80 轮。
@@ -185,6 +191,8 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 这里还有个容易写错的实现细节：克隆 `NSMutableURLRequest` 后重新给 `allHTTPHeaderFields` 赋一个过滤后的字典，并不会删掉 clone 里已有的头，必须逐个 `setValue(nil, forHTTPHeaderField:)` 才能真的把 `Authorization` 摘掉。
 
+共享下载导出头里的重定向、大小上限和临时文件所有权合同，详见[KMP iOS 文件下载经验](../kmp-ios-file-download-contract/)。
+
 验证跳转策略时，别用 POST 当探针。被测 Ktor 配置下，默认策略同样会保留 POST 的 302，于是「接到了默认入口」的实现也能通过断言。改用同一客户端的两个 GET 分别指向独立目标：禁止跟随的入口必须返回原始 302、`Location` 和原始正文，默认入口必须返回目标页的 200 和目标正文，服务端再按路径和次数比对访问记录。故意换错入口时，服务端会因多收到一次目标请求而让测试失败，这才算真的验到了路线。
 
 测试替身有两处容易误判。`NSURLProtocol` 分两段发送正文时，`NSURLSession` 可能合并成一次进度回调，所以只能断言已报告字节数单调递增、终值等于总字节数，再单独校验落盘内容，不能把 fixture 的块数写成回调次数断言。要验证重定向委托，fixture 必须走 `URLProtocol(_:wasRedirectedTo:redirectResponse:)`[^urlprotocol-redirect]，只回一个 302 证明的是「把原始重定向交给调用方」，不是「跟着跳了」。
@@ -195,9 +203,13 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 前面几类都在请求路径上，脱敏和日志不在，却同样属于门面合同的一部分。最容易被漏掉的是脱敏入口：宿主网络调试器靠注册 `URLProtocol` 抓包，但请求一旦从 KMP 发出，就不再经过宿主注册的那层；调用方另行把请求和响应塞进调试检查器。只在 `URLProtocol` 或适配层外层过滤，就漏掉了这条路径。凭据可能出现在查询参数、认证头和正文里，所以要在检查器保存记录之前统一处理：遮盖 URL 里的用户信息和敏感参数、按字段名过滤认证类 header、对 JSON 正文递归处理敏感键、对非结构化文本处理 Bearer/JWT 值。顺带确认一条 raw 请求只落一条记录——宿主拦截层和适配层各记一次，既误导排障，也把同一份敏感内容暴露两遍。
 
+检查器统一保存边界和两种传输来源的脱敏测试，另有[独立经验记录](../ios-http-inspector-sensitive-data-redaction/)。
+
 日志这条线也会漏。业务拦截器的 bypass 标记只作用于自定义拦截器链，启用 Ktor 内置 `Logging` 之后，预签名 PUT 路径照样把签名 URL、签名头和二进制正文打到标准输出。既有流式上传靠文件传输属性过滤日志，把同一属性加到缓冲二进制路径上才盖住；传输失败的诊断则只记错误域和错误码。验证要往正文里塞独立标记，同时查标准输出和错误输出，去掉过滤属性做反向验证时必须能看到泄漏断言失败。
 
 第三个容易漏的地方在跨仓版本。宿主 pin 的 Shared API 已包含文件 PUT 能力，源码模式的 gitlink 却还指向缺少该 API 的提交——「发布成功」只说明 tag 存在，不说明被消费的那份制品里有这个接口。合并提交、tag 指向、制品内容、宿主锁定版本，四样对上才算一致。
+
+Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，见[KMP iOS RC 发布复盘](../kmp-ios-rc-publish-retro/)。
 
 ## 八、差异清单
 
