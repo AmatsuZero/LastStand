@@ -2,7 +2,7 @@
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
 description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor 客户端。并成一条之后，编译通过只是起点：参数位置、空值、超时、取消与回调队列都要重新证明。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-19T11:23:05+08:00
+lastmod: 2026-12-19T11:24:10+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
