@@ -25,6 +25,8 @@ Kotlin/Native 的回调签名会把 Kotlin `Long` 暴露为包装类型 `KotlinL
 
 错误回调也要以 Swift 编译器实际识别的签名为准。在 UHNetwork 0.4.5 的文件下载适配中，Shared 文件下载方法的 completion 被 Swift 类型检查为 `(IosRawFileDownloadResponse?, Error?) -> Void`；facade 内部采用 `NSError?`，直接把该闭包传入会因闭包参数类型不兼容而编译失败。即使 Objective-C 生成头文件显示 `NSError *`，也不要据此推断 Swift 调用点的闭包类型。
 
+另一种容易混淆的情况是源码与发布二进制的 API 不一致。KMP_DEBUG 下本地源码构建可以导出新方法，但组件实际锁定的 Shared XCFramework 可能尚未发布这些方法。此时，源码模式成功只证明候选代码与当前源码兼容，不能证明它与 Podfile 中的发布版本兼容；最终应以发布二进制的真实 Swift surface 和消费端编译为准。
+
 ## 有效恢复
 
 在宿主适配层只把进度回调中的两个包装值显式转换为 `Int64`：
@@ -44,11 +46,15 @@ progress(
 
 当 facade 对外维持 `NSError?` 时，可在传给 Shared 的闭包边界中显式把导入的 `Error?` 转成 `NSError?`，再走统一的 facade completion。不要只凭 Kotlin 声明或生成头文件推断 Swift 闭包兼容性；以实际 Swift 编译诊断验证每个新入口。
 
+组件开始依赖新 Shared 方法时，应在独立临时副本里分别对照当前发布 XCFramework 和 KMP_DEBUG 生成的源码 framework。发布版本缺少方法就说明最低 Shared 版本尚未满足依赖；先保留本地源码联调，待 Shared 发布包含该 API 的版本后，再更新组件兼容声明与宿主 pin。不要因源码构建通过就把旧发布 pin 当成兼容版本。
+
 ## 证据
 
 直接转发 Kotlin `Long` 进度值的实现未通过当前 iOS framework 的 Swift 类型检查；加入显式转换后，宿主定向 XCTest 通过。2026-12-16 的宿主集成还验证了 response `bytesReceived` 导出为 Swift `Int64`：错误套用 `Int64(truncating:)` 会触发编译错误，直接传值后 `UgreenHomeTests` 定向 8 项通过、失败 0 项、跳过 0 项。两种类型映射均以消费的 `ios/1.12.0.rc32` XCFramework 生成头文件和完整宿主编译结果为准；真实 CDN 请求未在本次验证中执行。
 
 2026-12-19 使用 `ios/1.12.0.rc38` 的组件消费端编译时，把 `NSError?` completion 直接传入文件下载入口触发闭包参数类型不匹配；在 Shared completion 边界将 `Error?` 显式转换为 `NSError?` 后，iphoneos arm64 与 iphonesimulator arm64 构建通过，模拟器 transport probe 40 项通过。
+
+同日对照 UHNetwork 新增的 `startIosRawBytesWithTimeout`、`startIosRawBytesWithoutRedirectsWithTimeout` 和 `startIosRawFileUpload`：发布版 Shared `1.12.0.rc38` 均未导出这些方法，候选组件因此编译失败；当前 KMP_DEBUG 源码生成的 device 与 simulator framework 已导出方法，候选组件的两个 slice 均编译通过。该结果证明源码联调可继续，但不代表现有发布 pin 兼容，也未覆盖宿主运行或正式 Shared 发布。
 
 ## 小结
 
