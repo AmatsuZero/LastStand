@@ -2,7 +2,7 @@
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
 description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor 客户端。并成一条之后，编译通过只是起点：参数位置、空值、超时、取消与回调队列都要重新证明。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-19T11:24:10+08:00
+lastmod: 2026-12-19T11:27:45+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -282,6 +282,8 @@ flowchart LR
 原生 HTTP 单轨迁移完成后，文件传输 API 又单独做了一轮边界收敛：MR !891–!893 将文件型 PUT 与 multipart 调用接入 UHNetwork facade；MR !894–!895 将剩余活跃下载 adapter 也收敛到 facade，并把宿主依赖升级到 UHNetwork 0.4.5。至此，已盘点的活跃文件传输调用不再由宿主直接触达 Shared 的底层文件传输入口。
 
 这轮是现有能力的 facade 收敛，不代表 `UGHttpService` 或 UHNetwork 已完成更广的 API 重设计，也没有把业务编排、鉴权或文件策略整体下沉。真实 NAS/OSS、真机网络切换和大文件 RSS 仍缺少合适验收条件，模拟器测试与 CI 不能替代这些证据；后续 API 设计应继续按真实调用方和可验证合同拆分。
+
+相关踩坑记录里有些仍是站点草稿，所以下面直接链接到仓库原文，避免公开文章指向不可见页面：[POST query 参数位置](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-post-query-encoding/index.md)、[空 JSON 请求体](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-empty-json-parameter-encoding/index.md)、[原始 HTTP async 取消边界](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-async-raw-http-cancellation-boundary/index.md)、[文件下载合同](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/kmp-ios-file-download-contract/index.md)、[HTTP 检查器脱敏](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-inspector-sensitive-data-redaction/index.md)。已发布的 [KMP iOS RC 发布复盘](../kmp-ios-rc-publish-retro/)可直接在站点阅读。
 
 [^moya-task]: Moya 的 `Task` 与编码规则：<https://github.com/Moya/Moya/blob/master/docs/Endpoints.md>
 [^alamofire-reachability]: Alamofire 的网络可达性监听：<https://github.com/Alamofire/Alamofire/blob/master/Documentation/AdvancedUsage.md#network-reachability>
