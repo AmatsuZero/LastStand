@@ -1,13 +1,13 @@
 ---
-title: "Kotlin/Native 的 Long 在 Swift 回调与响应字段中类型不同"
-description: "Kotlin/Native 的 Long 回调参数可能导出为 KotlinLong，而响应对象的 Long 属性可直接成为 Swift Int64。按生成头文件分别处理两种签名，可避免错误拆箱并及时发现编译差异。"
-date: 2026-12-16T02:33:54+08:00
+title: "Kotlin/Native 回调参数在 Swift 中要按导出类型适配"
+description: "Kotlin/Native 的 Long 回调参数可能导出为 KotlinLong，响应字段可直接成为 Swift Int64，失败回调也可能导入为 Error?。以实际 Swift 编译签名为准，在 facade 边界分别适配。"
+date: 2026-12-19T09:34:39+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["KotlinMultiplatform", "Swift", "踩坑", "构建", "原创"]
 ---
 
-Swift 宿主接入 KMP 新增的文件下载回调时，进度值看起来都是整数，直接传给现有的 `Int64` 闭包却无法编译。问题发生在 Kotlin/Native 导出的 Swift 类型边界。
+Swift 宿主接入 KMP 新增的文件下载回调时，进度整数和失败参数都需要对齐现有 Swift facade。即使 Kotlin/Native 生成头文件展示了 Objective-C 类型，Swift 闭包仍可能采用不同的导入类型；问题发生在 Kotlin/Native 到 Swift 的类型边界。
 
 ## 现象
 
@@ -22,6 +22,8 @@ Kotlin/Native 的回调签名会把 Kotlin `Long` 暴露为包装类型 `KotlinL
 响应对象的属性则可能导出为原生 Swift `Int64`。在 iOS raw file download 的实际 framework 中，进度参数是 `KotlinLong`，但 `IosRawFileDownloadResponse.bytesReceived` 已经是 `Int64`。对该字段再次调用 `Int64(truncating:)` 会因实参不是 `NSNumber` 而编译失败。因此不能把回调参数的转换规则套用到同名或相邻的响应字段。
 
 只看 Kotlin 源码或旧版 framework 的接口不足以确认宿主签名。每个新导出回调都应以当前消费的 XCFramework 和 Swift 类型检查结果为准。
+
+错误回调也要以 Swift 编译器实际识别的签名为准。在 UHNetwork 0.4.5 的文件下载适配中，Shared 文件下载方法的 completion 被 Swift 类型检查为 `(IosRawFileDownloadResponse?, Error?) -> Void`；facade 内部采用 `NSError?`，直接把该闭包传入会因闭包参数类型不兼容而编译失败。即使 Objective-C 生成头文件显示 `NSError *`，也不要据此推断 Swift 调用点的闭包类型。
 
 ## 有效恢复
 
@@ -40,9 +42,13 @@ progress(
 
 显式拆箱只适用于实际 Swift 签名为 `KotlinLong` 的导出参数。响应对象属性、普通数值参数和回调参数可能采用不同映射；不要仅凭 Kotlin 源码对所有整数统一套用转换。先检查对应版本 framework 导出的类型，并用真实宿主 target 编译验证。
 
+当 facade 对外维持 `NSError?` 时，可在传给 Shared 的闭包边界中显式把导入的 `Error?` 转成 `NSError?`，再走统一的 facade completion。不要只凭 Kotlin 声明或生成头文件推断 Swift 闭包兼容性；以实际 Swift 编译诊断验证每个新入口。
+
 ## 证据
 
 直接转发 Kotlin `Long` 进度值的实现未通过当前 iOS framework 的 Swift 类型检查；加入显式转换后，宿主定向 XCTest 通过。2026-12-16 的宿主集成还验证了 response `bytesReceived` 导出为 Swift `Int64`：错误套用 `Int64(truncating:)` 会触发编译错误，直接传值后 `UgreenHomeTests` 定向 8 项通过、失败 0 项、跳过 0 项。两种类型映射均以消费的 `ios/1.12.0.rc32` XCFramework 生成头文件和完整宿主编译结果为准；真实 CDN 请求未在本次验证中执行。
+
+2026-12-19 使用 `ios/1.12.0.rc38` 的组件消费端编译时，把 `NSError?` completion 直接传入文件下载入口触发闭包参数类型不匹配；在 Shared completion 边界将 `Error?` 显式转换为 `NSError?` 后，iphoneos arm64 与 iphonesimulator arm64 构建通过，模拟器 transport probe 40 项通过。
 
 ## 小结
 
