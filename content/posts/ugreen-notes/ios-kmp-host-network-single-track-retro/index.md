@@ -1,8 +1,8 @@
 ---
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
-description: "iOS HTTP、文件与 Kingfisher 下载统一接入 UHNetwork。迁移验证 subspec、CocoaPods 解析和版本；流水线通过后，真机网络、后台任务和大文件内存仍待独立验收。"
+description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor。并成一条之后，参数位置、空值、超时与取消都要重新证明；收尾再把文件、图片和扩展的请求逐类收进同一层。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-20T16:15:02+08:00
+lastmod: 2026-12-20T20:00:00+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -179,7 +179,7 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 ## 六、文件下载：合同写在导出头里
 
-文件这一类的问题更隐蔽：方法名带 download，不代表语义齐全。宿主锁定的 Shared `ios/1.12.0.rc32` 导出头写明：不跟随重定向；响应正文超过 `maximumBytes` 就停止写入；取消或传输失败会关闭并删除部分文件；完整响应留下文件，由调用方继续校验或移动。
+文件这一类的问题更隐蔽：方法名带 download，不代表语义齐全。当时宿主锁定的 Shared `ios/1.12.0.rc32` 导出头写明：不跟随重定向；响应正文超过 `maximumBytes` 就停止写入；取消或传输失败会关闭并删除部分文件；完整响应留下文件，由调用方继续校验或移动。
 
 它只暴露 idle timeout，没有资源总时限，所以旧请求的 30 秒总超时仍要由宿主适配器自己维护；非 2xx 和长度不一致这类业务校验失败，也由宿主删除已完成响应留下的临时文件。到了 rc34 才多出显式的「下载并跟随重定向」入口，跨 origin 时会移除调用方提供的 header——重定向是显式选择，升级版本号不等于所有下载都开始跟随跳转。
 
@@ -217,10 +217,11 @@ Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，�
 | 回调队列 | 门面 completion 固定在主队列 | 新客户端在后台队列回调，UI 更新炸线程 | XCTest 里断言 completion 所在线程 |
 | 上传 | multipart 正文、签名头、自定义 `Content-Type` | 上传接口没有队列参数，进度语义也不同 | 先读导出头，再跑字节级回环 |
 | 下载 | 不跟随重定向、字节上限、失败删半截文件 | 默认跟随跳转，失败后留下残文件 | 分别给「拒绝跳转」「跟随跳转」建用例 |
+| 图片下载 | 头像、设备卡片、相册等经 Kingfisher 直连，解码与缓存由它负责 | 换传输时把解码、缓存一起搬走，或漏掉某类 URL source | adapter probe 验请求映射与生命周期，真机看缓存命中与失败重试 |
 | 观测 | 一条请求只落一条记录，凭据不进存储 | KMP 请求绕过 `URLProtocol`，脱敏被跳过 | 注入合成凭据，断言原文不进存储 |
 | 资源 | 大文件不整包读进内存，支持后台生命周期 | 一次性读进内存，或没有后台任务兜底 | 真机长响应；模拟器只能覆盖状态机 |
 
-表里每一行都可能对应一次返工。工作量不在「把请求换一个 client」这一步，而在这十二行各自的对齐与取证。
+表里每一行都可能对应一次返工。工作量不在「把请求换一个 client」这一步，而在这十三行各自的对齐与取证。
 
 ## 九、四处边界判断：换、删、复用、不动
 
@@ -257,7 +258,23 @@ Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，�
 
 还没关闭的是设备侧：真机网络切换、真实对象存储上传下载和大文件 RSS 仍需设备与服务条件，模拟器能验路由、错误和生命周期，但替代不了这些。
 
-## 十一、小结：单轨之后的职责边界
+## 十一、收尾：把所有发起点收进同一层
+
+主工程删掉 Moya 和 Alamofire 之后，再扫一遍全仓，仍有十几个文件能搜到 `URLSession`。这些命中不能一起算成「漏网」：按 owner 分，只有一类是需要迁的产品请求，另两类是没人调用的死代码，以及本来就不该由门面承载的平台实现。
+
+先收干净文件这一族。文件 PUT、multipart 上传和下载 adapter 原先各自直接调 Shared 的底层文件入口，自建一层胶水去接 `startIosRaw*` 那类方法；收尾时都改成走 UHNetwork 的类型化 transport，门面与业务解码的边界不动，底层只留一条实现。主 App 之外还有两个活跃消费者：通知服务扩展要下载通知里的图片附件，Siri Intent 要发快捷指令请求并自己处理 token 刷新。它们只把执行器换成 UHNetwork，session store、刷新与 401 重试仍留在 extension 里，认证的 owner 没有跟着搬家。
+
+图片这条链路是最后一个。Kingfisher 不是 HTTP 客户端，而是图像 pipeline：请求、解码、缓存、处理混在一个 `ImageDownloader` 里。所以没有替换它，只在它的 `sessionConfiguration` 首位插一个 `URLProtocol`，把请求交给 UHNetwork 的传输执行，解码、缓存和图片结果仍归 Kingfisher。这样「依赖 Kingfisher」和「请求还走它自己的网络栈」就分开了，也不必把图像处理搬进 KMP。
+
+adapter 先在宿主写、跑通，再上移进组件做成可选 subspec：它单独带 Kingfisher 依赖，不需要图片适配的消费者仍然只依赖 root。宿主这边先只给主 target 用 subspec，extension 仍用 root，结果撞上一个依赖图的坑——组件声明 `default_subspecs = :none`，同一个 pod 同时以 root 和 subspec 出现时，CocoaPods 会生成互相冲突的变体并报错。改成所有 target 统一 subspec、把 Kingfisher 的二进制选择并进共用依赖入口之后，Pod 安装与 lockfile 校验都通过。这属于消费者依赖图，不是请求运行时的问题。
+
+扫尾删掉的都是没有调用方的入口：宿主里一个自带的 RN 网络客户端、一个只在原型里用过的 bundle 下载方法、`downloadFirmware`，以及 E-Ink 相册那套自建的图片下载与缓存服务。它们能被静态搜到，但没有任何生产调用点。留下的 `UGNetworkURLProtocol` 是网络检查器的转发与记录层，也是全仓唯一还在构造 `URLSession` 的生产代码；Debug 探针、RTCX data channel、WebView 导航同样按职责排除。分清「漏网」和「本来就该留在别的层」，比追求「零 URLSession」更有意义。
+
+这条边界最终写进了仓库 README：主工程、扩展和自有组件的 HTTP 统一走 UHNetwork，新增请求不再另建 Moya、Alamofire、独立图片下载或裸 `URLSession`；确需例外时说明原因，并同步更新设计说明。
+
+证据仍然分层：组件 probe 证明请求映射与 adapter 生命周期，宿主 consumer 测试证明门面合同，流水线证明这些 target 能一起安装、编译、跑测试。设备侧那几项照旧没有进展，收尾也没有把它们变成已完成。
+
+## 十二、小结：单轨之后的职责边界
 
 删掉旧依赖之后，宿主留下的是门面和业务解码边界：门面把支持的 HTTP 形态统一交给 Shared/UHNetwork，业务层还是调熟悉的入口，不直接接触 KMP 类型。reachability 换成 `NWPathMonitor`，WebSocket 整份删除，图里只剩 HTTP 与网络状态。
 
@@ -275,27 +292,17 @@ flowchart LR
 
 判断换得对不对，看的也是门面合同有没有被破坏：同一个接口，参数还在原来的位置、头还是那几个头、错误码还能落到同一个域、回调还在原来的队列、取消还是取消得掉。业务代码一行没改，才是这次迁移成功的标志。
 
-至于共享层接下来往哪走——UHNetwork 公共 API 的重设计、证书信任里可共享的策略数据——都是下一阶段的独立议题，不挂在这次专项上。
+至于共享层接下来往哪走——响应元数据与回调队列约定的进一步统一、证书信任里可共享的策略数据——都是下一阶段的独立议题，不挂在这次专项上。
 
-## 后续：文件传输 facade 收敛（2026-12-19）
+写这几节时翻过的原始记录里，有些在站点上仍是草稿，所以直接链接到仓库原文，免得公开文章指向不可见页面：
 
-原生 HTTP 单轨迁移完成后，文件传输 API 又单独做了一轮边界收敛：MR !891–!893 将文件型 PUT 与 multipart 调用接入 UHNetwork facade；MR !894–!895 将剩余活跃下载 adapter 也收敛到 facade，并把宿主依赖升级到 UHNetwork 0.4.5。至此，已盘点的活跃文件传输调用不再由宿主直接触达 Shared 的底层文件传输入口。
+- [POST query 参数位置](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-post-query-encoding/index.md)
+- [空 JSON 请求体](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-empty-json-parameter-encoding/index.md)
+- [原始 HTTP async 取消边界](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-async-raw-http-cancellation-boundary/index.md)
+- [文件下载合同](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/kmp-ios-file-download-contract/index.md)
+- [HTTP 检查器脱敏](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-inspector-sensitive-data-redaction/index.md)
 
-这轮是现有能力的 facade 收敛，不代表 `UGHttpService` 或 UHNetwork 已完成更广的 API 重设计，也没有把业务编排、鉴权或文件策略整体下沉。真实 NAS/OSS、真机网络切换和大文件 RSS 仍缺少合适验收条件，模拟器测试与 CI 不能替代这些证据；后续 API 设计应继续按真实调用方和可验证合同拆分。
-
-相关踩坑记录里有些仍是站点草稿，所以下面直接链接到仓库原文，避免公开文章指向不可见页面：[POST query 参数位置](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-post-query-encoding/index.md)、[空 JSON 请求体](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-empty-json-parameter-encoding/index.md)、[原始 HTTP async 取消边界](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-async-raw-http-cancellation-boundary/index.md)、[文件下载合同](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/kmp-ios-file-download-contract/index.md)、[HTTP 检查器脱敏](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-inspector-sensitive-data-redaction/index.md)。已发布的 [KMP iOS RC 发布复盘](../kmp-ios-rc-publish-retro/)可直接在站点阅读。
-
-## 后续：Kingfisher 适配与统一收尾（2026-12-20）
-
-文件 facade 收敛后，Kingfisher 的 `ImageDownloader` 仍是一个真实的图片下载消费者。UHNetwork 0.4.7 增加可选的 `UHNetwork/Kingfisher` subspec，把 Kingfisher 产生的 HTTP 请求转交 UHNetwork 共享传输；图片解码、缓存和图片结果仍由 Kingfisher 负责。依赖 Kingfisher 不代表下载请求还留在它自己的网络栈里，也不需要把图片处理逻辑搬进 KMP。
-
-主工程让相关 target 选择同一个 `UHNetwork/Kingfisher` subspec，并把 Kingfisher 的二进制选择放在共用依赖入口。集成时曾遇到 CocoaPods 1.17.0 解析 UHNetwork root 与带 `default_subspecs = :none` 的子规格组合时的变体错误；让各 target 使用一致的子规格后，Pod 安装与 lockfile 校验通过。这个问题属于消费者依赖图，不是网络请求运行时问题。
-
-合入后复扫主工程源码，没有 `URLSession.shared` 或 Moya/Alamofire 的生产调用；唯一的生产 `URLSession` 构造仍在 `UGNetworkURLProtocol`，它是网络检查器的转发与记录入口。测试 fixture 中另有两处自建 session。保留前者、清除业务请求的散落传输，按真实调用职责区分后就不会把监控入口误删成“漏网 API”。
-
-UHNetwork 的 Kingfisher adapter 通过组件 MR !12 合入；MR !13 把 adapter 生命周期测试放进组件的 `Tests/KingfisherAdapterProbe.swift`，pipeline 13683 通过，随后发布的 `0.4.7` tag 指向合并提交。组件测试验证库内映射和生命周期，宿主仍保留 facade/业务接入的 consumer tests。主工程 MR !900 更新到该版本和 subspec 后合入，pipeline 13686 在对应 SHA 上通过：2,098 项通过、0 失败，另有 12 项跳过。单测 job 结束时清理了它创建的模拟器，验证了这条 CI 清理路径；可选手动 UI 测试没有运行，因此不能把这次结果写成 UI 测试通过。
-
-这次收尾仍没有真实 CDN/OSS、后台传输和大文件 RSS 的设备侧数据；模拟器及流水线都不能替代它们。也就是说，first-party HTTP 与 Kingfisher 图片下载已统一到 UHNetwork，但真机网络与资源边界仍需要设备和服务条件下的专项验收。
+已发布的 [KMP iOS RC 发布复盘](../kmp-ios-rc-publish-retro/) 可以直接在站点阅读。
 
 [^moya-task]: Moya 的 `Task` 与编码规则：<https://github.com/Moya/Moya/blob/master/docs/Endpoints.md>
 [^alamofire-reachability]: Alamofire 的网络可达性监听：<https://github.com/Alamofire/Alamofire/blob/master/Documentation/AdvancedUsage.md#network-reachability>
