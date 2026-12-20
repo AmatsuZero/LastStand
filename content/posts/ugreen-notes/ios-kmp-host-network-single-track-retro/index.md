@@ -1,8 +1,8 @@
 ---
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
-description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor 客户端。并成一条之后，编译通过只是起点：参数位置、空值、超时、取消与回调队列都要重新证明。"
+description: "iOS HTTP、文件与 Kingfisher 下载统一接入 UHNetwork。迁移验证 subspec、CocoaPods 解析和版本；流水线通过后，真机网络、后台任务和大文件内存仍待独立验收。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-19T11:27:45+08:00
+lastmod: 2026-12-20T16:15:02+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -284,6 +284,18 @@ flowchart LR
 这轮是现有能力的 facade 收敛，不代表 `UGHttpService` 或 UHNetwork 已完成更广的 API 重设计，也没有把业务编排、鉴权或文件策略整体下沉。真实 NAS/OSS、真机网络切换和大文件 RSS 仍缺少合适验收条件，模拟器测试与 CI 不能替代这些证据；后续 API 设计应继续按真实调用方和可验证合同拆分。
 
 相关踩坑记录里有些仍是站点草稿，所以下面直接链接到仓库原文，避免公开文章指向不可见页面：[POST query 参数位置](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-post-query-encoding/index.md)、[空 JSON 请求体](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-empty-json-parameter-encoding/index.md)、[原始 HTTP async 取消边界](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-async-raw-http-cancellation-boundary/index.md)、[文件下载合同](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/kmp-ios-file-download-contract/index.md)、[HTTP 检查器脱敏](https://github.com/AmatsuZero/LastStand/blob/master/content/posts/ugreen-notes/ios-http-inspector-sensitive-data-redaction/index.md)。已发布的 [KMP iOS RC 发布复盘](../kmp-ios-rc-publish-retro/)可直接在站点阅读。
+
+## 后续：Kingfisher 适配与统一收尾（2026-12-20）
+
+文件 facade 收敛后，Kingfisher 的 `ImageDownloader` 仍是一个真实的图片下载消费者。UHNetwork 0.4.7 增加可选的 `UHNetwork/Kingfisher` subspec，把 Kingfisher 产生的 HTTP 请求转交 UHNetwork 共享传输；图片解码、缓存和图片结果仍由 Kingfisher 负责。依赖 Kingfisher 不代表下载请求还留在它自己的网络栈里，也不需要把图片处理逻辑搬进 KMP。
+
+主工程让相关 target 选择同一个 `UHNetwork/Kingfisher` subspec，并把 Kingfisher 的二进制选择放在共用依赖入口。集成时曾遇到 CocoaPods 1.17.0 解析 UHNetwork root 与带 `default_subspecs = :none` 的子规格组合时的变体错误；让各 target 使用一致的子规格后，Pod 安装与 lockfile 校验通过。这个问题属于消费者依赖图，不是网络请求运行时问题。
+
+合入后复扫主工程源码，没有 `URLSession.shared` 或 Moya/Alamofire 的生产调用；唯一的生产 `URLSession` 构造仍在 `UGNetworkURLProtocol`，它是网络检查器的转发与记录入口。测试 fixture 中另有两处自建 session。保留前者、清除业务请求的散落传输，按真实调用职责区分后就不会把监控入口误删成“漏网 API”。
+
+UHNetwork 的 Kingfisher adapter 通过组件 MR !12 合入；MR !13 把 adapter 生命周期测试放进组件的 `Tests/KingfisherAdapterProbe.swift`，pipeline 13683 通过，随后发布的 `0.4.7` tag 指向合并提交。组件测试验证库内映射和生命周期，宿主仍保留 facade/业务接入的 consumer tests。主工程 MR !900 更新到该版本和 subspec 后合入，pipeline 13686 在对应 SHA 上通过：2,098 项通过、0 失败，另有 12 项跳过。单测 job 结束时清理了它创建的模拟器，验证了这条 CI 清理路径；可选手动 UI 测试没有运行，因此不能把这次结果写成 UI 测试通过。
+
+这次收尾仍没有真实 CDN/OSS、后台传输和大文件 RSS 的设备侧数据；模拟器及流水线都不能替代它们。也就是说，first-party HTTP 与 Kingfisher 图片下载已统一到 UHNetwork，但真机网络与资源边界仍需要设备和服务条件下的专项验收。
 
 [^moya-task]: Moya 的 `Task` 与编码规则：<https://github.com/Moya/Moya/blob/master/docs/Endpoints.md>
 [^alamofire-reachability]: Alamofire 的网络可达性监听：<https://github.com/Alamofire/Alamofire/blob/master/Documentation/AdvancedUsage.md#network-reachability>
