@@ -2,7 +2,7 @@
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
 description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor。并成一条后，参数、空值、超时与取消都要重证；收尾再把文件、图片、扩展和组件内库的请求收进同一层。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-21T20:24:21+08:00
+lastmod: 2026-12-21T21:05:00+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -269,7 +269,9 @@ Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，�
 
 adapter 先在宿主写、跑通，再上移进组件做成可选 subspec：它单独带 Kingfisher 依赖，不需要图片适配的消费者仍然只依赖核心。
 
-组件里也有一条双轨，只是藏得更深。自有 UI 组件库里内嵌了一份 ZLPhotoBrowser，相册预览里「把远程图片或视频存到相册」走的是它自带的下载器。处理方式不是把图像处理搬进共享层，而是把这份源码拆成独立 pod，把下载做成注入点：库只负责拿 URL、校验状态码、按图片或视频的 PhotoKit 生命周期管理临时文件，真正的传输交给 `UHNetwork/ZLPhotoBrowser` adapter——流式落盘到调用方给的新文件，保留状态码、headers、进度和取消句柄，保存弹窗超时能取消到底层请求。拆完之后，这个 fork 的源码里不再有自建 session。组件内的网络并没有因此完全统一：远程图片 loader 仍由宿主注入，远程视频预览仍走 `AVURLAsset` 的读取路径，这两条不在这次边界内，也没有被算成已完成。
+组件里也有一条双轨，只是藏得更深。自有 UI 组件库里内嵌了一份 ZLPhotoBrowser，相册预览里「把远程图片或视频存到相册」走的是它自带的下载器。处理方式不是把图像处理搬进共享层，而是把这份源码拆成独立 pod，把下载做成注入点：库只负责拿 URL、校验状态码、按图片或视频的 PhotoKit 生命周期管理临时文件，真正的传输交给 `UHNetwork/ZLPhotoBrowser` adapter——流式落盘到调用方给的新文件，保留状态码、headers、进度和取消句柄，保存弹窗超时能取消到底层请求。
+
+拆完之后，这个 fork 的源码里不再有自建 session；依赖方向也写进了 podspec——相册库的核心 subspec 直接依赖 UHNetwork 的相册 adapter，宿主不必再为它单独接线。组件内的网络并没有因此完全统一：远程图片 loader 仍由宿主注入，远程视频预览仍走 `AVURLAsset` 的读取路径，这两条不在这次边界内，也没有被算成已完成。
 
 依赖图在这轮收尾里崩了两次，都不是请求运行时的问题。第一次出在形态混用：宿主先只给主 target 用 subspec、扩展仍用核心，而组件把默认核心声明成 `default_subspecs = :none`，同一个 pod 同时以 root 和 subspec 出现在不同 target 上，CocoaPods 就会生成互相冲突的变体。
 
