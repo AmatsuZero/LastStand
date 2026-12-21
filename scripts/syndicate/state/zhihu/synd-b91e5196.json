@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "synd-b91e5196",
+  "source": "content/posts/ugreen-notes/ios-kmp-host-network-single-track-retro/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2118451283128590975",
+  "article_id": "2118451283128590975",
+  "url": "https://zhuanlan.zhihu.com/p/2118451283128590975",
+  "output_hash": "ad067c2be9e580f660037e460784aac502dade094f35bec8bfaad5005064ef88",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "b12f6676ba664ed7f830d280420c2e0211c15eae112fb1d98213576ecc1a77d6",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-387d708ff13ba6820d7e48fcb506bd46",
+    "1": "v2-f637b4cc95d0a8c7006eee75b633ebcb",
+    "2": "v2-c8c4e4179a14bf9e3350daf14ad9e677"
+  },
+  "overrides": {
+    "title": "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
+  }
+}
