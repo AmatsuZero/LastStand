@@ -1,4 +1,5 @@
 import { degradeArchDiagrams } from './degradeDiagram.js';
+import { sanitizeSensitiveTopics } from './sanitizeSensitive.js';
 
 // 掘金 mermaid 渲染器对边标签 |...| 里的中文全角标点解析失败（整块消失）。
 // 只替换 mermaid 围栏内、边标签内的全角标点；节点标签里的全角斜杠等原样保留。
@@ -191,5 +192,7 @@ export function transform(markdown, opts = {}) {
   out = fixMermaidEdgeLabels(out);
   out = prependBacklink(out, opts.backlink);
   if (opts.sanitize) out = sanitizeCorporate(out);
+  // 审核拒稿后的主题级改写（仅 permalink 匹配的两篇，产物层）。
+  out = sanitizeSensitiveTopics(out, opts.pagePermalink);
   return out;
 }
