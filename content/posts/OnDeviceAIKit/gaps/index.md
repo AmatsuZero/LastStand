@@ -3,7 +3,7 @@ title: "端侧 AI SDK 哪些能力还不能交付"
 date: 2026-12-22T07:00:00+08:00
 draft: true
 description: "端侧 AI SDK 已完成部分真机链路和分发验证，但自然质量、长期资源、身份校准与发布证据仍有缺口。本文按能力、实验和交付条件说明当前边界。"
-categories: ["绿联工作笔记"]
+categories: ["端侧 AI"]
 tags: ["端侧 AI", "KotlinMultiplatform", "性能", "踩坑", "原创"]
 ---
 

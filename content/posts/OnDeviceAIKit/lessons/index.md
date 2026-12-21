@@ -3,7 +3,7 @@ title: "端侧 AI SDK 的八个验收教训"
 date: 2026-12-22T07:00:00+08:00
 draft: true
 description: "端侧 AI 工程中，构建通过、输出存在和单次真机成功都可能给出错误安全感。本文复盘八个实际问题，说明如何让结论与证据保持一致。"
-categories: ["绿联工作笔记"]
+categories: ["端侧 AI"]
 tags: ["端侧 AI", "测试", "性能", "KotlinMultiplatform", "踩坑", "原创"]
 ---
 

@@ -5,7 +5,7 @@
 # 想扩大到全部，把下面两个列表清空即可。
 
 [scope]
-include_categories = ["绿联工作笔记"]
+include_categories = ["绿联工作笔记", "端侧 AI"]
 
 include_tags = [
   "凭证", "CocoaPods", "CI/CD", "GitLab", "GitLabCI", "GitLabRunner",

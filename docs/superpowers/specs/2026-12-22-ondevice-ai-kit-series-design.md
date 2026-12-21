@@ -23,4 +23,4 @@
 
 项目入口仅用 https://github.com/AmatsuZero/ondevice-ai-kit ，外链逐一核实公开可达性。若公开版本滞后，注明本地实验范围。移除内网地址、内部项目标识、个人数据、未授权素材和本机路径。文中保留足以理解实验的条件和结果。
 
-在 LastStand 的 content/posts/ugreen-notes/ondevice-ai-kit-<主题>/index.md 写八篇草稿。遵循 docs/article-style.md，使用相对导航、50–100 字 description 和原创标签。具体标题、图表和实例由作者依证据决定。检查 Hugo 含草稿构建、普通构建排除、导航、脱敏和知识库检索。仅本地提交，外发另行授权。
+在 LastStand 的 content/posts/OnDeviceAIKit/<主题>/index.md 写八篇草稿。遵循 docs/article-style.md，使用相对导航、50–100 字 description 和原创标签。具体标题、图表和实例由作者依证据决定。检查 Hugo 含草稿构建、普通构建排除、导航、脱敏和知识库检索。仅本地提交，外发另行授权。

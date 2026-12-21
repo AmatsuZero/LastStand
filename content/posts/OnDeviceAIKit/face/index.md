@@ -3,7 +3,7 @@ title: "端侧 AI SDK 的人脸能力：检出一张脸，离确认身份还很�
 date: 2026-12-22T07:00:00+08:00
 draft: true
 description: "从人脸检测、身份核验到活体检测梳理端侧 AI SDK 的实现边界，说明已完成的跨端能力与生产上线前仍需补齐的模型、数据和校准验证。"
-categories: ["绿联工作笔记"]
+categories: ["端侧 AI"]
 tags: ["端侧 AI", "人脸识别", "KotlinMultiplatform", "原创"]
 ---
 

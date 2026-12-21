@@ -32,7 +32,7 @@
 ### Task 1: 项目总览
 
 **Files:**
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-overview/index.md
+- Create: content/posts/OnDeviceAIKit/overview/index.md
 
 - [ ] 查 README、架构、模块和最新提交。
 - [ ] 写背景、架构、能力地图及名词解释。
@@ -41,8 +41,8 @@
 ### Task 2: 人脸和多模态
 
 **Files:**
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-face/index.md
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-multimodal/index.md
+- Create: content/posts/OnDeviceAIKit/face/index.md
+- Create: content/posts/OnDeviceAIKit/multimodal/index.md
 
 - [ ] 查 face、identity、multimodal 与对应验证。
 - [ ] 写两个专题，数据无来源则不写数值。
@@ -51,8 +51,8 @@
 ### Task 3: 语音和视频理解
 
 **Files:**
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-speech/index.md
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-video-understanding/index.md
+- Create: content/posts/OnDeviceAIKit/speech/index.md
+- Create: content/posts/OnDeviceAIKit/video-understanding/index.md
 
 - [ ] 查 W3、W6、W8、W9 和实测文件。
 - [ ] 写两个专题，解释实时性与抽帧。
@@ -61,7 +61,7 @@
 ### Task 4: 视频超分
 
 **Files:**
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-video-sr/index.md
+- Create: content/posts/OnDeviceAIKit/video-sr/index.md
 
 - [ ] 查播放、文件处理、画质与逐帧 API 证据。
 - [ ] 写专题并标明双端范围。
@@ -70,8 +70,8 @@
 ### Task 5: 能力边界和踩坑
 
 **Files:**
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-gaps/index.md
-- Create: content/posts/ugreen-notes/ondevice-ai-kit-lessons/index.md
+- Create: content/posts/OnDeviceAIKit/gaps/index.md
+- Create: content/posts/OnDeviceAIKit/lessons/index.md
 
 - [ ] 将路线图待办与最新实现交叉核对。
 - [ ] 查事故记录与提交，写两个专题。

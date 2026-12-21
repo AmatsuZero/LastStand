@@ -3,7 +3,7 @@ title: "视频放大能跟上播放吗：端侧超分的画质与时延"
 description: "把低分辨率视频放大后，静态画面确实能更清楚，但播放时每帧都有截止时间。我用 Android 真机和 iOS 接入记录拆开画质、GPU 耗时、上屏结果与文件导出，说明实时超分目前的能力边界。"
 date: 2026-12-22T07:00:00+08:00
 draft: true
-categories: ["绿联工作笔记"]
+categories: ["端侧 AI"]
 tags: ["端侧 AI", "视频", "性能", "原创"]
 ---
 
@@ -31,4 +31,4 @@ Android 以 MediaCodec 解码并通过 GLES 渲染，iOS 播放增强走 AVPlaye
 
 固定帧画质表明增强算法有改善空间。KM9 真机上的 1080p 强制 CuNNy 播放尚未满足按时上屏要求，自动回退保障了可播放性。跨设备性能、长时间热稳定性和观看者对运动画质的判断仍需单独测量。实际选型时，我会先定目标设备、输入分辨率与帧率，再测连续上屏和功耗，不能仅凭静态指标决定上线。
 
-这一系列的[总览](../ondevice-ai-kit-overview/)说明 SDK 架构，[能力边界篇](../ondevice-ai-kit-gaps/)汇总尚未闭合的验收。项目代码在 [GitHub](https://github.com/AmatsuZero/ondevice-ai-kit)。
+这一系列的[总览](../overview/)说明 SDK 架构，[能力边界篇](../gaps/)汇总尚未闭合的验收。项目代码在 [GitHub](https://github.com/AmatsuZero/ondevice-ai-kit)。

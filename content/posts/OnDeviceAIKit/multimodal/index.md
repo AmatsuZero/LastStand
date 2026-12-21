@@ -3,7 +3,7 @@ title: "手机怎样回答一张图片：端侧视觉问答的第一段验证"
 date: 2026-12-22T07:00:00+08:00
 draft: true
 description: "梳理端侧视觉问答从图片输入到流式文字输出的真实设备验证，说明 iPhone 生命周期链路已跑通，以及性能、自然图片质量和 Android 后端仍待证明的边界。"
-categories: ["绿联工作笔记"]
+categories: ["端侧 AI"]
 tags: ["端侧 AI", "多模态", "大模型", "KotlinMultiplatform", "原创"]
 ---
 
