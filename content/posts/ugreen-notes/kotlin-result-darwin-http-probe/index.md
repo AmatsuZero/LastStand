@@ -67,6 +67,8 @@ Ktor 3.5.1 的 Darwin 引擎将请求的 `socketTimeoutMillis` 转为秒并赋�
 
 为探针追加实际 SDK 的 `-F <framework-dir>` 与 `-framework <native-sdk>` 后，固定旧聚合制品跑出 14 组媒体类型覆盖失败。安装包含共用构造修复的新聚合制品后，以相同探针、SDK 依赖和回环断言复验，38 条观察全部通过，其中包括 20 组请求媒体类型用例。设备 slice 的 Swift 类型检查也通过。
 
+CocoaPods 的独立 `test_spec` 也是单独的链接 target。即使验证 Podfile 顶层安装了 vendor SDK，test bundle 仍可能因 Shared 静态 framework 引用该 SDK 符号而报 `undefined symbols`。把 SDK 声明为 `test_spec.dependency` 后，CocoaPods 才将其加到测试 target 的依赖与链接项；移除 Podfile 顶层直接依赖后，8 个组件生命周期测试仍全部通过。测试专用链接依赖应留在 `test_spec`，不扩展到产品依赖。
+
 发布记录、包摘要与宿主安装版本需要同时核对。回环验证覆盖发布制品的传输行为，页面登录、设备列表和 OTA 的真机业务结果继续单独验收。
 
 ## 预签名 PUT 的二进制正文和调试日志
