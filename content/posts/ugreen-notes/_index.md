@@ -14,6 +14,7 @@ categories = ["绿联工作笔记"]
 
 按时间倒序：
 
+{{% note-index-entry "mr-review-toolcall-agentic-retro" %}}
 {{% note-index-entry "kmp-framework-kotlin-runtime-linkmap-attribution" %}}
 {{% note-index-entry "ios-kmp-host-network-single-track-retro" %}}
 {{% note-index-entry "kmp-ios-rc-publish-retro" %}}
