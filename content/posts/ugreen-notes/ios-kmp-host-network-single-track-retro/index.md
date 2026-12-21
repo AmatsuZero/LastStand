@@ -1,8 +1,8 @@
 ---
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
-description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor。并成一条之后，参数位置、空值、超时与取消都要重新证明；收尾再把文件、图片和扩展的请求逐类收进同一层。"
+description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor。并成一条后，参数、空值、超时与取消都要重证；收尾再把文件、图片、扩展和组件内库的请求收进同一层。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-21T20:10:00+08:00
+lastmod: 2026-12-21T20:24:21+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -179,7 +179,7 @@ Ktor 3.5.1 的 Darwin engine 把 `socketTimeoutMillis` 折算成 `timeoutInterva
 
 ## 六、文件下载：合同写在导出头里
 
-文件这一类的问题更隐蔽：方法名带 download，不代表语义齐全。当时宿主锁定的 Shared `ios/1.12.0.rc32` 导出头写明：不跟随重定向；响应正文超过 `maximumBytes` 就停止写入；取消或传输失败会关闭并删除部分文件；完整响应留下文件，由调用方继续校验或移动。
+文件这一类的问题更隐蔽：方法名带 download，不代表语义齐全。当时宿主锁定的那版 Shared 导出头写明：不跟随重定向；响应正文超过 `maximumBytes` 就停止写入；取消或传输失败会关闭并删除部分文件；完整响应留下文件，由调用方继续校验或移动。
 
 它只暴露 idle timeout，没有资源总时限，所以旧请求的 30 秒总超时仍要由宿主适配器自己维护；非 2xx 和长度不一致这类业务校验失败，也由宿主删除已完成响应留下的临时文件。到了 rc34 才多出显式的「下载并跟随重定向」入口，跨 origin 时会移除调用方提供的 header——重定向是显式选择，升级版本号不等于所有下载都开始跟随跳转。
 
@@ -218,10 +218,11 @@ Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，�
 | 上传 | multipart 正文、签名头、自定义 `Content-Type` | 上传接口没有队列参数，进度语义也不同 | 先读导出头，再跑字节级回环 |
 | 下载 | 不跟随重定向、字节上限、失败删半截文件 | 默认跟随跳转，失败后留下残文件 | 分别给「拒绝跳转」「跟随跳转」建用例 |
 | 图片下载 | 头像、设备卡片、相册等经 Kingfisher 直连，解码与缓存由它负责 | 换传输时把解码、缓存一起搬走，或漏掉某类 URL source | adapter probe 验请求映射与生命周期，真机看缓存命中与失败重试 |
+| 组件内下载 | 相册库自带下载器直连网络，状态码由库自己校验 | 只换宿主调用点，库内部仍自建 session，或漏掉视频预览链路 | 真机存图与存视频；保存弹窗超时后确认底层请求已停 |
 | 观测 | 一条请求只落一条记录，凭据不进存储 | KMP 请求绕过 `URLProtocol`，脱敏被跳过 | 注入合成凭据，断言原文不进存储 |
 | 资源 | 大文件不整包读进内存，支持后台生命周期 | 一次性读进内存，或没有后台任务兜底 | 真机长响应；模拟器只能覆盖状态机 |
 
-表里每一行都可能对应一次返工。工作量不在「把请求换一个 client」这一步，而在这十三行各自的对齐与取证。
+表里每一行都可能对应一次返工。工作量不在「把请求换一个 client」这一步，而在这十四行各自的对齐与取证。
 
 ## 九、四处边界判断：换、删、复用、不动
 
@@ -266,17 +267,21 @@ Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，�
 
 图片这条链路是最后一个。Kingfisher 不是 HTTP 客户端，而是图像 pipeline：请求、解码、缓存、处理混在一个 `ImageDownloader` 里。所以没有替换它，只在它的 `sessionConfiguration` 首位插一个 `URLProtocol`，把请求交给 UHNetwork 的传输执行，解码、缓存和图片结果仍归 Kingfisher。这样「依赖 Kingfisher」和「请求还走它自己的网络栈」就分开了，也不必把图像处理搬进 KMP。
 
-adapter 先在宿主写、跑通，再上移进组件做成可选 subspec：它单独带 Kingfisher 依赖，不需要图片适配的消费者仍然只依赖 root。宿主这边先只给主 target 用 subspec，extension 仍用 root，结果撞上一个依赖图的坑——组件声明 `default_subspecs = :none`，同一个 pod 同时以 root 和 subspec 出现时，CocoaPods 会生成互相冲突的变体并报错。改成所有 target 统一 subspec、把 Kingfisher 的二进制选择并进共用依赖入口之后，Pod 安装与 lockfile 校验都通过。这属于消费者依赖图，不是请求运行时的问题。
+adapter 先在宿主写、跑通，再上移进组件做成可选 subspec：它单独带 Kingfisher 依赖，不需要图片适配的消费者仍然只依赖核心。
 
-后续 Beta Archive 又暴露了同类依赖图问题的另一种表现：App 选了 `UHNetwork/Kingfisher`，扩展 target 却选了另一个 adapter 组合；CocoaPods 为它们生成不同的 target 变体，Xcode 最后发现多个命令都要产出同名 `UHNetwork.framework`。修复不是改传输或重命名 framework，而是在宿主公共依赖入口里，让每个直接消费 UHNetwork 的 target 同时声明 `UHNetwork/Kingfisher` 与 `UHNetwork/ZLPhotoBrowser`；ZLPhotoBrowser 本体仍由 App 显式依赖。这样 Specs 和本地源码联调走同一依赖图，避免只在某个 target 上补 subspec。
+组件里也有一条双轨，只是藏得更深。自有 UI 组件库里内嵌了一份 ZLPhotoBrowser，相册预览里「把远程图片或视频存到相册」走的是它自带的下载器。处理方式不是把图像处理搬进共享层，而是把这份源码拆成独立 pod，把下载做成注入点：库只负责拿 URL、校验状态码、按图片或视频的 PhotoKit 生命周期管理临时文件，真正的传输交给 `UHNetwork/ZLPhotoBrowser` adapter——流式落盘到调用方给的新文件，保留状态码、headers、进度和取消句柄，保存弹窗超时能取消到底层请求。拆完之后，这个 fork 的源码里不再有自建 session。组件内的网络并没有因此完全统一：远程图片 loader 仍由宿主注入，远程视频预览仍走 `AVURLAsset` 的读取路径，这两条不在这次边界内，也没有被算成已完成。
 
-这次收尾的证据补到了真实 Beta Archive：锁文件校验和本机 Archive 通过后，合入的 MR 流水线及其下游 `build_mr_ipa` 都成功，Xcode 不再报告重复的 UHNetwork framework 产物。首次 CI 重跑曾在 Runner 的 `get_sources` 阶段遇到连接重置，单独重试后源码检出与构建完成；这段等待属于 Runner 检出链路，不能归因成编译修复本身。
+依赖图在这轮收尾里崩了两次，都不是请求运行时的问题。第一次出在形态混用：宿主先只给主 target 用 subspec、扩展仍用核心，而组件把默认核心声明成 `default_subspecs = :none`，同一个 pod 同时以 root 和 subspec 出现在不同 target 上，CocoaPods 就会生成互相冲突的变体。
+
+第二次是多 adapter：图片适配和相册适配并存，0.4.8 的两个 adapter subspec 各自带一份核心源码，App 选 Kingfisher、扩展选另一种组合时，CocoaPods 1.17.0 的多 variant 解析直接崩掉，Xcode 最后报的是多个命令都要产出同名 `UHNetwork.framework`。
+
+修法一半在组件、一半在宿主：组件把默认核心整理成具名 `Core`，两个 adapter 改为依赖它，解析器回到数组路径；宿主在公共依赖入口里让每个直接消费 UHNetwork 的 target 同时声明 `UHNetwork/Kingfisher` 与 `UHNetwork/ZLPhotoBrowser`，ZLPhotoBrowser 本体仍由 App 显式依赖。这样 Specs 和本地源码联调走同一套依赖图，不用逐 target 补 subspec。锁文件校验、本机 Archive、打包流水线和它产出的 IPA 都过，重复 framework 的报错消失。
 
 扫尾删掉的都是没有调用方的入口：宿主里一个自带的 RN 网络客户端、一个只在原型里用过的 bundle 下载方法、`downloadFirmware`，以及 E-Ink 相册那套自建的图片下载与缓存服务。它们能被静态搜到，但没有任何生产调用点。留下的 `UGNetworkURLProtocol` 是网络检查器的转发与记录层，也是全仓唯一还在构造 `URLSession` 的生产代码；Debug 探针、RTCX data channel、WebView 导航同样按职责排除。分清「漏网」和「本来就该留在别的层」，比追求「零 URLSession」更有意义。
 
 这条边界最终写进了仓库 README：主工程、扩展和自有组件的 HTTP 统一走 UHNetwork，新增请求不再另建 Moya、Alamofire、独立图片下载或裸 `URLSession`；确需例外时说明原因，并同步更新设计说明。
 
-证据仍然分层：组件 probe 证明请求映射与 adapter 生命周期，宿主 consumer 测试证明门面合同，流水线证明这些 target 能一起安装、编译、跑测试。设备侧那几项照旧没有进展，收尾也没有把它们变成已完成。
+证据仍然分层：组件 probe 证明请求映射、文件族与图片 adapter 的生命周期，宿主 consumer 测试证明门面合同，打包流水线证明这些 target 能一起安装、编译、产出 IPA。相册保存这条要真机存图、存视频才算过，它和设备侧那几项一起，仍旧是没有关闭的部分。
 
 ## 十二、小结：单轨之后的职责边界
 
@@ -292,7 +297,7 @@ flowchart LR
     Monitor[NWPathMonitor] -. 网络状态 .-> App
 ```
 
-三层的归属因此很清楚：门面在宿主，负责业务合同；请求合同与业务解码也在宿主，负责把共享层的结果落回业务模型；传输在共享层，负责连接、超时、重定向与文件生命周期。这次换掉的是最下面那层，不是上面两层。
+三层的归属因此很清楚：门面在宿主，负责业务合同；请求合同与业务解码也在宿主，负责把共享层的结果落回业务模型；传输在共享层，负责连接、超时、重定向与文件生命周期。组件与扩展通过 adapter 复用同一条传输，不再各自养一个下载器。这次换掉的是最下面那层，不是上面两层。
 
 判断换得对不对，看的也是门面合同有没有被破坏：同一个接口，参数还在原来的位置、头还是那几个头、错误码还能落到同一个域、回调还在原来的队列、取消还是取消得掉。业务代码一行没改，才是这次迁移成功的标志。
 
