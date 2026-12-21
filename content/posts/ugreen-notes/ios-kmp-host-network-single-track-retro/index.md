@@ -2,7 +2,7 @@
 title: "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐"
 description: "iOS 原生用 Moya + Alamofire，Android 与 RN 走 KMP 的 Ktor。并成一条之后，参数位置、空值、超时与取消都要重新证明；收尾再把文件、图片和扩展的请求逐类收进同一层。"
 date: 2026-12-18T10:44:23+08:00
-lastmod: 2026-12-20T20:00:00+08:00
+lastmod: 2026-12-21T20:10:00+08:00
 draft: false
 categories: ["绿联工作笔记"]
 tags: ["iOS", "Swift", "KotlinMultiplatform", "迁移", "踩坑", "原创"]
@@ -267,6 +267,10 @@ Shared iOS RC 发布中如何分辨编译、链接、上传与 Specs 阶段，�
 图片这条链路是最后一个。Kingfisher 不是 HTTP 客户端，而是图像 pipeline：请求、解码、缓存、处理混在一个 `ImageDownloader` 里。所以没有替换它，只在它的 `sessionConfiguration` 首位插一个 `URLProtocol`，把请求交给 UHNetwork 的传输执行，解码、缓存和图片结果仍归 Kingfisher。这样「依赖 Kingfisher」和「请求还走它自己的网络栈」就分开了，也不必把图像处理搬进 KMP。
 
 adapter 先在宿主写、跑通，再上移进组件做成可选 subspec：它单独带 Kingfisher 依赖，不需要图片适配的消费者仍然只依赖 root。宿主这边先只给主 target 用 subspec，extension 仍用 root，结果撞上一个依赖图的坑——组件声明 `default_subspecs = :none`，同一个 pod 同时以 root 和 subspec 出现时，CocoaPods 会生成互相冲突的变体并报错。改成所有 target 统一 subspec、把 Kingfisher 的二进制选择并进共用依赖入口之后，Pod 安装与 lockfile 校验都通过。这属于消费者依赖图，不是请求运行时的问题。
+
+后续 Beta Archive 又暴露了同类依赖图问题的另一种表现：App 选了 `UHNetwork/Kingfisher`，扩展 target 却选了另一个 adapter 组合；CocoaPods 为它们生成不同的 target 变体，Xcode 最后发现多个命令都要产出同名 `UHNetwork.framework`。修复不是改传输或重命名 framework，而是在宿主公共依赖入口里，让每个直接消费 UHNetwork 的 target 同时声明 `UHNetwork/Kingfisher` 与 `UHNetwork/ZLPhotoBrowser`；ZLPhotoBrowser 本体仍由 App 显式依赖。这样 Specs 和本地源码联调走同一依赖图，避免只在某个 target 上补 subspec。
+
+这次收尾的证据补到了真实 Beta Archive：锁文件校验和本机 Archive 通过后，合入的 MR 流水线及其下游 `build_mr_ipa` 都成功，Xcode 不再报告重复的 UHNetwork framework 产物。首次 CI 重跑曾在 Runner 的 `get_sources` 阶段遇到连接重置，单独重试后源码检出与构建完成；这段等待属于 Runner 检出链路，不能归因成编译修复本身。
 
 扫尾删掉的都是没有调用方的入口：宿主里一个自带的 RN 网络客户端、一个只在原型里用过的 bundle 下载方法、`downloadFirmware`，以及 E-Ink 相册那套自建的图片下载与缓存服务。它们能被静态搜到，但没有任何生产调用点。留下的 `UGNetworkURLProtocol` 是网络检查器的转发与记录层，也是全仓唯一还在构造 `URLSession` 的生产代码；Debug 探针、RTCX data channel、WebView 导航同样按职责排除。分清「漏网」和「本来就该留在别的层」，比追求「零 URLSession」更有意义。
 
