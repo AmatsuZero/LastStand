@@ -47,3 +47,23 @@ test('架构图降级：无 arch-diagram 时原样返回', () => {
   assert.equal(degradeArchDiagrams('普通正文 **加粗**'), '普通正文 **加粗**');
   assert.equal(degradeArchDiagrams(null), null);
 });
+
+test('pc-helper-diagram 降级：图标题加粗、节点成列表、连接符独立', () => {
+  const html = [
+    '<div class="pc-helper-diagram" style="border:1px solid #334155;">',
+    '  <div style="font-weight:700">图 1｜整体技术架构</div>',
+    '  <div style="display:flex;flex-wrap:wrap;">',
+    '    <div style="border:1px solid #60a5fa;">Renderer 进程<br/>Vue UI</div>',
+    '    <div style="font-weight:700;color:#60a5fa;">⇄ IPC ⇄</div>',
+    '    <div style="border:1px solid #60a5fa;">Main 进程<br/>Node + Native</div>',
+    '  </div>',
+    '</div>',
+  ].join('\n');
+  const out = degradeArchDiagrams('正文\n' + html + '\n正文后');
+  assert.match(out, /\*\*图 1｜整体技术架构\*\*/);
+  assert.match(out, /- Renderer 进程 Vue UI/);
+  assert.match(out, /- Main 进程 Node \+ Native/);
+  assert.match(out, /⇄ IPC ⇄/);
+  assert.doesNotMatch(out, /<div/);
+  assert.match(out, /正文后$/);
+});
