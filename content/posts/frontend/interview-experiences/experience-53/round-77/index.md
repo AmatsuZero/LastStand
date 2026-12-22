@@ -1421,22 +1421,17 @@ fetch('/static/data.json', {
 
 ```mermaid
 flowchart TD
-  A[浏览器发起请求] --> B{检查浏览器缓存中是否有资源}
-
-  B -- 无缓存 --> C[直接发起网络请求]
-  B -- 有缓存 --> D{判断缓存是否过期}
-
-  D -- 未过期 --> E[直接使用缓存资源，页面渲染完成]
-  D -- 已过期 --> F[发起条件请求 (If-Modified-Since / If-None-Match)]
-
-  F --> G{服务器响应状态码}
-
-  G -- 304 Not Modified --> E
-  G -- 200 OK --> H[服务器返回新资源，更新缓存]
-
+  A[浏览器发起请求] --> B{本地有缓存？}
+  B -- 无 --> C[发起网络请求]
+  B -- 有 --> D{缓存过期？}
+  D -- 未过期 --> E[直接用缓存渲染]
+  D -- 过期 --> F[发条件请求<br/>If-Modified-Since<br/>If-None-Match]
+  F --> G{响应码}
+  G -- 304 --> E
+  G -- 200 --> H[返回新资源并更新缓存]
   H --> E
   C --> I[服务器返回资源]
-  I --> J[缓存资源（根据 Cache-Control/Expires 指令）]
+  I --> J[按 Cache-Control 缓存]
   J --> E
 ````
 

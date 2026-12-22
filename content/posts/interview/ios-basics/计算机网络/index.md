@@ -378,24 +378,15 @@ Cache-Control: max-age=3600
 
 ```mermaid
 graph TB
-    subgraph "HTTP/1.1"
-        direction LR
-        A1["请求1"] --> B1["响应1"]
-        B1 --> A2["请求2"]
-        A2 --> B2["响应2"]
-        B2 --> A3["请求3"]
-        A3 --> B3["响应3"]
+    subgraph h2["HTTP/2 多路复用"]
+        direction TB
+        C1["请求1"] --> C3["响应1"]
+        C2["请求2"] --> C5["响应2"]
+        C4["请求3"] --> C6["响应3"]
     end
-    
-    subgraph "HTTP/2 多路复用"
+    subgraph h1["HTTP/1.1 串行处理"]
         direction LR
-        C1["帧: 请求1"]
-        C2["帧: 请求2"]
-        C3["帧: 响应1"]
-        C4["帧: 请求3"]
-        C5["帧: 响应2"]
-        C6["帧: 响应3"]
-        C1 --- C2 --- C3 --- C4 --- C5 --- C6
+        A1["请求1"] --> B1["响应1"] --> A2["请求2"] --> B2["响应2"] --> A3["请求3"] --> B3["响应3"]
     end
 ```
 
@@ -574,27 +565,25 @@ message UserResponse {
 #### 四种通信模式
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 graph TB
-    subgraph "一元RPC（Unary）"
-        direction LR
-        A1["客户端"] -->|1个请求| B1["服务端"]
-        B1 -->|1个响应| A1
+    subgraph U["一元 RPC（Unary）"]
+        direction TB
+        A1["客户端"] -->|1 个请求| B1["服务端"]
+        B1 -->|1 个响应| A1
     end
-    
-    subgraph "服务端流（Server Streaming）"
-        direction LR
-        A2["客户端"] -->|1个请求| B2["服务端"]
+    subgraph SS["服务端流（Server Streaming）"]
+        direction TB
+        A2["客户端"] -->|1 个请求| B2["服务端"]
         B2 -->|多个响应（流）| A2
     end
-    
-    subgraph "客户端流（Client Streaming）"
-        direction LR
+    subgraph CS["客户端流（Client Streaming）"]
+        direction TB
         A3["客户端"] -->|多个请求（流）| B3["服务端"]
-        B3 -->|1个响应| A3
+        B3 -->|1 个响应| A3
     end
-    
-    subgraph "双向流（Bidirectional Streaming）"
-        direction LR
+    subgraph BI["双向流（Bidirectional Streaming）"]
+        direction TB
         A4["客户端"] -->|多个请求（流）| B4["服务端"]
         B4 -->|多个响应（流）| A4
     end

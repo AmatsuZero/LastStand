@@ -20,52 +20,15 @@ categories = ["iOS开发", "源码分析"]
 很多人以为 CocoaPods 就是一个 Ruby 项目，其实官方仓库 `CocoaPods/CocoaPods` 只是入口，真正的能力被拆成 15 个独立 gem，每个 gem 只做一件事。用 `gem dependency cocoapods` 会看到这样的依赖拓扑：
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 graph TB
-    subgraph "入口"
-        A["bin/pod<br/>(CocoaPods gem)"]
-    end
-
-    subgraph "命令行框架"
-        B["CLAide<br/>Command/Arg/Option DSL"]
-    end
-
-    subgraph "领域模型"
-        C["Core<br/>Podfile/Podspec/Source/Lockfile"]
-    end
-
-    subgraph "依赖求解"
-        D["Molinillo<br/>回溯式 SAT 求解器"]
-    end
-
-    subgraph "下载"
-        E["cocoapods-downloader<br/>Git/HTTP/SVN/Hg/SCP"]
-    end
-
-    subgraph "Xcode 工程读写"
-        F["Xcodeproj<br/>pbxproj/xcconfig/workspace"]
-        G["Nanaimo<br/>ASCII plist 解析"]
-    end
-
-    subgraph "插件与子命令"
-        H["cocoapods-plugins"]
-        I["cocoapods-trunk<br/>cocoapods-search<br/>cocoapods-try<br/>cocoapods-deintegrate"]
-    end
-
-    subgraph "辅助"
-        J["cork<br/>彩色输出"]
-        K["nap<br/>轻量 HTTP 客户端"]
-    end
-
-    A --> B
-    A --> C
-    A --> D
-    A --> E
-    A --> F
-    F --> G
-    A -.加载.-> H
-    H -.调用.-> I
-    A --> J
-    I --> K
+    A["入口<br/>bin/pod"] --> B["命令框架<br/>CLAide：命令与参数 DSL"]
+    B --> C["领域模型<br/>Core：Podfile / Podspec"]
+    C --> D["依赖求解<br/>Molinillo 回溯式 SAT"]
+    D --> E["下载<br/>downloader：Git / HTTP"]
+    E --> F["工程读写<br/>Xcodeproj + Nanaimo"]
+    B -.加载.-> H["插件与子命令<br/>plugins / trunk / search"]
+    H -.调用.-> K["辅助<br/>cork 彩色输出、nap HTTP"]
 ```
 
 各 gem 的一句话职责：
@@ -149,72 +112,82 @@ CocoaPods/lib/cocoapods/
 
 这是本系列的主线示例。先给出时序图，再逐阶段拆解。
 
+**上半段：命令入口、prepare 与依赖解析**
+
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant U as User Shell
     participant P as bin/pod
     participant CL as CLAide::Command
-    participant CI as Command::Install
     participant I as Installer
     participant A as Analyzer
     participant R as Resolver + Molinillo
-    participant D as PodSourceInstaller<br/>+ Downloader
-    participant X as Xcode::PodsProjectGenerator
-    participant UP as UserProjectIntegrator
 
     U->>P: pod install --repo-update
-    P->>P: 校验编码/UTF-8/Ruby 版本
+    P->>P: 校验编码、UTF-8、Ruby 版本
     P->>CL: Pod::Command.run(ARGV)
     CL->>CL: load_plugins + parse + validate
-    CL->>CI: Command::Install#run
-    CI->>I: Installer.new(sandbox, podfile, lockfile)
-    CI->>I: installer.install!
+    CL->>CL: 进入 Command::Install#run
+    CL->>I: Installer.new(sandbox, podfile, lockfile)
+    CL->>I: installer.install!
 
     Note over I: 阶段 1：prepare
-    I->>I: deintegrate_if_different_major_version
+    I->>I: deintegrate（大版本不一致时）
     I->>I: sandbox.prepare
     I->>I: run_plugins_pre_install_hooks
 
     Note over I,A: 阶段 2：resolve_dependencies
-    I->>A: analyzer.update_repositories  (--repo-update 生效)
+    I->>A: update_repositories（--repo-update）
     A->>A: 遍历 sources，git fetch / CDN 增量同步
     I->>A: analyzer.analyze
     A->>A: validate_podfile!
-    A->>A: generate_podfile_state (对比 Lockfile)
-    A->>A: fetch_external_sources (:path/:git/:podspec)
-    A->>A: generate_version_locking_dependencies
+    A->>A: 对比 Lockfile 生成状态
+    A->>A: fetch_external_sources（:path/:git）
     A->>R: Resolver#resolve(deps, locked)
     R->>R: Molinillo 回溯求解 → DependencyGraph
     R-->>A: resolver_specs_by_target
     A->>A: generate_targets → AggregateTarget / PodTarget
-    A->>A: generate_sandbox_state (added/changed/deleted)
     A-->>I: AnalysisResult
+```
+
+**下半段：下载、生成 Pods 工程与集成用户工程**
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant I as Installer
+    participant D as PodSourceInstaller<br/>+ Downloader
+    participant X as PodsProjectGenerator
+    participant UP as UserProjectIntegrator
+    participant U as User Shell
 
     Note over I,D: 阶段 3：download_dependencies
     I->>D: install_pod_sources（可并发）
     D->>D: Downloader::Cache.download_pod
-    D->>D: git/http/... 下载 + rsync 到 Pods/&lt;name&gt;
+    D->>D: git / http 下载 + rsync 到 Pods/包名
     I->>I: run_podfile_pre_install_hooks
 
     Note over I: 阶段 4：validate_targets
     I->>I: TargetValidator#validate!
 
     Note over I,X: 阶段 5：generate_pods_project
-    I->>I: analyze_project_cache (增量安装)
+    I->>I: analyze_project_cache（增量安装）
     I->>X: SinglePodsProjectGenerator#generate!
     X->>X: 生成 Pods.xcodeproj / xcconfig / modulemap / dummy.m
-    X->>X: PodsProjectWriter.write! (含 podfile post_install hook)
+    X->>X: PodsProjectWriter.write!（含 post_install）
 
     Note over I,UP: 阶段 6：integrate_user_project
     I->>UP: UserProjectIntegrator#integrate!
-    UP->>UP: create_workspace (.xcworkspace)
-    UP->>UP: TargetIntegrator#integrate! (xcconfig/frameworks/scripts)
+    UP->>UP: create_workspace（.xcworkspace）
+    UP->>UP: TargetIntegrator#integrate!（xcconfig / frameworks / scripts）
 
     Note over I: 阶段 7：write_lockfiles + post_install
-    I->>I: write Podfile.lock + Pods/Manifest.lock
+    I->>I: 写 Podfile.lock、Pods/Manifest.lock
     I->>I: run_plugins_post_install_hooks
-    I-->>U: "Pod installation complete!"
+    I-->>U: Pod installation complete!
 ```
 
 对应到 `Installer#install!` 这个方法，它几乎是整个流程的"目录索引"：

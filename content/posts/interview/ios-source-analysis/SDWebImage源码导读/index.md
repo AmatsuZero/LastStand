@@ -87,46 +87,55 @@ SDWebImage/
 
 一次 `sd_setImageWithURL:` 的完整流程跨越了所有核心模块：
 
+**入口与缓存查询**
+
+
 ```mermaid
 sequenceDiagram
-    participant V as UIImageView.sd_setImageWithURL
+    participant V as UIImageView
     participant U as UIView+WebCache
+    participant M as SDWebImageManager
+    participant C as SDImageCache
+
+    V->>U: sd_setImageWithURL
+    U->>U: 取消旧任务、设 placeholder
+    U->>M: loadImageWithURL:options:context:
+    M->>M: 检查 failedURLs 黑名单
+    M->>C: queryImageForKey（目标 key）
+    C->>C: 查内存缓存
+    C->>C: 查磁盘缓存
+    C-->>M: 返回 image + data
+    M-->>U: completionHandler
+    U->>V: setImage + 过渡动画
+```
+
+**下载、解码与回填**
+
+
+```mermaid
+sequenceDiagram
     participant M as SDWebImageManager
     participant C as SDImageCache
     participant D as SDWebImageDownloader
     participant O as DownloaderOperation
-    participant Co as SDImageCodersManager
+    participant Co as CodersManager
 
-    V->>U: sd_internalSetImageWithURL
-    U->>U: 取消旧任务<br/>设置 placeholder
-    U->>M: loadImageWithURL:options:context:
-    M->>M: 检查 failedURLs 黑名单
-    M->>C: queryImageForKey (目标 key)
-    C->>C: 查内存缓存
-    C->>C: 查磁盘缓存
-    alt 缓存命中
-        C-->>M: 返回 image + data
-        M-->>U: completionHandler
-    else 缓存未命中, 带 Transformer
-        M->>C: queryImageForKey (原图 key)
-        alt 原图命中
-            M->>M: 执行 transform
-            M->>C: 存 transformed image
-            M-->>U: completionHandler
-        else 原图未命中
-            M->>D: requestImageWithURL
-            D->>O: 创建或复用 Operation
-            O->>O: URLSession dataTask
-            O->>Co: decodedImageWithData
-            Co-->>O: UIImage
-            O-->>D: image + data
-            D-->>M: downloadedImage
-            M->>M: transform (可选)
-            M->>C: 存原图 + 目标图
-            M-->>U: completionHandler
-        end
+    Note over M: 缓存未命中
+    M->>C: queryImageForKey（原图 key）
+    alt 原图命中
+        M->>M: 执行 transform
+        M->>C: 存 transformed image
+    else 原图也未命中
+        M->>D: requestImageWithURL
+        D->>O: 创建或复用 Operation
+        O->>O: URLSession dataTask
+        O->>Co: decodedImageWithData
+        Co-->>O: UIImage
+        O-->>D: image + data
+        D-->>M: downloadedImage
+        M->>M: transform（可选）
+        M->>C: 存原图 + 目标图
     end
-    U->>V: setImage + 过渡动画
 ```
 
 整个流程在 `SDWebImageManager.m` 的头部注释中被精炼地概括为：

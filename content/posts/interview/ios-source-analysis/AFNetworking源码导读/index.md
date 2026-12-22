@@ -85,6 +85,9 @@ UIKit+AFNetworking/                     # iOS/tvOS 专用扩展
 
 先把最常见的 `[manager GET:@"/api/user" parameters:@{@"id":@1} headers:nil progress:nil success:^(...) {...} failure:^(...) {...}]` 拆成时序图，后面每一节都围绕这张图展开：
 
+**请求发起**
+
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -93,32 +96,44 @@ sequenceDiagram
     participant RS as AFHTTPRequestSerializer
     participant M as AFURLSessionManager
     participant S as NSURLSession
-    participant D as AFURLSessionManagerTaskDelegate
-    participant RD as AFHTTPResponseSerializer
+    participant D as TaskDelegate
 
-    U->>H: GET: parameters: success: failure:
+    U->>H: GET:parameters:success:failure:
     H->>H: dataTaskWithHTTPMethod:@"GET"
     H->>RS: requestWithMethod:URLString:parameters:error:
-    RS->>RS: 拼接 URL query / 设置默认 header / User-Agent
+    RS->>RS: 拼 URL query、默认 header、User-Agent
     RS-->>H: NSMutableURLRequest
-    H->>M: dataTaskWithRequest:uploadProgress:downloadProgress:completionHandler:
+    H->>M: dataTaskWithRequest:...
     M->>S: [session dataTaskWithRequest:]
     S-->>M: NSURLSessionDataTask
-    M->>D: [AFURLSessionManagerTaskDelegate initWithTask:]
-    M->>M: mutableTaskDelegatesKeyedByTaskIdentifier[taskId] = delegate
+    M->>D: initWithTask:
+    M->>M: taskDelegates[taskId] = delegate
     M-->>H: task
     H-->>U: [task resume]
+```
 
-    Note over S,M: 网络回包阶段 (delegate callback)
+**回包与序列化**
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as NSURLSession
+    participant M as AFURLSessionManager
+    participant D as TaskDelegate
+    participant RD as ResponseSerializer
+    participant U as 用户代码
+
+    Note over S,M: 网络回包（delegate 回调）
     S->>M: URLSession:dataTask:didReceiveData:
-    M->>D: 转发到 delegate, [mutableData appendData:]
+    M->>D: 转发并 appendData:
     S->>M: URLSession:task:didCompleteWithError:
-    M->>D: 转发到 delegate
-    D->>D: 抛到 processing_queue (并发队列)
+    M->>D: 转发
+    D->>D: 抛到 processing_queue
     D->>RD: responseObjectForResponse:data:error:
-    RD->>RD: 校验状态码/Content-Type + JSON 反序列化
+    RD->>RD: 校验状态码、Content-Type，JSON 反序列化
     RD-->>D: id responseObject
-    D->>D: dispatch_group_async 到 completionQueue (默认主队列)
+    D->>D: dispatch_group_async 到 completionQueue
     D-->>U: success(task, responseObject) / failure(task, error)
 ```
 

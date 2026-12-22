@@ -17,37 +17,21 @@ categories = ["iOS开发", "源码分析"]
 先把本文要走的流程重新放一遍，让你带着地图读代码：
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TB
-    A[AnalysisResult] --> B[download_dependencies]
-    B -->|per pod| B1[PodSourceDownloader]
-    B1 -->|命中| C1[Downloader::Cache]
-    B1 -->|未命中| C2[cocoapods-downloader<br/>Git/HTTP/SVN/...]
-    C2 --> C3[rsync → Pods/&lt;name&gt;/]
-    B -->|per pod| B2[PodSourceInstaller]
-    B2 --> B3[PodSourcePreparer<br/>prepare_command]
-    B2 --> B4[PodDirCleaner<br/>按 spec.source_files 裁剪]
-
-    B --> D[validate_targets<br/>TargetValidator#validate!]
-
-    D --> E[generate_pods_project]
-    E --> E1[ProjectCacheAnalyzer<br/>增量识别要重生成的 target]
-    E --> E2[SinglePodsProjectGenerator#generate!]
-    E2 --> E21[FileReferencesInstaller]
-    E2 --> E22[PodTargetInstaller]
-    E2 --> E23[AggregateTargetInstaller]
-    E2 --> E24[xcconfig / modulemap / umbrella / info.plist / dummy.m]
-    E --> E3[PodsProjectWriter#write!<br/>写盘前触发 Podfile post_install]
-
-    E --> F[integrate_user_project]
-    F --> F1[create_workspace<br/>写 .xcworkspace]
-    F --> F2[deintegrate_removed_targets]
-    F --> F3[TargetIntegrator#integrate!<br/>xcconfig / frameworks / scripts]
-
-    F --> G[write_lockfiles]
-    G --> G1[Podfile.lock]
-    G --> G2[Pods/Manifest.lock]
-
-    G --> H[perform_post_install_actions<br/>plugin post_install hook]
+  A[AnalysisResult] --> B[download_dependencies 逐个 pod]
+  B --> B1[PodSourceDownloader<br/>· 命中 Cache<br/>· 未命中：downloader 下载<br/>· rsync 到 Pods/ 包名]
+  B --> B2[PodSourceInstaller<br/>· prepare：prepare_command<br/>· Cleaner：按 source_files]
+  B --> B3[validate_targets<br/>TargetValidator#validate!]
+  B3 --> C[generate_pods_project<br/>· ProjectCacheAnalyzer 增量识别<br/>· SinglePodsProjectGenerator 生成<br/>· FileReferencesInstaller / TargetInstaller<br/>· PodTargetIntegrator 加 sources]
+  C --> D[PodsProjectWriter#write!<br/>写盘前触发 Podfile post_install]
+  C --> E[Integrate_user_project]
+  E --> E2[deintegrate_removed_targets]
+  E --> E3[TargetIntegrator#integrate!<br/>xcconfig / frameworks / scripts]
+  E --> E4[write_lockfiles]
+  E4 --> F1[Podfile.lock]
+  E4 --> F2[Pods/Manifest.lock]
+  E4 --> F3[perform_post_install_actions<br/>plugin post_install hook]
 ```
 
 对应的 `Installer#install!` 片段：

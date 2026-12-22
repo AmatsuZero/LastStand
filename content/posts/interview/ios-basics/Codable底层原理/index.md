@@ -23,25 +23,19 @@ categories = ["iOS开发", "面试"]
 - **格式实现层**：Foundation 或第三方提供具体 `Encoder` / `Decoder`，负责把容器操作落到 JSON、Plist、BSON 等格式上
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart TB
     subgraph L1[用户类型层]
         A[struct / class / enum<br/>声明遵循 Codable]
     end
-
     subgraph L2[标准库与编译器层]
-        B[Encodable / Decodable<br/>协议要求]
-        C["编译器合成<br/>encode(to:) / init(from:)"]
-        D[Encoder / Decoder<br/>容器协议]
-        B --> C
-        C --> D
+        direction TB
+        B[Encodable / Decodable<br/>协议要求] --> C["编译器合成<br/>encode(to:) / init(from:)"] --> D[Encoder / Decoder<br/>容器协议]
     end
-
     subgraph L3[格式实现层]
-        E[JSONEncoder / JSONDecoder<br/>PropertyListEncoder / 第三方实现]
-        F[Data / 字符串 / 其他格式]
-        E --> F
+        direction TB
+        E[JSONEncoder / JSONDecoder<br/>PropertyList / 第三方] --> F[Data / 字符串 / 其他格式]
     end
-
     A -->|conforms to| B
     D -->|由具体类型实现| E
 ```

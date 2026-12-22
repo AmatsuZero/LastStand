@@ -62,22 +62,18 @@ Swift 宏是一系列提案累积的结果，主要节点：
 Swift 宏从语法形式上分两类：**独立宏（Freestanding）** 和 **附加宏（Attached）**。
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 graph TB
     MACRO["Swift 宏"]
+    MACRO --> FS["独立宏 #xxx"]
+    MACRO --> AT["附加宏 @xxx"]
 
-    MACRO --> FS["独立宏<br/>#xxx"]
-    MACRO --> AT["附加宏<br/>@xxx"]
+    FS --> F1["Expression<br/>生成表达式<br/>#stringify #URL #expect"]
+    FS --> F2["Declaration<br/>生成顶层声明<br/>#Preview #warning"]
 
-    FS --> FS_EXPR["Expression<br/>生成表达式<br/>#stringify #URL #expect"]
-    FS --> FS_DECL["Declaration<br/>生成顶层声明<br/>#Preview #warning"]
-
-    AT --> AT_PEER["peer<br/>同级声明<br/>@AddCompletionHandler"]
-    AT --> AT_MEM["member<br/>新增成员<br/>@CodableKey"]
-    AT --> AT_ACC["accessor<br/>属性访问器<br/>@Observable"]
-    AT --> AT_MA["memberAttribute<br/>给成员加属性<br/>@Observable 给属性加 @ObservationTracked"]
-    AT --> AT_EXT["extension<br/>添加协议遵循 / extension<br/>@Codable"]
-    AT --> AT_BODY["body<br/>生成/替换函数体<br/>@Traced @Test"]
-    AT --> AT_PRE["preamble<br/>在函数体开头插入代码<br/>@Logged"]
+    AT --> A1["peer / member<br/>同级声明、新增成员<br/>@AddCompletionHandler"]
+    AT --> A2["accessor / memberAttr<br/>访问器、成员属性<br/>@Observable"]
+    AT --> A3["extension / body<br/>加协议、生成函数体<br/>@Codable @Traced"]
 ```
 
 ### 2.1 独立宏（Freestanding）

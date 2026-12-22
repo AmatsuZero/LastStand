@@ -15,54 +15,13 @@ Alamofire 是 Swift 社区最广泛使用的 HTTP 网络库，由 Alamofire Soft
 Alamofire 采用**中央调度 + 状态机 + 协议导向**的设计，核心角色分工清晰：
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 graph TB
-    subgraph "入口层"
-        AF["AF<br/>(Session.default)"]
-    end
-
-    subgraph "调度层"
-        S["Session<br/>统一调度器"]
-        SD["SessionDelegate<br/>URLSession 桥接"]
-    end
-
-    subgraph "请求层"
-        R["Request (基类)<br/>状态机 + 生命周期"]
-        DR["DataRequest"]
-        DLR["DownloadRequest"]
-        UR["UploadRequest"]
-        DSR["DataStreamRequest"]
-        WSR["WebSocketRequest"]
-    end
-
-    subgraph "拦截层"
-        RA["RequestAdapter<br/>请求改写"]
-        RR["RequestRetrier<br/>失败重试"]
-        RI["RequestInterceptor<br/>= Adapter + Retrier"]
-    end
-
-    subgraph "服务层"
-        RS["ResponseSerializer<br/>响应序列化"]
-        STE["ServerTrustEvaluating<br/>证书/公钥校验"]
-        EM["EventMonitor<br/>事件监控"]
-        MP["MultipartFormData<br/>表单编码"]
-    end
-
-    subgraph "系统层"
-        US["URLSession / URLSessionTask"]
-    end
-
-    AF --> S
-    S --> SD
-    S -->|创建| R
-    R --> DR & DLR & UR & DSR & WSR
-    S -.使用.-> RI
-    RI -.= .-> RA & RR
-    R -.序列化.-> RS
-    SD -.校验.-> STE
-    S -.通知.-> EM
-    UR -.构建.-> MP
-    SD <-->|delegate| US
-    R -->|执行| US
+    AF["入口层<br/>AF（Session.default）"] --> S["调度层<br/>Session 统一调度<br/>SessionDelegate 桥接"]
+    S --> R["请求层<br/>Request 基类（状态机）<br/>Data / Download / UploadRequest<br/>DataStream / WebSocket"]
+    R --> RI["拦截层<br/>RequestAdapter 改写请求<br/>RequestRetrier 失败重试<br/>Interceptor = 两者相加"]
+    RI --> RS["服务层<br/>ResponseSerializer 响应序列化<br/>ServerTrustEvaluating 证书校验<br/>EventMonitor 事件监控<br/>MultipartFormData 表单编码"]
+    RS --> US["系统层<br/>URLSession / URLSessionTask"]
 ```
 
 **源码目录（`Source/`，总计约 17000 行纯 Swift 代码）：**

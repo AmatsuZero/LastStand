@@ -33,19 +33,22 @@ aliases: ["/posts/gitlab-sast-arm64-runner/"]
 所以**根因是跨架构执行链路失败，而不是普通 OOM**。不能仅凭 engine was killed 断言内存不足，也不能把 allocation 里的 free space 理解成磁盘空间不足。对照验证：同一批输入在原生 ARM64 分析器 + 引擎上，2 CPU / 1536 MiB 限制下 exit=0、OOMKilled=false，产生稳定一致的 111 条发现。
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TD
+  subgraph good[修复后]
+    direction TB
+    B1[Mac Studio ARM64] --> B2[Linux ARM64 Docker Runner 13]
+    B2 --> B3[原生 ARM64 分析器<br/>+ Semgrep 引擎]
+    B3 --> B4[规则扫描 + 报告转换]
+    B4 --> B5[gl-sast-report.json 上传]
+    B5 --> Y[GitLab 解析成功]
+  end
   subgraph bad[修复前]
+    direction TB
     A1[Mac Studio ARM64] --> A2[Linux ARM64 Docker]
     A2 --> A3[AMD64 分析器/引擎]
     A3 --> A4[Rosetta 转译]
     A4 --> X[引擎异常退出 扫描失败]
-  end
-  subgraph good[修复后]
-    B1[Mac Studio ARM64] --> B2[Linux ARM64 Docker Runner 13]
-    B2 --> B3[原生 ARM64 分析器 + Semgrep 引擎]
-    B3 --> B4[规则扫描 + 报告转换]
-    B4 --> B5[gl-sast-report.json 上传]
-    B5 --> Y[GitLab 解析成功]
   end
 ```
 

@@ -838,7 +838,7 @@ TRTC / camera frame callback
 
 但直播和连麦场景通常要让远端也看到美颜后的画面，因此更推荐把处理后的 frame 送回 TRTC 自定义采集链路，而不是只在本地 view 上画。
 
-## 补充方案：sharedTexture + VideoFrame + video / Canvas
+## 补充方案：sharedTexture / VideoFrame / Canvas
 
 如果项目方坚持不使用原生 view，而是希望继续在 Electron 里做 Canvas、WebGPU 或 `<video>` 渲染，那么可以把这套方案作为性能最优的补充路线，而不是主推荐路线。
 
@@ -1121,19 +1121,9 @@ flowchart LR
 ```
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TB
-    A[原生 view / TXView] --> A1[最低延迟]
-    A --> A2[最少拷贝]
-    A --> A3[适合纯显示]
-    A --> A4[特效和 DOM 混排弱]
-
-    B["sharedTexture + VideoFrame + video"] --> B1[接近零拷贝]
-    B --> B2[性能很高]
-    B --> B3[保留浏览器视频管线]
-    B --> B4[依赖 experimental API]
-
-    C[Canvas / WebGL / WebGPU] --> C1[可做自定义 shader]
-    C --> C2[与 DOM 更灵活混排]
-    C --> C3[通常有额外上传/绘制开销]
-    C --> C4[复杂度最高]
+    A["原生 view / TXView<br/>· 最低延迟<br/>· 最少拷贝<br/>· 适合纯显示<br/>· 特效与 DOM 混排弱"]
+    B["sharedTexture / VideoFrame<br/>· 接近零拷贝<br/>· 性能很高<br/>· 保留浏览器视频管线<br/>· 依赖 experimental API"]
+    C["Canvas / WebGL<br/>· 可写自定义 shader<br/>· 与 DOM 混排灵活<br/>· 有额外上传/绘制开销<br/>· 复杂度最高"]
 ```

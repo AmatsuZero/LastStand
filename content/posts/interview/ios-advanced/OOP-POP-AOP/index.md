@@ -838,33 +838,12 @@ extension UIViewController {
 
 ```mermaid
 flowchart TB
-    subgraph 注意事项["⚠️ AOP使用注意事项"]
-        direction TB
-        A["1️⃣ 线程安全"]
-        B["2️⃣ 调用原始实现"]
-        C["3️⃣ 继承问题"]
-        D["4️⃣ 命名冲突"]
-        E["5️⃣ 调试困难"]
-        F["6️⃣ Swift限制"]
-    end
-    
-    A --> A1["Method Swizzling应在+load方法中执行（而非+initialize）"]
-    A --> A2["使用dispatch_once确保只执行一次"]
-    
-    B --> B1["交换后调用'新方法'实际是调用原始实现"]
-    B --> B2["忘记调用会导致原始逻辑丢失"]
-    
-    C --> C1["先尝试class_addMethod再exchange"]
-    C --> C2["避免交换父类方法"]
-    
-    D --> D1["Swizzle方法使用唯一前缀"]
-    D --> D2["避免多个Category交换同一方法"]
-    
-    E --> E1["调用栈可能混乱"]
-    E --> E2["建议添加充分的日志"]
-    
-    F --> F1["只能Hook @objc标记的方法"]
-    F --> F2["纯Swift类型不支持"]
+    R["AOP 使用注意事项"] --> A["1 线程安全<br/>+load 中执行<br/>dispatch_once 只跑一次"]
+    R --> B["2 调用原始实现<br/>exchange 后调原实现<br/>漏调会丢逻辑"]
+    R --> C["3 继承问题<br/>先 addMethod 再交换<br/>不交换父类方法"]
+    R --> D["4 命名冲突<br/>方法加唯一前缀<br/>别多 Category 抢同一方法"]
+    R --> E["5 调试困难<br/>调用栈会变乱<br/>补足日志"]
+    R --> F["6 Swift 限制<br/>只能 Hook @objc<br/>纯 Swift 不支持"]
 ```
 
 > 💡 关于为什么要在 `+load` 而非 `+initialize` 中执行 Swizzling，请参考 [+load与+initialize的区别]({{< relref "/posts/interview/ios-basics/load与initialize的区别" >}})。简单来说：`+load` 在类加载时立即调用，确保 Swizzling 在任何方法调用之前完成；而 `+initialize` 是懒加载的，可能导致 Swizzling 时机不确定。

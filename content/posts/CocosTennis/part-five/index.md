@@ -1487,52 +1487,45 @@ private func cleanUp() {
 sequenceDiagram
     autonumber
     participant App as SwiftUI 视图
-    participant Brk as QS3DCourtEventBroker
-    participant VC as QS3DCourtViewController
+    participant Brk as EventBroker
+    participant VC as QS3DCourtVC
     participant Eng as cocos-engine
-    participant Cocos as MagicDanmaku 业务脚本
+    participant Cocos as 业务脚本
 
-    Note over App,Cocos: ① 初始化阶段
-
-    App->>App: @StateObject 与 EnvironmentObject 注入
+    Note over App,Cocos: ① 初始化
+    App->>App: 注入 @StateObject
     App->>VC: makeUIViewController(params)
-    VC->>Brk: bind(to:) 双向引用与配置同步
+    VC->>Brk: bind(to:) 双向引用
     VC->>Eng: CocosCreator.create(view, SceneConfig)
-    Eng->>Cocos: SceneManager.load(name, bundle, paramsJSON)
+    Eng->>Cocos: SceneManager.load(name, bundle, params)
 
-    Note over App,Cocos: ② 场景加载回调（4 阶段代理）
-
+    Note over App,Cocos: ② 场景加载回调
     Eng-->>VC: willLoadScene
     Eng-->>VC: sceneLoadProgress(finished, total)
     VC-->>Brk: loadingStatus = loading(progress)
-    Brk-->>App: loadingStatus 推动 progress bar
+    Brk-->>App: 刷新 progress bar
     Eng-->>VC: didLoadScene
-    VC->>VC: isSceneHasBeenLoaded = true，setupPerfTimer
-    VC-->>Brk: viewController(sceneLoadedWithError nil)
+    VC->>VC: isSceneHasBeenLoaded = true
+    VC-->>Brk: viewController(sceneLoadedWithError: nil)
     Brk-->>App: loadingStatus = .completed
 
     Note over App,Cocos: ③ 首帧渲染完成
+    Cocos-->>Eng: triggerEvent(onFirstFrameRendered)
+    Eng-->>VC: onReceiveEvent(onFirstFrameRendered)
+    VC-->>Brk: receivedEvent, isLoadCompleted = true
 
-    Cocos-->>Eng: jsb.triggerEvent("onFirstFrameRendered", ...)
-    Eng-->>VC: onReceiveEvent("onFirstFrameRendered", params)
-    VC-->>Brk: receivedEvent，isLoadCompleted = true
-    Note over App,Cocos: 此后 onScriptMessage / onRoundStart / loadingStart 双向自由通信
-
-    Note over App,Cocos: ④ 运行期典型调用：业务推数据到 Cocos
-
+    Note over App,Cocos: ④ 运行期：业务推数据
     App->>Brk: dispatch(.onScriptMessage, params)
     Brk->>VC: dispatchEvent("onScriptMessage", arg)
-    VC->>Eng: jsb.dispatchEvent(toScript, jsonString)
+    VC->>Eng: jsb.dispatchEvent(toScript, json)
     Eng->>Cocos: DataManager.receiveRawData()
 
-    Note over App,Cocos: ⑤ 关闭阶段
-
+    Note over App,Cocos: ⑤ 关闭
     App->>App: onDisappear
-    Brk->>VC: viewWillDisappear，pauseRenderView
-    Brk->>VC: dismantle，vc.delegate = nil
+    Brk->>VC: pauseRenderView
+    Brk->>VC: dismantle，delegate = nil
     VC->>VC: deinit，cleanUp()
-    VC->>Eng: removeScriptEventListener N 次
-    VC->>Eng: pause 与 close
+    VC->>Eng: removeScriptEventListener / pause / close
 ```
 
 ### 4.8 `MagicDanmakuViewController`：弹幕场景的特化

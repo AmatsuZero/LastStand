@@ -254,23 +254,19 @@ Skia 是 Google 2005 年起的 2D 图形库，也是 Chrome 的渲染底座。�
 
 ```mermaid
 graph TB
-    subgraph COMPILE ["构建期（Ahead-of-Time）"]
-        GLSL["GLSL 源码"]
-        IMPELLERC["impellerc<br/>着色器编译器"]
-        SPIRV["SPIR-V / MSL / GLSL ES"]
-        PACK["打包进 App"]
-    end
-
     subgraph RUNTIME ["运行时"]
-        ENTITY["Entity<br/>（几何 + 材质）"]
-        TESS["Tessellator<br/>路径三角化"]
-        REORDER["Pass Reorder<br/>减少状态切换"]
-        BATCH["Batcher<br/>同材质合批"]
-        CMD["CommandBuffer → Metal/Vulkan"]
+        direction TB
+        ENTITY["Entity<br/>（几何 + 材质）"] --> TESS["Tessellator<br/>路径三角化"]
+        TESS --> REORDER["Pass Reorder<br/>减少状态切换"]
+        REORDER --> BATCH["Batcher<br/>同材质合批"]
+        BATCH --> CMD["CommandBuffer → GPU"]
     end
-
-    GLSL --> IMPELLERC --> SPIRV --> PACK
-    ENTITY --> TESS --> REORDER --> BATCH --> CMD
+    subgraph COMPILE ["构建期（Ahead-of-Time）"]
+        direction TB
+        GLSL["GLSL 源码"] --> IMPELLERC["impellerc<br/>着色器编译器"]
+        IMPELLERC --> SPIRV["SPIR-V / MSL / GLSL ES"]
+        SPIRV --> PACK["打包进 App"]
+    end
 ```
 
 核心创新：

@@ -305,20 +305,9 @@ Swift 5.9+ 引入的宏系统会触发 swift-frontend 额外启动宏插件进�
 ## 可落地的优化清单
 
 ```mermaid
-flowchart TD
-    A[Swift 代码优化] --> B[代码层]
-    A --> C[配置层]
-
-    B --> B1[显式类型标注]
-    B --> B2[拆分长表达式]
-    B --> B3[默认 final / private]
-    B --> B4[减少 @objc public]
-    B --> B5[some 替代 any]
-
-    C --> C1[DEBUG: wholemodule + -Onone]
-    C --> C2[warn-long-expression 告警]
-    C --> C3[谨慎开 CMO]
-    C --> C4[拆大 module]
+flowchart TB
+    A["Swift 代码优化"] --> B["代码层<br/>· 显式类型标注<br/>· 拆分长表达式<br/>· 默认 final / private<br/>· 减少 @objc public<br/>· some 替代 any"]
+    A --> C["配置层<br/>· DEBUG 用 wholemodule<br/>· 长表达式告警<br/>· 谨慎开 CMO<br/>· 拆大 module"]
 ```
 
 Swift 源码层的微观优化很多不是为了"编译更快"，而是为了"避免编译更慢"。一个没加类型标注的字典字面量可能消耗数秒的 Sema，而加一行类型就回到毫秒级。把它作为 code review checklist 比事后补救高效得多。

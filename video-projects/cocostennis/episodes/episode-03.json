@@ -39,13 +39,13 @@
           "path": "part-five/index.md",
           "heading": "2.0 资源拆包 + 分阶段加载（方案演进）",
           "claimText": "把球员/动画/音频/观众拆成 4 个独立子包（`tennis-player`、`tennis-animation`、`tennis-audio`、`tennis-audience`）；",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         },
         {
           "path": "part-five/index.md",
           "heading": "2.0 资源拆包 + 分阶段加载（方案演进）",
           "claimText": "按线上统计口径，拆包 + 分阶段加载把首屏加载从 **1.5s 降到 500ms**，约 **67%** 提升。",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         }
       ],
       "durationMs": 60000
@@ -86,13 +86,13 @@
           "path": "part-five/index.md",
           "heading": "2.1 数据流：DataManager → ScenePlayer → GameController",
           "claimText": "进 Cocos 之前先经过 Native 容器，再通过 JSBridge 传给 `DataManager.receiveRawData()`。",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         },
         {
           "path": "part-five/index.md",
           "heading": "2.1 数据流：DataManager → ScenePlayer → GameController",
           "claimText": "四路输入最终统一塞进一个 **按 `seq` 升序的队列**——`ROUND` 项和 `COMMAND` 项混排。",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         }
       ],
       "durationMs": 60000
@@ -133,13 +133,13 @@
           "path": "part-five/index.md",
           "heading": "2.2 GameController：状态机宿主 + 协调者",
           "claimText": "`GameController` 自己不写业务，它只做三件事：状态机管理、上下文数据访问、公共服务。",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         },
         {
           "path": "part-five/index.md",
           "heading": "2.3 Handler：每一步的真正业务执行者",
           "claimText": "Handler 里才会真的调 `QSPlayerController` 让球员跑、调 `QSBallTraceController` 让球飞。",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         }
       ],
       "durationMs": 60000
@@ -180,13 +180,13 @@
           "path": "part-five/index.md",
           "heading": "4.2 SwiftUI 容器：UIViewControllerRepresentable[^uiviewcontrollerrepresentable]",
           "claimText": "`UIViewControllerRepresentable`",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         },
         {
           "path": "part-five/index.md",
           "heading": "4.4 Broker 事件中枢：用 Combine 把 delegate 拉平成 Publisher[^publisher]",
           "claimText": "`QS3DCourtEventBroker` 同时实现 `QS3DCourtViewControllerDelegate` 和 `ObservableObject`——往上是 SwiftUI 友好的 `Publisher`，往下是传统的 OC delegate：",
-          "sourceSha256": "973ad8e70f93b35ab3b8330726a330993d8d2ff0c1921835c3b6af2b46c6acb8"
+          "sourceSha256": "27e75ed287a2fbc7167757c4ba9b311b1b5893bd9212675681a9fb70988047ca"
         }
       ],
       "durationMs": 60000

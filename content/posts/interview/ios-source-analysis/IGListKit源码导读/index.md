@@ -479,40 +479,51 @@ Proxy 通过 `NSProxy` 实现消息转发，根据方法签名决定由哪个目
 
 ### 5.1 完整调用链
 
+**发起更新与同一 RunLoop 内合并**
+
+
 ```mermaid
 sequenceDiagram
     participant VC as ViewController
     participant A as IGListAdapter
-    participant U as IGListAdapterUpdater
-    participant C as IGListUpdateCoalescer
-    participant T as IGListUpdateTransaction
-    participant D as IGListDiff
-    participant CV as UICollectionView
+    participant U as AdapterUpdater
+    participant C as UpdateCoalescer
 
     VC->>A: performUpdatesAnimated:completion:
     A->>A: _enterBatchUpdates
-    A->>A: 构建 sectionDataBlock (闭包)
-    A->>A: 构建 applySectionDataBlock (闭包)
+    A->>A: 构建 sectionDataBlock（闭包）
+    A->>A: 构建 applySectionDataBlock（闭包）
     A->>U: performUpdateWithCollectionViewBlock:...
     U->>U: transactionBuilder 记录更新
     U->>C: queueUpdateForView:
-    Note over C: 合并同一RunLoop中的多次更新
+    Note over C: 合并同一 RunLoop 的多次更新
     C->>U: performUpdateWithCoalescer:
-    U->>U: update
-    U->>U: transactionBuilder.buildWithConfig:...
+    U->>U: transactionBuilder.buildWithConfig:
+```
+
+**执行 Diff 并应用到 CollectionView**
+
+
+```mermaid
+sequenceDiagram
+    participant U as AdapterUpdater
+    participant T as UpdateTransaction
+    participant D as IGListDiff
+    participant CV as UICollectionView
+    participant A as IGListAdapter
+
     U->>T: begin
-    T->>T: 执行 sectionDataBlock 获取新数据
-    T->>D: IGListDiff(oldArray, newArray, option)
+    T->>T: 执行 sectionDataBlock 取新数据
+    T->>D: diff(oldArray, newArray, option)
     D-->>T: IGListIndexSetResult
     T->>T: 执行 applySectionDataBlock 更新映射
     T->>CV: performBatchUpdates
-    Note over CV: deleteItems / insertItems /<br/>reloadItems / moveItems
+    Note over CV: delete / insert / reload / move
     CV-->>T: completion
     T-->>U: completionBlock
-    U->>U: _queueUpdateIfNeeded (检查是否有新变更)
+    U->>U: _queueUpdateIfNeeded（检查新变更）
     U-->>A: outerCompletionBlock
     A->>A: _notifyDidUpdate / _exitBatchUpdates
-    A-->>VC: completion
 ```
 
 ### 5.2 Adapter层：构建数据闭包

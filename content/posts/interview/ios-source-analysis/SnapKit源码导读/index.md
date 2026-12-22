@@ -1142,53 +1142,58 @@ box.snp.makeConstraints { make in
 }
 ```
 
+**闭包执行期间：DSL 一路累积描述**
+
+
 ```mermaid
 sequenceDiagram
     participant U as User Code
-    participant V as UIView.snp
     participant VD as ConstraintViewDSL
     participant CM as ConstraintMaker
     participant D as ConstraintDescription
     participant E as ConstraintMakerExtendable
     participant R as ConstraintMakerRelatable
-    participant C as Constraint
-    participant NSLC as NSLayoutConstraint
 
-    U->>V: box.snp
-    V->>VD: ConstraintViewDSL(view: box)
+    U->>VD: box.snp → ConstraintViewDSL(view: box)
     U->>VD: makeConstraints { ... }
-    VD->>CM: ConstraintMaker(item: box)
-    CM->>CM: item.prepare()<br/>(translatesAuto... = false)
-    
+    VD->>CM: ConstraintMaker(item:)
+    CM->>CM: item.prepare()（关 autoresizing）
+
     Note over CM: 闭包开始执行
     U->>CM: make.width
-    CM->>D: 新建 ConstraintDescription(attrs: .width)
-    CM->>E: ConstraintMakerExtendable(desc)
-    
+    CM->>D: 新建 Description(attrs: .width)
+    CM->>E: Extendable(desc)
     U->>E: .height
-    E->>D: attributes += .height (现在是 [.width, .height])
-    E-->>E: return self
-    
+    E->>D: attributes += .height
     U->>R: .equalTo(50)
-    R->>R: relatedTo(50, .equal, ...)
-    R->>D: relation = .equal<br/>related = ConstraintItem(nil, .none)<br/>constant = 50
-    
+    R->>D: relation = .equal，constant = 50
     U->>CM: make.center
     CM->>D: 新建另一个 Description(attrs: .center)
     U->>R: .equalToSuperview()
-    R->>R: relatedTo(box.superview, .equal, ...)
-    R->>D: relation = .equal<br/>related = ConstraintItem(superview, .none)
-    
-    Note over CM: 闭包执行结束
+    R->>D: related = ConstraintItem(superview, .none)
+```
+
+**闭包结束后：把描述变成约束并激活**
+
+
+```mermaid
+sequenceDiagram
+    participant VD as ConstraintViewDSL
+    participant CM as ConstraintMaker
+    participant D as ConstraintDescription
+    participant C as Constraint
+    participant NSLC as NSLayoutConstraint
+    participant V as UIView
+
+    Note over VD: 闭包结束后
     VD->>CM: prepareConstraints 遍历 descriptions
-    CM->>D: lazy var constraint 访问
+    CM->>D: 访问 lazy var constraint
     D->>C: Constraint.init(from, to, relation, ...)
-    C->>C: 展开 attributes.layoutAttributes<br/>生成 LayoutConstraint 数组
-    C->>NSLC: (仍未激活)
-    
+    C->>C: 展开 attributes.layoutAttributes
+    C->>NSLC: 生成 LayoutConstraint 数组（未激活）
     VD->>C: activateIfNeeded(updatingExisting: false)
-    C->>NSLC: NSLayoutConstraint.activate(layoutConstraints)
-    C->>V: 关联对象 constraintsSet.add(self)
+    C->>NSLC: NSLayoutConstraint.activate(...)
+    C->>V: constraintsSet.add(self)
 ```
 
 用户看到的一行 `make.width.height.equalTo(50)`，底层其实经历了：

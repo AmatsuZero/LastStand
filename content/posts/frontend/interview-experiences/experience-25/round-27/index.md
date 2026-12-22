@@ -1318,18 +1318,18 @@ HTTPS不是直接在前端代码中实现或使用的，它主要是在**服务�
 
 ```mermaid
 graph TD
-    A[浏览器请求资源] --> B{是否存在强缓存？}
-    B -- 是 --> C[检查 Cache-Control/Expires]
-    C -- 未过期 --> D[直接使用本地缓存 (HTTP 200 From Cache)]
-    C -- 已过期 --> E{是否存在协商缓存标识？}
+    A[请求资源] --> B{有强缓存？}
+    B -- 是 --> C[查 Cache-Control]
+    C -- 未过期 --> D[直接用本地缓存<br/>200 From Cache]
+    C -- 已过期 --> E{有协商缓存标识？}
     B -- 否 --> E
-    E -- 是 --> F[携带 If-Modified-Since/If-None-Match 发送请求到服务器]
-    F --> G{服务器判断资源是否已修改？}
-    G -- 未修改 --> H[服务器返回 304 Not Modified]
+    E -- 是 --> F[带 If-Modified-Since<br/>或 If-None-Match]
+    F --> G{资源改了？}
+    G -- 未改 --> H[304 Not Modified]
     H --> D
-    G -- 已修改 --> I[服务器返回新资源 (HTTP 200 OK)]
-    I --> J[浏览器更新缓存并使用新资源]
-    E -- 否 --> K[直接发送请求到服务器]
+    G -- 已改 --> I[200 OK 返回新资源]
+    I --> J[更新缓存并使用]
+    E -- 否 --> K[直接请求服务器]
     K --> I
 ```
 
@@ -2614,15 +2614,15 @@ function GoodComponent({ isLoggedIn }) {
 
 ```mermaid
 graph TD
-    A[调用 setState / setXxx] --> B[React 调度更新 (异步/批处理)]
-    B --> C[协调阶段 (Render Phase) - 可中断]
-    C --> C1[构建新的 Fiber 树]
-    C1 --> C2[执行 Diff 算法]
-    C2 --> C3[生成副作用列表 (更新队列)]
-    C3 --> D[提交阶段 (Commit Phase) - 不可中断]
-    D --> D1[执行所有 DOM 操作]
-    D1 --> D2[触发生命周期/Effect 回调]
-    D2 --> E[浏览器进行重排、重绘、合成]
+    A[调用 setState] --> B[React 调度更新<br/>异步、批处理]
+    B --> C[协调阶段 Render<br/>可中断]
+    C --> C1[构建新 Fiber 树]
+    C1 --> C2[执行 Diff]
+    C2 --> C3[生成副作用列表]
+    C3 --> D[提交阶段 Commit<br/>不可中断]
+    D --> D1[执行 DOM 操作]
+    D1 --> D2[触发生命周期 / Effect]
+    D2 --> E[浏览器重排、重绘、合成]
     E --> F[页面更新完成]
 ```
 

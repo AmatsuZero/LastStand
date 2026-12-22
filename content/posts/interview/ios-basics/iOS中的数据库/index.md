@@ -202,33 +202,7 @@ SQLite是一个嵌入式的、零配置的、无服务器的关系数据库引�
 
 ```mermaid
 graph TD
-    subgraph "SQLite架构"
-        API["接口层<br/>sqlite3_open, sqlite3_exec, ..."]
-        
-        subgraph "编译器"
-            TOKENIZER["词法分析器"]
-            PARSER["语法分析器"]
-            CODEGEN["代码生成器"]
-        end
-        
-        subgraph "虚拟机"
-            VDBE["VDBE<br/>虚拟数据库引擎<br/>执行字节码"]
-        end
-        
-        subgraph "后端"
-            BTREE["B-Tree<br/>数据组织"]
-            PAGER["Pager<br/>页面缓存与事务"]
-            OS["OS接口层<br/>文件I/O"]
-        end
-    end
-    
-    API --> TOKENIZER
-    TOKENIZER --> PARSER
-    PARSER --> CODEGEN
-    CODEGEN --> VDBE
-    VDBE --> BTREE
-    BTREE --> PAGER
-    PAGER --> OS
+    API["接口层<br/>sqlite3_open/exec"] --> COMP["编译器<br/>词法 → 语法 → 代码生成"] --> VDBE["VDBE<br/>执行字节码"] --> STORE["B-Tree + Pager<br/>数据组织、页缓存与事务"] --> OS["OS 接口层<br/>文件 I/O"]
 ```
 
 SQL语句的执行流程：

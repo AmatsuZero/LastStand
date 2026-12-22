@@ -83,37 +83,10 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    subgraph Experience["C端体验层"]
-        Crash["稳定性体验<br/>Crash / Watchdog / FOOM"]
-        Performance["性能体验<br/>启动 / 卡顿 / 页面 / 网络"]
-        Resource["资源体验<br/>内存 / CPU / 磁盘 / 电量"]
-        Business["业务体验<br/>白屏 / 秒开 / 关键路径"]
-    end
-
-    subgraph Platform["B端平台层"]
-        Overview["质量概览"]
-        Issue["Issue 治理"]
-        Session["用户会话"]
-        Release["版本发布"]
-        Alert["告警中心"]
-        Config["SDK 配置"]
-        Report["质量报表"]
-    end
-
-    subgraph Governance["组织流程层"]
-        Owner["Owner 体系"]
-        Ticket["工单系统"]
-        IM["IM 通知"]
-        SLO["SLO / OKR"]
-        Gate["发布门禁"]
-    end
-
-    Crash & Performance & Resource & Business --> Overview
-    Overview --> Issue & Session & Release & Alert
-    Issue --> Owner --> Ticket --> IM
-    Release --> Gate
-    Overview --> Report --> SLO
-    Config --> Experience
+    A["C 端体验层<br/>· 稳定性：Crash、FOOM<br/>· 性能：启动、卡顿<br/>· 资源：内存、CPU、电量<br/>· 业务：白屏、秒开"]
+    B["B 端平台层<br/>· 质量概览、Issue 治理<br/>· 用户会话、版本发布<br/>· 告警中心、SDK 配置<br/>· 质量报表"]
+    C["组织流程层<br/>· Owner → 工单 → IM<br/>· SLO / OKR、发布门禁"]
+    A --> B --> C
 ```
 
 注意：`Config -> Experience` 是架构闭环的关键。B 端不能只是看数据，还要能反向控制 C 端 SDK，比如调采样率、关闭高风险模块、调整阈值、灰度开启新插件。

@@ -33,10 +33,12 @@ categories = ['源码分析']
 
 以下 Mermaid 时序图展示了从屏幕刷新信号到最终呈现的五个阶段：
 
+**阶段一～二：帧同步与管线编排**
+
+
 ```mermaid
 sequenceDiagram
     autonumber
-
     participant DL as CADisplayLink
     participant Platform as IOSPlatform
     participant Pipeline as RenderPipeline
@@ -44,14 +46,8 @@ sequenceDiagram
     participant Stage as ForwardStage
     participant Queue as RenderQueue
     participant FG as FrameGraph
-    participant Device as CCMTLDevice
-    participant Swapchain as CCMTLSwapchain
-    participant CmdBuf as CCMTLCommandBuffer
-    participant Encoder as CCMTLRenderCommandEncoder
-    participant GPU as GPU
-    participant Layer as CAMetalLayer
 
-    Note over DL,Layer: 阶段一：帧同步触发
+    Note over DL,FG: 阶段一：帧同步触发
     DL->>Platform: renderScene 回调
     Platform->>Platform: 检查 inactive 状态
     Platform->>Platform: tick 引擎主循环
@@ -73,8 +69,23 @@ sequenceDiagram
     FG->>FG: computeStoreActionAndMemoryless
     FG->>FG: generateDevicePasses
     deactivate FG
+```
 
-    Note over Device,Layer: 阶段三：Surface 获取
+**阶段三～四：Surface 获取、CommandBuffer 与编码器创建**
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pipeline as RenderPipeline
+    participant Device as CCMTLDevice
+    participant Swapchain as CCMTLSwapchain
+    participant Layer as CAMetalLayer
+    participant FG as FrameGraph
+    participant CmdBuf as CCMTLCommandBuffer
+    participant Encoder as CCMTLRenderCommandEncoder
+
+    Note over Pipeline,Layer: 阶段三：Surface 获取
     Pipeline->>Device: acquire
     Device->>Swapchain: acquire
     Swapchain->>Layer: nextDrawable
@@ -83,12 +94,11 @@ sequenceDiagram
     Swapchain-->>Device: drawable 就绪
     Device-->>Pipeline: Surface 就绪
 
-    Note over Pipeline,Encoder: 阶段四：FrameGraph 执行
+    Note over Pipeline,Encoder: 阶段四：创建 CommandBuffer 与编码器
     Pipeline->>FG: FrameGraph.execute
     FG->>CmdBuf: begin 创建 CommandBuffer
     activate CmdBuf
     CmdBuf->>CmdBuf: commandQueue commandBuffer
-
     loop 每个 DevicePass
         FG->>CmdBuf: beginRenderPass
         CmdBuf->>CmdBuf: 构建 RenderPassDescriptor
@@ -97,73 +107,66 @@ sequenceDiagram
         Encoder->>Encoder: retain and clearStates
         Encoder-->>CmdBuf: encoder 就绪
         deactivate Encoder
+    end
+```
 
+**阶段四续：资源绑定与 DrawCall**
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant FG as FrameGraph
+    participant CmdBuf as CCMTLCommandBuffer
+    participant Encoder as CCMTLRenderCommandEncoder
+    participant GPU as GPU
+
+    loop 每个 DevicePass：绑定资源
         FG->>CmdBuf: bindPipelineState
         CmdBuf->>Encoder: setRenderPipelineState
-        activate Encoder
         Encoder->>Encoder: 脏状态检查并跳过
-        Encoder-->>CmdBuf: PSO 绑定完成
-        deactivate Encoder
-
         FG->>CmdBuf: bindDescriptorSet
-        CmdBuf->>Encoder: 绑定纹理和采样器
-        activate Encoder
-        CmdBuf->>Encoder: 绑定 Uniform Buffer
-        Encoder-->>CmdBuf: 资源绑定完成
-        deactivate Encoder
-
+        CmdBuf->>Encoder: 绑定纹理、采样器、Uniform Buffer
         FG->>CmdBuf: bindInputAssembler
         CmdBuf->>Encoder: setVertexBuffer
-        activate Encoder
-        Encoder-->>CmdBuf: 资源绑定完成
-        deactivate Encoder
-
         FG->>CmdBuf: setViewport setScissor
         CmdBuf->>Encoder: setViewport setScissor
-        activate Encoder
-        Encoder-->>CmdBuf: 视口和裁剪设置
-        deactivate Encoder
-
         opt 需要深度模板状态
             FG->>CmdBuf: setDepthStencilState
-            CmdBuf->>Encoder: setDepthStencilState
-            activate Encoder
-            CmdBuf->>Encoder: setStencilReferenceValue
-            Encoder-->>CmdBuf: 深度模板状态完成
-            deactivate Encoder
+            CmdBuf->>Encoder: setDepthStencilState + setStencilReferenceValue
         end
-
         opt 需要混合状态
             FG->>CmdBuf: setBlendConstants
             CmdBuf->>Encoder: setBlendColor
-            activate Encoder
-            Encoder-->>CmdBuf: 混合状态完成
-            deactivate Encoder
         end
-
-        loop 每个 DrawCall
-            FG->>CmdBuf: draw
-            CmdBuf->>Encoder: drawIndexedPrimitives
-            activate Encoder
-            Encoder->>GPU: 提交绘制指令
-            activate GPU
-            GPU-->>Encoder: GPU 异步处理
-            deactivate GPU
-            Encoder-->>CmdBuf: 绘制完成
-            deactivate Encoder
-        end
-
-        FG->>CmdBuf: endRenderPass
-        CmdBuf->>Encoder: endEncoding
-        activate Encoder
-        Encoder->>Encoder: release 释放
-        Encoder-->>CmdBuf: encoder 释放完成
-        deactivate Encoder
     end
 
+    loop 每个 DrawCall
+        FG->>CmdBuf: draw
+        CmdBuf->>Encoder: drawIndexedPrimitives
+        Encoder->>GPU: 提交绘制指令
+        GPU-->>Encoder: GPU 异步处理
+    end
+
+    FG->>CmdBuf: endRenderPass
+    CmdBuf->>Encoder: endEncoding
+    Encoder->>Encoder: release 释放
     CmdBuf-->>FG: 所有 Pass 编码完成
-    deactivate CmdBuf
-    FG-->>Pipeline: FrameGraph 执行完成
+    FG-->>FG: FrameGraph 执行完成
+```
+
+**阶段五：提交与呈现**
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Pipeline as RenderPipeline
+    participant Device as CCMTLDevice
+    participant Swapchain as CCMTLSwapchain
+    participant CmdBuf as CCMTLCommandBuffer
+    participant GPU as GPU
+    participant Layer as CAMetalLayer
 
     Note over Pipeline,Layer: 阶段五：提交与呈现
     Pipeline->>Device: present

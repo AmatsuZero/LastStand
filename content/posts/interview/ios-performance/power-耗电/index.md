@@ -37,15 +37,9 @@ iOS设备的功耗来源可以分为以下几大类：
 ```mermaid
 flowchart TB
     Battery["电池总功耗"]
-    Battery --> CPU["CPU<br/>计算、编解码"]
-    Battery --> GPU["GPU<br/>渲染、图层合成"]
-    Battery --> Screen["屏幕<br/>显示、亮度、刷新率"]
-    Battery --> Network["网络<br/>蜂窝、WiFi、BLE"]
-    Battery --> Location["定位<br/>GPS、基站、WiFi定位"]
-    Battery --> Sensor["传感器<br/>加速度计、陀螺仪、气压计"]
-    Battery --> Audio["音视频<br/>录制、播放、相机"]
-    Battery --> Storage["存储<br/>磁盘IO"]
-    Battery --> IO["外设<br/>蓝牙、NFC、UWB"]
+    Battery --> S1["计算与显示<br/>· CPU：计算、编解码<br/>· GPU：渲染、合成<br/>· 屏幕：亮度、刷新率"]
+    Battery --> S2["无线与外设<br/>· 网络：蜂窝、WiFi<br/>· 定位：GPS、基站<br/>· 传感器：加速度计"]
+    Battery --> S3["多媒体与存储<br/>· 音视频：录制、播放<br/>· 存储：磁盘 IO<br/>· 外设：蓝牙、NFC"]
 ```
 
 不同硬件模块的功耗量级差异很大。参考苹果WWDC的数据，定位和蜂窝数据通常是"耗电大户"，屏幕是"持续耗电大户"，而CPU/GPU在计算密集时瞬时功耗最高。

@@ -183,26 +183,10 @@ Flutter（2017）跳出"依赖平台 UI"的思路，直接用 Skia / Impeller �
 ```mermaid
 graph TB
     ROOT["动态化 DSL"]
-    ROOT --> A["类 1：声明式模板<br/>JSON / XML"]
-    ROOT --> B["类 2：嵌入式脚本<br/>JS / Lua / Dart"]
-    ROOT --> C["类 3：自研字节码<br/>预编译二进制"]
-    ROOT --> D["类 4：Web 子集<br/>MiniApp / SDUI"]
-
-    A --> A1["DinamicX（XML）"]
-    A --> A2["Tangram（JSON）"]
-    A --> A3["SDUI / Backend-Driven"]
-
-    B --> B1["LuaView（Lua）"]
-    B --> B2["React Native / Weex（JS）"]
-    B --> B3["Lynx（TSX 编译 JS）"]
-    B --> B4["Hummer（JS + Flex）"]
-
-    C --> C1["VirtualView（XML → 二进制）"]
-    C --> C2["Recce（Rust → Wasm）"]
-    C --> C3["小程序字节码"]
-
-    D --> D1["微信 / 支付宝小程序"]
-    D --> D2["快应用 / Kraken"]
+    ROOT --> A["类 1：声明式模板<br/>JSON / XML<br/>DinamicX、Tangram、SDUI"]
+    ROOT --> B["类 2：嵌入式脚本<br/>JS / Lua / Dart<br/>LuaView / RN / Lynx"]
+    ROOT --> C["类 3：自研字节码<br/>预编译二进制<br/>VirtualView、Recce"]
+    ROOT --> D["类 4：Web 子集<br/>MiniApp / SDUI<br/>微信 / 支付宝小程序"]
 ```
 
 ### 3.1 类 1：声明式模板
@@ -365,16 +349,17 @@ DinamicX 的表达式引擎（DXExprEngine）设计得很精细：支持三元�
 
 ```mermaid
 graph TB
-    subgraph DIFF ["方案 1：VDOM Diff（React / Weex）"]
-        R1["数据变化"] --> R2["重新渲染 VDOM"] --> R3["Diff"] --> R4["patch 真实 DOM"]
+    subgraph REBUILD ["方案 3：全量重建"]
+        direction TB
+        B1["数据变化"] --> B2["销毁 View 树"] --> B3["重建"]
     end
-
-    subgraph SUBSCRIBE ["方案 2：订阅式（Vue / SolidJS / Recce）"]
+    subgraph SUBSCRIBE ["方案 2：订阅式"]
+        direction TB
         S1["数据变化"] --> S2["通知订阅该字段的节点"] --> S3["精确更新该节点"]
     end
-
-    subgraph REBUILD ["方案 3：全量重建（简单 DSL）"]
-        B1["数据变化"] --> B2["销毁 View 树"] --> B3["重建"]
+    subgraph DIFF ["方案 1：VDOM Diff"]
+        direction TB
+        R1["数据变化"] --> R2["重新渲染 VDOM"] --> R3["Diff"] --> R4["patch 真实 DOM"]
     end
 ```
 

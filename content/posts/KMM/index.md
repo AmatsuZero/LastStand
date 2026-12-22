@@ -359,33 +359,45 @@ ovCompose 集成 **KuiklyBase**，为 iOS、Android、HarmonyOS 提供统一的�
 
 #### 2.4.0.1 UIView 后端 PictureRecorder 调用链时序图（源码定位版）
 
+**创建渲染组件与视图**
+
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant CVC as ComposeUIViewController
-    participant RC as RenderingComponent(UIView)
-    participant RV as RenderingUIViewForUIViewBackend
+    participant RC as RenderingComponent
+    participant RV as UIViewForUIViewBackend
     participant UL as UIViewLayer
-    participant AC as AdaptiveCanvas
-    participant VP as TMMCanvasViewProxyV2
-    participant PR as PictureRecorder
-    participant DF as TMMPictureRecorderDiffer
-    participant LT as CALayer Tree
 
     CVC->>RC: createRenderingComponent(RenderBackend.UIView)
     RC->>RV: createView()
     RV->>RC: redrawer.drawSynchronously()
     RC->>UL: drawLayer(canvas)
+```
+
+**绘制录制与差异合成**
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UL as UIViewLayer
+    participant AC as AdaptiveCanvas
+    participant VP as CanvasViewProxyV2
+    participant PR as PictureRecorder
+    participant DF as RecorderDiffer
+    participant LT as CALayer Tree
 
     UL->>AC: onPreDraw()
     AC->>VP: beginDraw()
     VP->>PR: startRecording(rootLayer)
 
     loop 每条 draw 指令
-        UL->>AC: drawRect/drawPath/drawText...
+        UL->>AC: drawRect / drawPath / drawText
         AC->>VP: 转发到原生 draw* API
-        VP->>PR: draw(drawingType, drawingContentHash)
-        PR->>PR: 记录 currentDrawingItems + 计算 currentDrawHash
+        VP->>PR: draw(drawingType, contentHash)
+        PR->>PR: 记录 currentDrawingItems、算 currentDrawHash
         alt isDirty = true
             PR->>LT: getOrCreateLayerForDrawing()
             VP->>LT: TMMCALayerDraw* 写入 layer 内容
@@ -398,14 +410,14 @@ sequenceDiagram
     AC->>VP: finishDraw()
     VP->>PR: finishRecording(rootLayer)
 
-    alt currentDrawHash == finishDrawHash
+    alt hash 相同
         PR-->>VP: 差异为 0，直接返回
     else 首帧
         PR->>LT: rebuildLayerHierarchy()
     else 非首帧
-        PR->>DF: diffDrawCommands(oldArray, newArray)
-        DF-->>PR: delete/insert/move/update
-        PR->>LT: detach/reuse/rebuild(按 diff 应用)
+        PR->>DF: diffDrawCommands(old, new)
+        DF-->>PR: delete / insert / move / update
+        PR->>LT: 按 diff 应用
     end
 ```
 
@@ -683,46 +695,16 @@ ovCompose 在鸿蒙平台上的适配采用了分层架构设计，确保业务�
 #### 鸿蒙移植总览架构图
 
 ```mermaid
-flowchart LR
-    A[业务层：Compose 共用 Kotlin 代码<br/>布局 / 状态 / 重组 / 动画 / 手势] --> B[Compose Runtime / Foundation / UI]
-
-    subgraph L1[运行时泳道]
-      direction TB
-      R1[Kotlin/Native（LLVM）]
-      R2[编译产物 .so]
-      R3[NAPI 暴露给 ArkTS]
-      R1 --> R2 --> R3
-    end
-
-    subgraph L2[渲染泳道]
-      direction TB
-      G1[Skia + Skiko]
-      G2[绘制指令生成]
-      G3[GPU Surface（EGL / GLES）]
-      G1 --> G2 --> G3
-    end
-
-    subgraph L3[平台接入泳道]
-      direction TB
-      P0[expect/actual 平台补齐]
-      P1[生命周期映射<br/>Ability / Page]
-      P2[事件输入映射<br/>Touch -> PointerInput]
-      P3[IME / 字体 / VSync]
-      P4[ArkUI 原生混排桥接]
-      P0 --> P1
-      P0 --> P2
-      P0 --> P3
-      P0 --> P4
-    end
-
-    B --> R1
-    B --> G1
-    B --> P0
-
-    R3 --> X[上屏容器：XComponent + NativeWindow]
-    G3 --> X
-    P4 --> X
-    X --> H[HarmonyOS NEXT / ArkRuntime / 图形栈]
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart TB
+    A["业务层：Compose 共用代码<br/>布局 / 状态 / 重组 / 动画 / 手势"] --> B["Compose Runtime / Foundation / UI"]
+    B --> L1["运行时泳道<br/>· Kotlin/Native（LLVM）<br/>· 编译产物.so<br/>· NAPI 暴露给 ArkTS"]
+    B --> L2["渲染泳道<br/>· Skia + Skiko<br/>· 绘制指令生成<br/>· GPU Surface（EGL）"]
+    B --> L3["平台接入泳道<br/>· expect/actual 平台补齐<br/>· 生命周期映射 Ability<br/>· 输入映射 Touch<br/>· IME / 字体 / VSync<br/>· ArkUI 原生混排桥接"]
+    L1 --> X["上屏容器<br/>XComponent + NativeWindow"]
+    L2 --> X
+    L3 --> X
+    X --> H["HarmonyOS NEXT / ArkRuntime / 图形栈"]
 ```
 
 ![三端一码 L0-L3 分层架构（腾讯视频分享）](arch-l0-l3.png)
