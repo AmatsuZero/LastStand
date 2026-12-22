@@ -6,14 +6,48 @@
     theme: isDark ? 'dark' : 'default',
   });
 
+  // mermaid 自身算出的 viewBox 有时比实际内容矮（序列图底部参与者框被裁掉），
+  // 这里按实际绘制范围把 viewBox 撑到刚好包住内容。
+  const fitSvgToContent = (svg) => {
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const rect = svg.getBoundingClientRect();
+    // 渲染过程中的中间态可能还没有稳定尺寸，此时换算出的坐标会离谱地大
+    if (!vb || !vb.width || !vb.height || rect.width < 60 || rect.height < 30) return;
+    const scale = rect.width / vb.width;
+    if (!isFinite(scale) || scale <= 0) return;
+    let minX = vb.x, minY = vb.y, maxX = vb.x + vb.width, maxY = vb.y + vb.height;
+    svg.querySelectorAll('rect, text, foreignObject, path, line, polygon, circle, ellipse').forEach(n => {
+      const r = n.getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      minX = Math.min(minX, vb.x + (r.left - rect.left) / scale);
+      minY = Math.min(minY, vb.y + (r.top - rect.top) / scale);
+      maxX = Math.max(maxX, vb.x + (r.right - rect.left) / scale);
+      maxY = Math.max(maxY, vb.y + (r.bottom - rect.top) / scale);
+    });
+    const pad = 6;
+    const x = minX - pad, y = minY - pad;
+    const w = (maxX - minX) + pad * 2, h = (maxY - minY) + pad * 2;
+    if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return;
+    // 只接受小幅修正：超出原图 2.5 倍说明取到的是渲染中间态，放弃本次修正
+    if (w > vb.width * 2.5 || h > vb.height * 2.5) return;
+    if (Math.abs(w - vb.width) < 1 && Math.abs(h - vb.height) < 1) return;
+    svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
+  };
+
   // 轮询等待 mermaid 渲染出 SVG，再注入放大按钮
   const tryInjectZoom = () => {
     document.querySelectorAll('pre.mermaid').forEach(el => {
-      if (el.dataset.zoomReady) return;
       const svg = el.querySelector('svg');
       if (!svg) return;
-      el.dataset.zoomReady = '1';
-
+      // mermaid 偶尔会二次渲染并替换掉整个 SVG，此时旧按钮与尺寸修正都会失效
+      if (el.__mmSvg !== svg) {
+        el.__mmSvg = svg;
+        if (!svg.__fitted) {
+          svg.__fitted = true;
+          fitSvgToContent(svg);
+        }
+      }
+      if (el.querySelector('.mermaid-zoom-btn')) return;
       const btn = document.createElement('button');
       btn.className = 'mermaid-zoom-btn';
       btn.type = 'button';
@@ -21,6 +55,7 @@
       btn.setAttribute('aria-label', '放大查看');
       btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>';
       el.appendChild(btn);
+      el.dataset.zoomReady = '1';
       btn.addEventListener('click', () => openMermaidLightbox(el.querySelector('svg')));
       el.addEventListener('dblclick', e => {
         if (e.target.closest('.mermaid-zoom-btn')) return;
@@ -33,12 +68,12 @@
     const total = document.querySelectorAll('pre.mermaid').length;
     if (total === 0) return;
     let waited = 0;
+    // 持续观察一段时间：mermaid 会在字体就绪后再渲染一次，尺寸与按钮都会失效
     const timer = setInterval(() => {
       tryInjectZoom();
-      const ready = document.querySelectorAll('pre.mermaid[data-zoom-ready="1"]').length;
-      waited += 200;
-      if (ready >= total || waited >= 10000) clearInterval(timer);
-    }, 200);
+      waited += 300;
+      if (waited >= 8000) clearInterval(timer);
+    }, 300);
   };
 
   if (document.readyState === 'loading') {
