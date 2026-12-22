@@ -75,19 +75,19 @@
           "path": "part-four/index.md",
           "heading": "一、网球数据是怎么进来的",
           "claimText": "Opta 在一个 Point（一个回合）结束之后才会一次性把这一拍涉及的所有事件下发，所以服务端也用了批量消费通道：",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         },
         {
           "path": "part-four/index.md",
           "heading": "二、把若干 PBP 事件聚成一个\"回合\"",
           "claimText": "**只有 21019 PointConfirmed 才视作回合结束**——不是任何\"看起来像得分\"的事件都能立刻翻篇。",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         },
         {
           "path": "part-four/index.md",
           "heading": "二、把若干 PBP 事件聚成一个\"回合\"",
           "claimText": "因为 Opta 会在判罚、鹰眼挑战、回收等场景**改写早先的事件**",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         }
       ],
       "durationMs": 60000
@@ -123,13 +123,13 @@
           "path": "part-four/index.md",
           "heading": "三、确定性脚本层：导演 Agent 的\"骨架\"",
           "claimText": "但**线上版的实现完全不用 LLM**，是确定性 Go 代码：",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         },
         {
           "path": "part-four/index.md",
           "heading": "3.1 一个 Chapter 里有什么",
           "claimText": "每个 Chapter 同时承载 **动作（ActionID）+ 镜头（Camera）+ 位置（Positions）+ 比分快照 （MatchState）+ 解说（Commentary）**——客户端拿到这个 Chapter 就足够独立播一段。",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         }
       ],
       "durationMs": 60000
@@ -165,7 +165,7 @@
           "path": "part-four/index.md",
           "heading": "4.1 强约束 JSON 输出",
           "claimText": "禁 markdown 代码块、禁解释、禁评分、禁思考过程，字数 ≤15。",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         }
       ],
       "durationMs": 60000
@@ -206,19 +206,19 @@
           "path": "part-four/index.md",
           "heading": "4.2 LLM 之前先 freeze 比分",
           "claimText": "它是在调用 LLM **之前** 就已经从 `scoreBuilder.BuildMatchState` 拍下来的快照。",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         },
         {
           "path": "part-four/index.md",
           "heading": "4.3 LLM 失败必有兜底",
           "claimText": "线上版做了三件事：",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         },
         {
           "path": "part-four/index.md",
           "heading": "4.3 LLM 失败必有兜底",
           "claimText": "一句解说词，球员该挥拍还是挥拍。",
-          "sourceSha256": "cd2b04c3f93cffe1ef85e37c919acd956d2957179dd58a9b70ddef4fc2caecb7"
+          "sourceSha256": "27a5ea9dba1a1bcc14665168111ac3bb44ee9b4dfb04725e08471b56ef122647"
         }
       ],
       "durationMs": 60000
