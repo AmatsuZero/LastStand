@@ -59,7 +59,7 @@ CI 从 10 月 17 日起，把每个工程的编译缓存放在 `builds/compilati
 下图是失败链路：
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[10-17 开启 Compilation Cache + explicit modules] --> B[每次构建复用更早的系统 module 对象]
     B --> C[对象 mtime 停在首次写入, 不再更新]
     C --> D[每日 04:00 find -delete 删超过 7 天的单文件]

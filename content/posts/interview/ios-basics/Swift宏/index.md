@@ -662,7 +662,7 @@ swift-syntax 的主版本**必须和 Swift 编译器版本匹配**（Swift 5.9 �
 ## 十一、一张总览图
 
 ```mermaid
-graph LR
+graph TB
     subgraph KIND ["按形式分类"]
         F["独立宏 #xxx"]
         A["附加宏 @xxx"]

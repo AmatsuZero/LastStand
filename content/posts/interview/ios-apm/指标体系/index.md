@@ -459,7 +459,7 @@ APM 应该同时采集**App 被加诸的热状态**，因为高 CPU 会被系统
 通过 `URLSessionTaskTransactionMetrics` 拆分：
 
 ```mermaid
-graph LR
+graph TB
     A[fetchStart] --> B[domainLookupStart]
     B --> C[domainLookupEnd]
     C --> D[connectStart]

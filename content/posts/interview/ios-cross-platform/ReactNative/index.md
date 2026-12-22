@@ -201,7 +201,7 @@ namespace facebook::jsi {
 Fabric 把 RN 的渲染切成三个确定的阶段：**Render → Commit → Mount**。
 
 ```mermaid
-graph LR
+graph TB
     subgraph RENDER_PHASE ["① Render Phase（JS Thread）"]
         JSX["JSX → Element Tree"]
         REC["Reconciler（Fiber）"]

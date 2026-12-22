@@ -248,7 +248,7 @@ Xcode 26 最重磅的 UI 工具。传统 Time Profiler 很难回答"为什么这
 **典型工作流**：
 
 ```mermaid
-flowchart LR
+flowchart TB
     Start["⌘I → SwiftUI 模板"] --> Record["录制目标场景"]
     Record --> Scan["查看 Long View Body Updates"]
     Scan --> Pick["挑选一个红色更新"]

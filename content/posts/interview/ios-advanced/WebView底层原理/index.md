@@ -154,10 +154,10 @@ UIProcess 侧的故事到这里告一段落：它本身不做渲染，只是创�
 
 ## 四、WebContent 进程：渲染流水线
 
-当 `WKWebView.loadRequest(_:)` 被调用，`WebPageProxy` 把 URL 通过 IPC 发给 WebContent。但 WebContent 自己并不联网——它会**再通过一次 IPC**把请求转给 NetworkProcess，由后者完成 DNS、TCP、TLS、HTTP 的全过程，再把响应头和字节流以 `SharedMemory` 的形式回传（详见 §五）。也就是说，下图最左边的"HTML 字节流"其实是经过 `WebContent → NetworkProcess → 网络 → NetworkProcess → WebContent` 这一圈之后才出现的，真正的白屏等待几乎都消耗在这一段。字节流回到 WebContent 后，才接力跑完整套渲染流水线：
+当 `WKWebView.loadRequest(_:)` 被调用，`WebPageProxy` 把 URL 通过 IPC 发给 WebContent。但 WebContent 自己并不联网——它会**再通过一次 IPC**把请求转给 NetworkProcess，由后者完成 DNS、TCP、TLS、HTTP 的全过程，再把响应头和字节流以 `SharedMemory` 的形式回传（详见 §五）。也就是说，下图最上方的"HTML 字节流"其实是经过 `WebContent → NetworkProcess → 网络 → NetworkProcess → WebContent` 这一圈之后才出现的，真正的白屏等待几乎都消耗在这一段。字节流回到 WebContent 后，才接力跑完整套渲染流水线：
 
 ```mermaid
-flowchart LR
+flowchart TB
     N[NetworkProcess<br/>拉取字节流] --> A
     A[HTML 字节流] --> B[HTMLParser]
     B --> C[DOM Tree]

@@ -143,7 +143,7 @@ KuiklyBase-kotlin 的定位是“**编译器级移植**”：不是写一层简�
 ##### 0.2.2.5 全景流程图（编译器 + 运行时 + 工程化）
 
 ```mermaid
-flowchart LR
+flowchart TB
     A1[业务 Kotlin 代码<br/>KMP commonMain] --> B1[KuiklyBase-kotlin<br/>定制 Kotlin/Native 工具链]
 
     subgraph C1[编译期适配]

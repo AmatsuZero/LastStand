@@ -519,7 +519,7 @@ extern malloc_logger_t *__syscall_logger;   // 覆盖 vm_allocate/mach_vm_alloca
 当它们被置为非空时，每一次内存分配/释放都会回调上层 —— Instruments 的 Allocations 工具就是基于此工作。业界 Memory Dump 组件复用同一机制：
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["malloc / calloc / realloc / free"] --> B[libmalloc malloc_zone]
     C["vm_allocate / mach_vm_allocate / mmap"] --> D[libsystem_kernel]
     B --> E{malloc_logger<br>!= NULL?}

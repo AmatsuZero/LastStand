@@ -3019,7 +3019,7 @@ RAG 的整体架构可以理解为：**先把外部知识变成可检索的结�
 通常会分成两条链路：**知识入库链路**和**在线问答链路**。
 
 ```mermaid
-flowchart LR
+flowchart TB
   A[文档/知识库/网页/API 数据] --> B[清洗与解析]
   B --> C[切分 Chunk]
   C --> D[Embedding 向量化]

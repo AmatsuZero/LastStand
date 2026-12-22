@@ -48,7 +48,7 @@ func IsTennisMatchEnabled(mid string) bool { /* … */ }
 只有同时通过两个条件、又命中 PointConfirmed（21019）这个事件的批次才会真正走完整套链路。下面这张图是后续几节会反复回到的"主图"，建议先看一眼留个印象：
 
 ```mermaid
-flowchart LR
+flowchart TB
   K[Opta MA3 PBP<br/>Kafka pbp_flow] --> BC[FlowConsumer<br/>BatchHandle]
   BC --> P[parser.go<br/>def.PBPEvent]
   P --> EM{IsTennisMid<br/>+ EnabledMids}

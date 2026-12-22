@@ -15,7 +15,7 @@ aliases: ["/posts/gitlab-kmp-build/"]
 ## 推荐发布链路
 
 ```mermaid
-flowchart LR
+flowchart TB
   A[构建 XCFramework] --> B[打包 ZIP + SHA256]
   B --> C[生成二进制 Podspec]
   C --> D[上传 GitLab Generic Package]

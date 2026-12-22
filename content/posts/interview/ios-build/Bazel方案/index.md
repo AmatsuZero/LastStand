@@ -149,7 +149,7 @@ Xcode 自己接管构建，Bazel 仅负责生成工程。只在 Bazel 6 以下�
 ### Build with Bazel
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[Xcode] -->|触发 Build| B[Scheme Pre-action]
     B --> C[写 SCHEME_TARGET_IDS_FILE]
     C --> D[BazelDependencies Target]

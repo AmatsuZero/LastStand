@@ -269,7 +269,7 @@ Kotlin 到 iOS `.framework`、到鸿蒙 `.so` 的编译链路比想象中复杂�
 ### 3.1 完整编译链路
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[".kt 源码"] --> B["K2 前端<br/>解析+类型检查"]
     B --> C["FIR<br/>Frontend IR"]
     C --> D["Kotlin IR<br/>后端无关 IR"]

@@ -659,7 +659,7 @@ func testFeedScrollEnergy() {
 一个完整的线上耗电监控体系通常包含：
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Collect["采集层"]
         MK1["MetricKit"]
         BT["Battery采样"]
