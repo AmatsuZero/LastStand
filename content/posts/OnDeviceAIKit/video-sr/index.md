@@ -1,8 +1,8 @@
 ---
-title: "视频放大能跟上播放吗：端侧超分的画质与时延"
+title: "端侧视频超分：画质指标与实时上屏时延"
 description: "把低分辨率视频放大后，静态画面确实能更清楚，但播放时每帧都有截止时间。我用 Android 真机和 iOS 接入记录拆开画质、GPU 耗时、上屏结果与文件导出，说明实时超分目前的能力边界。"
 date: 2026-12-22T07:00:00+08:00
-draft: true
+draft: false
 categories: ["端侧 AI"]
 tags: ["端侧 AI", "视频", "性能", "原创"]
 ---
@@ -15,15 +15,31 @@ tags: ["端侧 AI", "视频", "性能", "原创"]
 
 文件超分从输入文件读取视频帧，处理后写出新文件。实时超分从播放器拿到帧，在下一次显示期限前输出。30 帧每秒对应约 33.3 毫秒一帧，这个预算还包含解码、渲染和同步，并不能全部给 GPU。
 
+```mermaid
+flowchart TB
+  SRC["同一段视频"] --> D1["文件路线<br/>可以等"]
+  D1 --> D2["逐帧解码"] --> D3["CuNNy 增强"] --> D4["写出新文件"]
+
+  SRC --> E1["实时路线<br/>每帧一个截止时间"]
+  E1 --> E2["播放器取帧"] --> E3["GLES / Metal"] --> E4["CuNNy 着色器"]
+  E4 --> E5{"33.3 ms 内完成？"}
+  E5 -->|是| E6["上屏增强帧"]
+  E5 -->|否| E7["回退原画"]
+```
+
+两条路线跑的是同一个着色器，验收结论却完全不同：文件路线看画质和文件正确性，实时路线看有没有在截止时间前交出结果。项目里“静态指标好看、实播仍回退”的组合，就是这张图上两条分支各说各话。
+
 ## 同一台 Android 真机上的两类结果
 
-2026 年 11 月 21 日的记录使用 TECNO KM9，芯片 MT6835、GPU Mali-G57 MC2。1080p、30 fps 的强制 CuNNy 实播，在两场测量中，GPU 有效计时的 P95 分别是 **127.32 和 127.11 毫秒**，高于实验设定的 25 毫秒门槛。900 帧视频里，按时上屏的增强帧为 **0**。P95 表示 95% 的样本不超过这个数值。记录同时指出原画路径也超过整链路 33.3 毫秒的显示延迟目标，不能把全部延迟归在增强算法身上。自动模式最终回退原画。[完整播放记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/android-realtime-sr-playback.md)。
+记录里使用的真机是 TECNO KM9，芯片 MT6835、GPU Mali-G57 MC2。1080p、30 fps 的强制 CuNNy 实播，在两场测量中，GPU 有效计时的 P95 分别是 **127.32 和 127.11 毫秒**，高于实验设定的 25 毫秒门槛。900 帧视频里，按时上屏的增强帧为 **0**。P95 表示 95% 的样本不超过这个数值。记录同时指出原画路径也超过整链路 33.3 毫秒的显示延迟目标，不能把全部延迟归在增强算法身上。自动模式最终回退原画。[完整播放记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/android-realtime-sr-playback.md)。
 
 静态画质实验提供另一种信息。四个固定帧从 540p 放大到 1080p，CuNNy 平均亮度 PSNR 为 **39.5447 dB**、SSIM 为 **0.991465**，双线性分别为 **36.6491 dB**、**0.982712**。PSNR 衡量与参考图像的像素误差，SSIM 衡量局部结构相似性，两者通常越高越接近参照。这些是暂停或离屏处理的固定帧结果，没有运动盲评，也不能证明连续播放达标。同机 540p 实播虽确认过增强画面上屏，严格的按时增强门槛仍未通过。[540p 实播对照](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/android-realtime-sr-playback.md)。
 
+“按时增强”“失约率”这类词很容易被读成同一个比例，wiki 的[实验记录与测量口径](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/视频超分辨率-实验记录与测量口径)专门列了计数定义和常见误用，逐轮数字与原始数据入口也保存在那一页。设备覆盖范围见[Android 测试机型清单](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/视频超分辨率-Android测试机型清单)。
+
 ## 双端接入走到哪里
 
-Android 以 MediaCodec 解码并通过 GLES 渲染，iOS 播放增强走 AVPlayer、NV12 画面和 Metal。演示页可选择后端和开关增强，底层还提供文件导出能力。iOS 默认演示构建曾漏接文件超分模块，修复后模拟器可进入页面、打开并取消选片器，真机架构签名构建通过。该轮没有新的真机成功导出，也不能据此给出 iOS 文件处理速度。[iOS 接入记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/unified-ios-file-sr-20261122.md)。
+Android 以 MediaCodec 解码并通过 GLES 渲染，iOS 播放增强走 AVPlayer、NV12 画面和 Metal。演示页可选择后端和开关增强，底层还提供文件导出能力。iOS 默认演示构建曾漏接文件超分模块，修复后模拟器可进入页面、打开并取消选片器，真机架构签名构建通过。这次接入没有新的真机成功导出，也不能据此给出 iOS 文件处理速度。[iOS 接入记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/unified-ios-file-sr-20261122.md)。
 
 后来增加的 FrameSRClient 面向播放器逐帧提交与结果回调。它处理输入帧和输出帧的持有期限，并把是否接受任务明确返回给调用方。这个接口让其他播放器有接入位置，但接口提交本身不等于消费端已完成集成或达到帧时限。[逐帧接口文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/api-reference.md)。
 

@@ -1,7 +1,7 @@
 ---
-title: "端侧 AI SDK 哪些能力还不能交付"
+title: "端侧 AI SDK 的交付缺口：四类卡点与证据阶梯"
 date: 2026-12-22T07:00:00+08:00
-draft: true
+draft: false
 description: "端侧 AI SDK 已完成部分真机链路和分发验证，但自然质量、长期资源、身份校准与发布证据仍有缺口。本文按能力、实验和交付条件说明当前边界。"
 categories: ["端侧 AI"]
 tags: ["端侧 AI", "KotlinMultiplatform", "性能", "踩坑", "原创"]
@@ -9,7 +9,7 @@ tags: ["端侧 AI", "KotlinMultiplatform", "性能", "踩坑", "原创"]
 
 把模型放进手机，并不等于能力已经可以交付。项目的很多功能已经能在指定设备、指定输入上跑通，但产品需要面对真实环境、不同设备和长期运行。问题落在证据能覆盖到哪里。
 
-本文的状态截点是 2026 年 12 月 22 日的本地项目记录。项目代码和公开入口见 [OnDevice AI Kit](https://github.com/AmatsuZero/ondevice-ai-kit)。文中“已验证”都带有输入、设备和时间边界，不能延伸成通用承诺。
+本文的状态截点取项目本地记录里最新一次验收。项目代码和公开入口见 [OnDevice AI Kit](https://github.com/AmatsuZero/ondevice-ai-kit)。文中“已验证”都带有输入、设备和时间边界，不能延伸成通用承诺。
 
 ## 1. 先区分四种“还不能”
 
@@ -23,6 +23,19 @@ tags: ["端侧 AI", "KotlinMultiplatform", "性能", "踩坑", "原创"]
 | 交付缺口 | 编译、打包或局部消费者通过，发布所需材料仍不完整 | 跨设备质量、资源预算、独立复审和最终发布验收仍开放 |
 
 这四类状态不能互相抵消。例如，某个 Android 手机上的单次成功并不能补足 iOS 15 或 Android API 26 的兼容性，也不能证明持续运行时的内存和耗电。
+
+把四类“还不能”放回同一条证据链上，卡点位置就很直观。
+
+```mermaid
+flowchart TB
+  L1["1 接口存在"] --> L2["2 构建通过"] --> L3["3 单机单输入"] --> L4["4 自然与多设备"] --> L5["5 资源与复审"] --> L6["6 发布验收"]
+  L1 --- C1["未实现"]
+  L3 --- C2["实验受限"]
+  L4 --- C3["验证缺口"]
+  L5 --- C4["交付缺口"]
+```
+
+越往下，代价越高：第 3 级可以靠一台设备和一段固定输入拿下，第 5、6 级必须换设备、换数据、换审查人。
 
 ## 2. 身份识别缺的是“可以相信的阈值”
 
@@ -61,6 +74,8 @@ iOS 已有文件识别和“结束录音后等待最终结果”的路径，但�
 
 这些是发布条件，不是“补一组跑分”就能完成的清单。尤其是资源数据，项目已有的多个数字来自不同设备、后端、输入和采样方式。把它们相加或排出高低，会制造错误结论。
 
+按能力分列的“已接受证据 / 剩余门槛”在 wiki 的[交付与验收状态](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/交付与验收状态)一页维护，本文的四类卡点都能在那里找到对应条目。
+
 ## 6. 下一步应该怎样判断进展
 
 我会把后续结果按下面三个问题记录。
@@ -78,6 +93,6 @@ iOS 已有文件识别和“结束录音后等待最终结果”的路径，但�
 - **PAD**：Presentation Attack Detection，呈现攻击检测，用于识别照片、屏幕或回放是否在冒充真人。
 - **p50 / p95**：把多次结果排序后得到的中位数和较慢一侧的代表值。p95 不是最大值。
 
-[^asr]: 项目内 `docs/validation/p11-status-matrix-20261027.md` 的 2026-11-07 Android ASR 分组记录，以及 `docs/validation/android-sherpa-asr.md` 的真机与噪声边界。
+[^asr]: 项目内 `docs/validation/p11-status-matrix-20261027.md` 里 Android ASR 分组的记录，以及 `docs/validation/android-sherpa-asr.md` 的真机与噪声边界。
 [^videoqa]: 项目 README 的固定视频问答 v1.1 对照说明。
-[^sr]: 项目内 `docs/validation/p11-status-matrix-20261027.md` 的 2026-11-03 公开 SDK 连续 20 次处理记录。
+[^sr]: 项目内 `docs/validation/p11-status-matrix-20261027.md` 里公开 SDK 连续 20 次处理的记录。

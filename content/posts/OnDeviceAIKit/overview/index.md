@@ -1,8 +1,8 @@
 ---
-title: "从零开始做端侧 AI SDK：让手机自己完成识别与生成"
+title: "端侧 AI SDK 设计：分层架构、后端选择与资源租约"
 description: "一个 AI 功能能在演示程序里运行，离多个 App 稳定调用还有多远？我把视频、语音、人脸和多模态实验收束为跨端 SDK，记录架构、能力边界与真机验证方法，说明现阶段哪些结果可以复用。"
 date: 2026-12-22T07:00:00+08:00
-draft: true
+draft: false
 categories: ["端侧 AI"]
 tags: ["端侧 AI", "KotlinMultiplatform", "SDK", "原创"]
 ---
@@ -17,13 +17,79 @@ tags: ["端侧 AI", "KotlinMultiplatform", "SDK", "原创"]
 
 ## 一次调用经过哪些层
 
-应用发起请求，KMP 接口选择后端，再交给 Android 原生模块或 iOS 静态 CBridge，最终由系统框架、着色器或本地模型执行。CBridge 是供 Kotlin/Native 调用 Apple 原生代码的一层 C 接口，iOS 消费方无需自己复制 Swift 胶水。重型运行时放在可选模块里，业务应用按功能选用。[架构和模块表见项目文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/architecture.md)。
+应用发起请求，KMP 接口选择后端，再交给 Android 原生模块或 iOS 静态 CBridge，最终由系统框架、着色器或本地模型执行。CBridge 是供 Kotlin/Native 调用 Apple 原生代码的一层 C 接口，iOS 消费方无需自己复制 Swift 胶水。重型运行时放在可选模块里，业务应用按功能选用。[架构和模块表见项目文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/architecture.md)，整理后的版本在 wiki 的 [SDK 架构设计](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/SDK架构设计)。
 
-后端是实际执行任务的引擎。它可能是系统框架、GPU 着色器，也可能是模型推理引擎。调用方可指定具体后端或优先顺序。默认的严格策略会在指定后端不可用时明确返回错误，避免界面显示增强已开，实际却播放原画。输出文件由调用方释放，关闭客户端时也要等正在执行的任务结束。这些资源规则和模型本身一样影响可靠性。
+```mermaid
+flowchart TD
+  subgraph BIZ["业务侧"]
+    APP["业务 App<br/>拍照 / 相册 / 播放"]
+    DEMO["CMP 演示程序<br/>两端近似页面"]
+  end
+
+  subgraph API["共享接口层（KMP）"]
+    KMP["统一门面<br/>face · speech<br/>multimodal<br/>video · sr<br/>identity"]
+    SEL(["后端选择<br/>指定或优先顺序"])
+  end
+
+  subgraph PLAT["平台实现层"]
+    AND["Android 原生模块<br/>ML Kit · MediaCodec<br/>GLES"]
+    IOS["iOS 静态 CBridge<br/>Vision · AVPlayer<br/>Metal"]
+  end
+
+  subgraph EXEC["执行层"]
+    SYS["系统框架<br/>Vision · Speech<br/>MediaCodec"]
+    GPU["GPU 着色器<br/>CuNNy 增强"]
+    MODEL["本地模型运行时<br/>MLX · LiteRT<br/>Sherpa"]
+  end
+
+  APP --> KMP
+  DEMO --> KMP
+  KMP --> SEL
+  SEL -->|Android| AND
+  SEL -->|iOS| IOS
+  AND --> SYS
+  AND --> GPU
+  AND --> MODEL
+  IOS --> SYS
+  IOS --> GPU
+  IOS --> MODEL
+```
+
+这张图里有三处容易混淆的“层”。业务侧只看到 KMP 接口；后端选择发生在接口层内部，调用方给出的是偏好而不是平台细节；真正干活的系统框架、着色器和模型运行时都在最底层，可以按模块单独裁剪。
+
+后端是实际执行任务的引擎。它可能是系统框架、GPU 着色器，也可能是模型推理引擎。调用方可指定具体后端或优先顺序。默认的严格策略会在指定后端不可用时明确返回错误，避免界面显示增强已开，实际却播放原画。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant App as 业务 App
+  participant API as KMP 统一接口
+  participant BE as 后端（系统框架 / 着色器 / 模型）
+
+  App->>API: 提交请求（后端偏好 + 输入引用）
+  API->>API: 选择后端，取得输入与模型租约
+  API->>BE: 执行任务
+  BE-->>API: 流式更新 / 最终结果
+
+  alt 调用方取消
+    App->>API: cancel()
+    API->>BE: 通知停止
+    BE-->>API: 任务结束
+    API->>API: 释放租约，不交付最终结果
+  else 正常完成
+    API-->>App: 输出文件 / 文字结果
+    API->>API: 关闭客户端前等待在途任务
+    App->>API: 释放输出文件
+  end
+
+  Note over API,BE: 严格策略下，后端不可用时直接报错，不回退成“看起来成功”
+```
+
+输出文件由调用方释放，关闭客户端时也要等正在执行的任务结束。这两条资源规则和模型本身一样影响可靠性。图中“租约”是指任务期间对输入和模型资源的持有权：租约未释放前，输入文件不能被删除。
 
 ## 阶段能力地图
 
-下表概括截至 2026 年 12 月 22 日的本地开发阶段。有接口只说明可以集成，能否达到业务要求仍需按设备与输入验证。
+下表概括当前本地开发阶段的完成度。有接口只说明可以集成，能否达到业务要求仍需按设备与输入验证。
 
 | 能力 | 已建立的路径 | 现阶段要特别留意 |
 | --- | --- | --- |
@@ -37,8 +103,14 @@ tags: ["端侧 AI", "KotlinMultiplatform", "SDK", "原创"]
 
 超分是用算法把低分辨率图像放大并补充细节。多模态是把图片、文字或视频等不同形式的输入用于同一任务。流式表示生成过程中陆续交付结果，用户不必等整段回答完成。这些词各有实现边界，后面的文章会以具体输入和输出解释。
 
+表里每一行在 wiki 上都有对应专题页，汇总入口是[交付与验收状态](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/交付与验收状态)，那里按“已接受证据 / 仍缺的门槛”分列，比这张能力地图更细。
+
 ## 怎样读后面的性能数字
 
 一个耗时五秒的结果，缺少设备、模型、输入和计时起点就很难复用。视频处理还要区分文件导出与边播放边增强。后者必须在下一帧到来之前完成，30 帧每秒的视频每帧间隔约 33.3 毫秒。模拟器通过、真机通过和正式发布，也属于不同阶段。
+
+## 小结
+
+这一阶段把六类能力收束成一套跨端接口，并在少量真机与固定输入上跑通了关键链路。可以复用的是分层方式、后端选择、资源租约和验证方法；某一组跑分只对当时的设备与素材成立，画质、准确率和资源边界要到后面各篇里看。
 
 这个系列优先写原始实验能支持的结论。没有合适的样本和计时数据，就说明验证缺口。项目有本地实验和持续更新，公开代码以 [GitHub 仓库](https://github.com/AmatsuZero/ondevice-ai-kit) 可见版本为准。系列后面还有[未完成能力](../gaps/)和[踩坑复盘](../lessons/)。
