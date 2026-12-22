@@ -1,5 +1,6 @@
 import { degradeArchDiagrams } from './degradeDiagram.js';
 import { sanitizeSensitiveTopics } from './sanitizeSensitive.js';
+import { extractHtmlBlocks } from './htmlBlockToImage.js';
 
 // 掘金 mermaid 渲染器对边标签 |...| 里的中文全角标点解析失败（整块消失）。
 // 只替换 mermaid 围栏内、边标签内的全角标点；节点标签里的全角斜杠等原样保留。
@@ -186,7 +187,11 @@ export function transform(markdown, opts = {}) {
   out = absolutizeMediaSrc(out, opts.pagePermalink);
   out = downgradeVideoTag(out);
   out = downgradeYoutubeIframe(out);
+  // 通用图片化：opts.htmlBlocks 提供时，把标记 class 的 HTML 块抽成占位符（存进数组），
+  // 交给 renderArticle 异步渲染成 PNG 并替换。未启用时走原来的 Markdown 降级（行为不变）。
+  if (opts.htmlBlocks) out = extractHtmlBlocks(out, opts.htmlBlockClasses, opts.htmlBlocks);
   // 手写架构图卡片在掘金只显示裸文本，降级成 Markdown 结构（保留层/节点/箭头）。
+  // 图片化时块已被抽走，这里找不到块，原样返回。
   out = degradeArchDiagrams(out);
   out = rejectNonWhitelistedHtml(out);
   out = fixMermaidEdgeLabels(out);

@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 
 import { exportArticles } from './export.js';
 import { transform, sanitizeCorporate } from './transform.js';
+import { renderAndReplace, DEFAULT_HTML_BLOCK_CLASSES } from './htmlBlockToImage.js';
+import { createGithubCdnUploader } from './githubCdnUploader.js';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
 import { CliError, overridesFromFlags, parseCommandArgs, resolvePublishMode, validateOverrides } from './args.js';
@@ -167,11 +169,22 @@ async function renderArticle(source, hit, platform, title) {
           baseURL: article.baseURL, assetDir: out,
         });
       }
-      return transform(article.rendered, {
+      // 掘金：标记 class 的 HTML 块走通用图片化（渲染成 PNG + 图床），其余不变。
+      // 图片化默认关闭，用 SYNDICATE_HTML_TO_IMAGE=1 开启（验证/发布时按需启用）。
+      const htmlToImage = platform === 'juejin' && process.env.SYNDICATE_HTML_TO_IMAGE === '1';
+      const htmlBlocks = [];
+      const body = transform(article.rendered, {
         pagePermalink: article.permalink,
         backlink: { permalink: article.permalink, title: hit.title || article.title },
         sanitize: platform === 'juejin' && source.startsWith(SANITIZE_PREFIX),
+        htmlBlocks: htmlToImage ? htmlBlocks : null,
+        htmlBlockClasses: DEFAULT_HTML_BLOCK_CLASSES,
       });
+      if (!htmlToImage || !htmlBlocks.length) return body;
+      // token 从 gh 登录态读取，不进仓库、不经过配置文件。
+      const { stdout: token } = await run('gh', ['auth', 'token'], { cwd: ROOT });
+      const uploader = createGithubCdnUploader({ token: token.trim(), cwd: CACHE_DIR });
+      return await renderAndReplace(body, htmlBlocks, (p, sha) => uploader.upload(p, sha));
     } finally {
       if (platform === 'zhihu') await rm(out, { recursive: true, force: true });
     }
