@@ -17,7 +17,7 @@ tags: ["端侧 AI", "KotlinMultiplatform", "SDK", "原创"]
 
 ## 一次调用经过哪些层
 
-应用发起请求，KMP 接口选择后端，再交给 Android 原生模块或 iOS 静态 CBridge，最终由系统框架、着色器或本地模型执行。CBridge 是供 Kotlin/Native 调用 Apple 原生代码的一层 C 接口，iOS 消费方无需自己复制 Swift 胶水。重型运行时放在可选模块里，业务应用按功能选用。[架构和模块表见项目文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/architecture.md)，整理后的版本在 wiki 的 [SDK 架构设计](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/SDK架构设计)。
+应用发起请求，KMP 接口选择后端，再交给 Android 原生模块或 iOS 静态 CBridge，最终由系统框架、着色器或本地模型执行。CBridge 是供 Kotlin/Native 调用 Apple 原生代码的一层 C 接口，iOS 消费方无需自己复制 Swift 胶水。重型运行时放在独立按需启用的插件模块里，仓库也已收敛为单一 `kmp/` 对外门面（彻底移除了早期过渡的 `kmp-binding` 回调桥接层），底层原生实现统一收拢到 `native/` 下。[架构和模块表见项目文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/architecture.md)，整理后的版本在 wiki 的 [SDK 架构设计](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/SDK架构设计)。
 
 ```mermaid
 flowchart TD
