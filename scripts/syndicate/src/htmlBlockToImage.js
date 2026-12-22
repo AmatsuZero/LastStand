@@ -23,6 +23,11 @@ import { setTimeout as pause } from 'node:timers/promises';
 // 默认识别的 class。新文章用这些 class 包裹 HTML 块即可自动图片化。
 export const DEFAULT_HTML_BLOCK_CLASSES = ['arch-diagram', 'pc-helper-diagram'];
 
+// 渲染版本：参与图片 sha 计算。渲染逻辑/CSS 变化后递增此值 → 所有图片 URL 变化 →
+// jsDelivr CDN 缓存失效（@main/<sha>.png 是 immutable 缓存，覆盖同名文件不刷新）。
+// v2：注入博客扩展 CSS，修复 arch-diagram 浅色主题图在深色背景上变黑底黑字。
+export const RENDER_VERSION = '2';
+
 const PLACEHOLDER = (i) => `\u0000HTMLBLOCK${i}\u0000`;
 const PLACEHOLDER_RE = /\u0000HTMLBLOCK(\d+)\u0000/g;
 
@@ -63,7 +68,7 @@ export function extractHtmlBlocks(text, classes = DEFAULT_HTML_BLOCK_CLASSES, co
     if (start.test(lines[i])) {
       const end = findBlockEnd(lines, i);
       const block = lines.slice(i, end + 1).join('\n');
-      collected.push({ sha: sha256(block), html: block });
+      collected.push({ sha: sha256(block + '|render-v' + RENDER_VERSION), html: block });
       out.push(PLACEHOLDER(collected.length - 1));
       i = end + 1;
     } else {
@@ -81,15 +86,19 @@ function sha256(s) {
 // 默认渲染器：Chrome headless + CDP 把 HTML 块渲染成 PNG。
 // 用 CDP 读取内容真实高度再截图，避免 --screenshot 固定 viewport 产生的大片空白。
 // 返回 PNG Buffer。可通过 opts.renderer 注入自定义实现以便测试。
-export async function chromeRenderer(html, { width = 1000, scale = 2, port = 0 } = {}) {
+export async function chromeRenderer(html, { width = 1000, scale = 2, port = 0, css = '', background = '#ffffff' } = {}) {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'syndicate-html2img-'));
   const htmlFile = path.join(tmp, 'block.html');
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><style>
+  // 背景默认白色、固定浅色配色：博客的架构图 CSS 都是浅色主题（深色文字），
+  // 若这里设深色背景会变成黑底黑字。PC 开播助手的图自带内联深色背景样式，不受影响。
+  // css 参数注入页面的扩展样式（如 assets/css/extended/cocostennis-diagrams.css），
+  // 让靠 CSS 类着色的图（arch-diagram）也能正确渲染。
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><style>
     *{box-sizing:border-box}
-    html,body{margin:0;padding:16px;background:#0f172a;
+    html,body{margin:0;padding:16px;background:${background};color:#222;
       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
     body{width:${width}px}
-  </style></head><body>${html}</body></html>`;
+  </style><style>${css}</style></head><body>${html}</body></html>`;
   await writeFile(htmlFile, doc, 'utf8');
 
   const debugPort = port || 9300 + Math.floor(Math.random() * 500);
@@ -184,7 +193,7 @@ export async function chromeRenderer(html, { width = 1000, scale = 2, port = 0 }
  * collected 由 extractHtmlBlocks 填充；uploader 是 upload(localPath, sha) → publicUrl。
  * alt 用块的 SHA 前缀保证稳定、可追溯。
  */
-export async function renderAndReplace(text, collected, uploader, { renderer = chromeRenderer, tmpDir } = {}) {
+export async function renderAndReplace(text, collected, uploader, { renderer = chromeRenderer, rendererOptions = {}, tmpDir } = {}) {
   if (!collected?.length || !PLACEHOLDER_RE.test(text)) return text;
   PLACEHOLDER_RE.lastIndex = 0; // 重置，避免 test 改变 lastIndex
   const dir = tmpDir ?? await mkdtemp(path.join(os.tmpdir(), 'syndicate-html2img-out-'));
@@ -192,7 +201,7 @@ export async function renderAndReplace(text, collected, uploader, { renderer = c
   try {
     for (let i = 0; i < collected.length; i++) {
       const { sha, html } = collected[i];
-      const png = await renderer(html);
+      const png = await renderer(html, rendererOptions);
       const localPath = path.join(dir, `${sha}.png`);
       await writeFile(localPath, png);
       const url = await uploader(localPath, sha);

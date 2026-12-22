@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, open, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -185,7 +185,17 @@ async function renderArticle(source, hit, platform, title) {
       // token 从 gh 登录态读取，不进仓库、不经过配置文件。
       const { stdout: token } = await run('gh', ['auth', 'token'], { cwd: ROOT });
       const uploader = createGithubCdnUploader({ token: token.trim(), cwd: CACHE_DIR });
-      return await renderAndReplace(body, htmlBlocks, (p, sha) => uploader.upload(p, sha));
+      // 注入博客的扩展 CSS，让靠 CSS 类着色的图（arch-diagram 等）渲染出正确颜色。
+      // 这些 CSS 是博客主题的一部分，不写死在渲染器里；新样式加进 extended 目录即自动生效。
+      let css = '';
+      const cssDir = path.join(ROOT, 'assets/css/extended');
+      try {
+        const names = (await readdir(cssDir)).filter((n) => n.endsWith('.css')).sort();
+        for (const n of names) css += await readFile(path.join(cssDir, n), 'utf8') + '\n';
+      } catch { /* 无扩展 CSS 时用默认样式 */ }
+      return await renderAndReplace(body, htmlBlocks, (p, sha) => uploader.upload(p, sha), {
+        rendererOptions: { css },
+      });
     } finally {
       if (platform === 'zhihu') await rm(out, { recursive: true, force: true });
     }
