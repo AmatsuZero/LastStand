@@ -170,8 +170,9 @@ async function renderArticle(source, hit, platform, title) {
         });
       }
       // 掘金：标记 class 的 HTML 块走通用图片化（渲染成 PNG + 图床），其余不变。
-      // 图片化默认关闭，用 SYNDICATE_HTML_TO_IMAGE=1 开启（验证/发布时按需启用）。
-      const htmlToImage = platform === 'juejin' && process.env.SYNDICATE_HTML_TO_IMAGE === '1';
+      // 默认开启（新文章按约定 class 自动图片化，无需改代码）；
+      // 用 SYNDICATE_HTML_TO_IMAGE=0 可临时关闭（调试/回退用）。
+      const htmlToImage = platform === 'juejin' && process.env.SYNDICATE_HTML_TO_IMAGE !== '0';
       const htmlBlocks = [];
       const body = transform(article.rendered, {
         pagePermalink: article.permalink,
