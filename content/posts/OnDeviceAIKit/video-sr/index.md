@@ -41,7 +41,9 @@ flowchart TB
 
 Android 以 MediaCodec 解码并通过 GLES 渲染，iOS 播放增强走 AVPlayer、NV12 画面和 Metal。演示页可选择后端和开关增强，底层还提供文件导出能力。iOS 默认演示构建曾漏接文件超分模块，修复后模拟器可进入页面、打开并取消选片器，真机架构签名构建通过。这次接入没有新的真机成功导出，也不能据此给出 iOS 文件处理速度。[iOS 接入记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/unified-ios-file-sr-20261122.md)。
 
-后来增加的 FrameSRClient 面向播放器逐帧提交与结果回调。它处理输入帧和输出帧的持有期限，并把是否接受任务明确返回给调用方。这个接口让其他播放器有接入位置，但接口提交本身不等于消费端已完成集成或达到帧时限。[逐帧接口文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/api-reference.md)。
+后来增加的 `FrameSRClient` 面向播放器逐帧提交与结果回调，明确区分输入/输出帧租约、超时回退与实际显示回执。随后的迭代在 `kmp-realtime-sr` 中内置了 2× 逐帧后端：Android 提供 `Spatial`（GLES / Vulkan 1.1+ `HardwareBuffer` 零拷贝）与 `CuNNy`（GLES），iOS 提供 `Spatial`（Metal）。[逐帧接口文档](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/sdk/api-reference.md)。
+
+在 TECNO KM9 的 540p、30 fps BT.709 短片复验中，`CuNNy` 的 3-pass GLES 计算零着色器/EGL 报错，但单帧耗时约 **40–73 毫秒**，超过 30 fps 实时预算，因此整段按契约回退到同帧原画；同一台设备上 `Spatial`（GLES 与新增的 Vulkan 1.1+ 后端）均已确认增强帧实际呈现。这些仍属于单机短测，不能等同于跨设备稳定帧率或主观画质评估。[CMP 真机验收记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/cmp-frame-sr-20261223.md)。
 
 ## 现在能下什么结论
 

@@ -32,13 +32,13 @@ flowchart TD
   end
 
   subgraph PLAT["平台实现层"]
-    AND["Android 原生模块<br/>ML Kit · MediaCodec<br/>GLES"]
+    AND["Android 原生模块<br/>ML Kit · MediaCodec<br/>GLES · Vulkan"]
     IOS["iOS 静态 CBridge<br/>Vision · AVPlayer<br/>Metal"]
   end
 
   subgraph EXEC["执行层"]
     SYS["系统框架<br/>Vision · Speech<br/>MediaCodec"]
-    GPU["GPU 着色器<br/>CuNNy 增强"]
+    GPU["GPU 着色器<br/>CuNNy · Spatial 增强"]
     MODEL["本地模型运行时<br/>MLX · LiteRT<br/>Sherpa"]
   end
 
