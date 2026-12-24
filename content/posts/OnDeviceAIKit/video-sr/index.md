@@ -45,6 +45,14 @@ Android 以 MediaCodec 解码并通过 GLES 渲染，iOS 播放增强走 AVPlaye
 
 在 TECNO KM9 的 540p、30 fps BT.709 短片复验中，`CuNNy` 的 3-pass GLES 计算零着色器/EGL 报错，但单帧耗时约 **40–73 毫秒**，超过 30 fps 实时预算，因此整段按契约回退到同帧原画；同一台设备上 `Spatial`（GLES 与新增的 Vulkan 1.1+ 后端）均已确认增强帧实际呈现。这些仍属于单机短测，不能等同于跨设备稳定帧率或主观画质评估。[CMP 真机验收记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/cmp-frame-sr-20261223.md)。
 
+iOS 侧随后也把 `CuNNy`（Metal）和 `VideoToolbox`（2×）逐帧后端下沉进 `kmp-realtime-sr`，默认 Demo 已切换到 SDK 内置后端并移除了重复的 Swift 引擎与计算着色器副本。在 iPhone 16 Pro Max（iOS 27.3.1）上的探针与真机播放验收显示（[验收记录](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/ios-videotoolbox-realtime-sr-20261223.md)）：
+
+- 按尺寸探测 `odai_realtime_sr_vt_supports_size` 在 `960×540` 返回 `1`，`1280×720 / 1600×900 / 1920×1080` 与 `< 2` 尺寸均返回 `0`（宽或高 `< 2` 直接拒绝，对齐会话创建下限）。
+- 尽管代码层偏好 `420f`，该设备 `source attributes` 实际声明 `420v` 和底部 4 个扩展像素；CBridge 对 `420f` 输入做转换后在 18 ms 预算下 `60/60` 成功（P95 **10.12–10.97 ms**），同属性 `420v` 输入 `60/60` 成功（P95 **7.93–8.05 ms**）；将等待窗口缩短到 1 ms 时 `0/12` 返回空输出，恢复 18 ms 后同一会话 `12/12` 成功。
+- 默认 Demo 短片实测中，原画、`Spatial`、`CuNNy` 与 `VideoToolbox` 均拿到了正且递增的 `presentedTime` 上屏回执；一轮带采样复跑记录了增强上屏 / 回退原画次数：`Spatial` **461 / 6**、`CuNNy` **221 / 3**、`VideoToolbox` **181 / 34**（相邻回执中位数均为 33.34 ms）。
+
+`VideoToolbox` 在该轮的回退原因尚未拆到单帧超时或源帧序号；iOS 26.x 真机、会话直接选用 `420f` 的设备以及长时连续播放也仍待后续验证。
+
 ## 现在能下什么结论
 
 固定帧画质表明增强算法有改善空间。KM9 真机上的 1080p 强制 CuNNy 播放尚未满足按时上屏要求，自动回退保障了可播放性。跨设备性能、长时间热稳定性和观看者对运动画质的判断仍需单独测量。实际选型时，我会先定目标设备、输入分辨率与帧率，再测连续上屏和功耗，不能仅凭静态指标决定上线。

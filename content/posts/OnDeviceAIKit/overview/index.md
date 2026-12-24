@@ -59,6 +59,8 @@ flowchart TD
 
 后端是实际执行任务的引擎。它可能是系统框架、GPU 着色器，也可能是模型推理引擎。调用方可指定具体后端或优先顺序。默认的严格策略会在指定后端不可用时明确返回错误，避免界面显示增强已开，实际却播放原画。
 
+在 2026 年 12 月的协议收口中，`kmp-core` 抽出了统一的根协议：`CapabilityBackendProvider`、`CapabilityClient` 与 `CapabilityExecutionMetadata`，并用基于组合的 `CapabilityExecutor<P>` 收敛了各能力客户端重复的锁、关闭排空和解析逻辑（避免在 Kotlin/Native 导出层引入泛型父类继承，也兼容包含 TTS/ASR 双子能力的 `SpeechClient`）。同时统一了查询语义：`listBackends()` 返回全部已注册后端及不可用原因，供诊断和 UI 提示；`availableBackends()` 只返回当前 `AVAILABLE` 的后端；对不可用后端发起调用时在严格模式下直接抛出 `OnDeviceAIError.BackendUnavailable`。视频文件超分的 `process()` 与 `processAsFlow()` 也补齐了取消、关闭或提前截断时对未移交输出租约的自动回收。
+
 ```mermaid
 sequenceDiagram
   autonumber
