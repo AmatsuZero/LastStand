@@ -284,25 +284,25 @@ for n, line in enumerate(open(os.environ["ROLLOUT"], encoding="utf-8"), 1):
 
 calls = [x for x in seq if x[1] in ("function_call", "custom_tool_call")]
 outs = [x for x in seq if x[1] in ("function_call_output", "custom_tool_call_output")]
+pending = set()
 bad = []
-for i, (n, kind, cid, hook) in enumerate(seq):
-    if not hook:
-        continue
-    prev = seq[i - 1] if i else None
-    nxt = seq[i + 1] if i + 1 < len(seq) else None
-    if prev and prev[1] in ("function_call", "custom_tool_call") \
-       and nxt and nxt[1].endswith("_output") and nxt[2] == prev[2]:
+for n, kind, cid, hook in seq:
+    if kind in ("function_call", "custom_tool_call"):
+        pending.add(cid)
+    elif kind in ("function_call_output", "custom_tool_call_output"):
+        pending.discard(cid)
+    elif hook and pending:
         bad.append(n)
 
-print(f"调用={len(calls)} 输出={len(outs)} hook注入={sum(1 for x in seq if x[3])} 错位={len(bad)}")
+print(f"调用={len(calls)} 输出={len(outs)} 缺失输出={len(set(x[2] for x in calls) - set(x[2] for x in outs))} hook注入={sum(1 for x in seq if x[3])} 错位={len(bad)}")
 for n in bad:
     print(f"  错位在第 {n} 行")
 PY
 ```
 
-损坏时输出是 `hook注入=1 错位=1`，还直接告诉你错在第几行；修好后是 `hook注入=0 错位=0`，会话 A、B 分别统计到 539 对与 815 对（B 修复后又跑了一段，所以比报错时的 264 多）。
+判据是「hook 消息出现时是否还有未闭合的 `function_call`」，而不是只看紧邻的前后两项：2026-12-25 会话 A 第三次复发时，4 个并行调用连续发出、hook 提醒插在第 1 个输出之前，紧邻判据会漏报成 `错位=0`，未闭合集合判据才能稳定命中。损坏时输出是 `hook注入=1 错位=1`，还直接告诉你错在第几行；修好后是 `hook注入=0 错位=0`，会话 A、B 分别统计到 539 对与 815 对（B 修复后又跑了一段，所以比报错时的 264 多）。
 
-会话 A 复发时按同样流程处理：备份后删第 9539 行，校验 `769/769` 配对齐全、错位 0 条。
+会话 A 复发时按同样流程处理：备份后删第 9539 行，校验 `769/769` 配对齐全、错位 0 条。2026-12-25 第三次复发（报错 `call_03_Km86323o9PjnWTED9YS55388`），同样备份后删第 14369 行，校验 `2110/2110` 配对齐全、hook 注入 0 条；再次印证只要 loop guard 还开着，修历史只是止血。
 
 用 `codex exec resume <session_id>` 做恢复验证时，这几个会话都不再 1～2 秒秒报原错误，请求已被 API 接受并进入模型响应阶段。
 
