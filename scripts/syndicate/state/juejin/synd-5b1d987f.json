@@ -2,13 +2,13 @@
   "version": 1,
   "id": "synd-5b1d987f",
   "source": "content/posts/ugreen-notes/uhplayersdk-tag-build-failure/index.md",
-  "phase": "selected",
-  "nonce": null,
-  "draft_id": null,
-  "article_id": null,
-  "url": null,
-  "output_hash": null,
-  "meta_hash": null,
+  "phase": "published",
+  "nonce": "addb29db82b93f05",
+  "draft_id": "7722760338152865842",
+  "article_id": "7722760338152882226",
+  "url": "https://juejin.cn/post/7722760338152882226",
+  "output_hash": "5491c708985cc54757deac47c8db88d4c8828a2e97a79e416bea974ce883cd2d",
+  "meta_hash": "31cec832c298a862a298a7a636282e1bac8784275eb32e5fa5dd99bc047bc58a",
   "pending_output_hash": null,
   "remote_content_hash": null,
   "previous_article_id": null,
@@ -19,7 +19,8 @@
     "category": "iOS",
     "tags": [
       "iOS",
-      "架构"
+      "架构",
+      "Xcode"
     ]
   }
 }
