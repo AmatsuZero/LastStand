@@ -312,7 +312,7 @@ PY
 
 ## 6. 边界与预防
 
-- 同一条 loop guard 提示已在会话 A 实测复发：只删错位消息只是止血，根治办法是先关掉这个 guard，或等上游修复 hook 上下文写入与工具输出写回的排序（截至 `rust-v0.181.0-alpha.15` 该路径未变）。
+- 同一条 loop guard 提示已在会话 A 实测复发：只删错位消息只是止血，根治办法是先关掉这个 guard，或等上游修复 hook 上下文写入与工具输出写回的排序（截至 `rust-v0.181.0-alpha.15` 该路径未变）。2026-12-25 本机采用的配置级根治是把 `config.toml` 的 `[features] hooks` 设为 `false`（全局停用 Codex hooks，覆盖所有会在工具调用期间返回 `additionalContext` 的插件；插件自身的 `enabled` 不必改），代价是其它 hook 也一并停用，且需重启已运行的 Codex 会话/daemon 才生效。
 - 遇到 `No tool output found for tool call <call_id>`，不要反复点「继续」或轮换模型。先按 `call_id` 检查 rollout 里 `function_call` 与 `function_call_output` 之间是否被插入了其他 `response_item`，再决定是否修历史。
 - 若不想改动本地会话文件，尽早止损，用新会话或独立 agent 按仓库现状接手，比在损坏历史上反复重试更省时间。
 
