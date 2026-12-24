@@ -70,6 +70,12 @@ Android 可以挂接系统侧实现或 ML Kit 人脸插件，iOS 使用系统 Vi
 
 三条线各有 wiki 专题页，写明了 Demo 入口和最新的验收状态：[人脸检测与关键点](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/人脸检测与关键点)、[人脸身份验证](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/人脸身份验证)、[活体检测与防翻拍](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/活体检测与防翻拍)。
 
+## 2026-12-24 更新：CMP 身份页不再冻结
+
+CMP 的身份与活体页面现在始终持有 `IdentityClient`，展示真实后端、`isAvailable()` 与校准状态。默认 Android 与 iOS 构建注入空 provider，页面显示 `BACKEND_NOT_LINKED`；Android 显式开启 OpenCV 适配器后可注册 `opencv.identity.android`，缺少模型时显示 `MISSING_ASSETS`，即使后端可用也保持 `UNVERIFIED`，核验入口不输出身份结论。iOS 默认仍为空 provider。
+
+这项改动收口了页面与 SDK 之间的协议，没有增加生产校准数据。`isAvailable()` 只表示后端可用性，不能绕过 `UNVERIFIED` 安全门禁；生产阈值、多人独立测试和 PAD 仍属于未完成项。
+
 ## 5. 还缺少哪些产品证据
 
 生产身份能力还缺少经批准的模型、可合法使用的数据集、攻击样本、阈值校准策略，以及真实设备上的推理验证。活体检测尤其不能靠普通照片测试替代，它需要明确威胁模型，例如照片翻拍、屏幕回放和面具等攻击方式。

@@ -89,6 +89,12 @@ sequenceDiagram
 
 输出文件由调用方释放，关闭客户端时也要等正在执行的任务结束。这两条资源规则和模型本身一样影响可靠性。图中“租约”是指任务期间对输入和模型资源的持有权：租约未释放前，输入文件不能被删除。
 
+## 2026-12-24 更新：CMP 统一接入 SDK
+
+2026-12-24，统一 CMP Demo 的图像理解、视频理解和身份与活体页面已改为始终持有 SDK 的 `MultimodalClient` / `IdentityClient`，并在页面中显示真实后端、可用性与校准状态。默认 Android 与 iOS 构建注入空 provider，`isAvailable()` 返回 `false`，页面显示 `BACKEND_NOT_LINKED`，不再用冻结预览或伪 `READY` 代替 SDK 结果。
+
+Android 显式开启的 LiteRT-LM 图像后端在 TECNO KM9 真机通过模型页与真实图像生成验证；OpenCV 身份适配器可以注册，但保持 `UNVERIFIED`，缺少模型时显示 `MISSING_ASSETS`，不会输出身份结论。iOS 默认仍为空 provider；iPhone 16 Pro Max 真机与模拟器通过统一页面的探索、模型、记录和不可用身份状态测试。内部快照版本随本轮推进到 `0.5.0-SNAPSHOT`，并通过持续集成发布为 `0.5.0-20261224.125939-1` 到内部 Nexus；生产身份校准、PAD、自然质量和长期资源门槛仍开放。
+
 ## 阶段能力地图
 
 下表概括当前本地开发阶段的完成度。有接口只说明可以集成，能否达到业务要求仍需按设备与输入验证。

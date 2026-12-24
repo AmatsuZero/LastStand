@@ -83,7 +83,15 @@ flowchart TD
 
 项目还保留了把视觉能力接入共享页面的后续工作。共享页面上的一次“成功”必须继续证明它使用的是同一条模型和资源管理链路，不能因为模拟输出或独立测试包成功就视为产品功能已经完成。
 
-这条线最新的 Demo 截图与状态记录在 wiki 的[图像理解与问答](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/图像理解与问答)，其中最新一轮两端默认构建的截图显示的是“未接入”：入口存在，不代表模型已经挂上。
+这条线的 Demo 截图与状态记录在 wiki 的[图像理解与问答](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/图像理解与问答)，其中 2026-11-22 的两端默认构建截图显示的是“未接入”，这是当时状态。
+
+## 6. 2026-12-24 更新：CMP 空后端与 Android opt-in
+
+CMP 的图像理解与视频理解页面现在始终通过 `MultimodalClient` 保存能力状态。默认 Android 与 iOS 构建注入空 provider，`isAvailable()` 返回 `false` 并展示 `BACKEND_NOT_LINKED`。这样测试和界面走的是与未来业务相同的协议，缺后端时也不会伪装就绪。
+
+Android 显式开启 `-PenableLiteRtLm=true` 后，LiteRT-LM 适配器已在 TECNO KM9 真机完成模型页和真实图像生成验证。这个结果仍只覆盖 Android 单图路径，不代表视频理解、iOS 默认构建、自然图片质量或长期资源达标。iOS 默认仍是空 provider，Apple MLX 作为独立 SwiftPM 扩展保留。
+
+因此，前文列出的自然图片质量、首 token、内存和耗电门槛仍然开放；本轮把 CMP 的统一接入与空后端行为先行收口到 `0.5.0-SNAPSHOT`。
 
 ## 小结
 
