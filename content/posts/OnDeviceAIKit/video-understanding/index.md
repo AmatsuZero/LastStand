@@ -87,6 +87,12 @@ iOS Demo 在把用户从“文件”中选的视频复制进临时目录前，�
 
 这一路的入口说明、模型准备步骤和真机截图在 wiki 的[短视频内容理解](https://github.com/AmatsuZero/ondevice-ai-kit/wiki/短视频内容理解)。
 
+## 2026-12-24 更新：CMP 视频理解统一协议
+
+CMP 的视频理解页面现在统一使用 `MultimodalClient`，默认 Android 与 iOS 构建注入空 provider，`isAvailable()` 返回 `false` 并显示 `BACKEND_NOT_LINKED`。Android 显式开启的 LiteRT-LM 路径验证的是图像输入，不自动代表视频后端可用；WeMM-Video-2B 仍保留为历史独立实验。
+
+所以前文的抽帧覆盖、真机耗时和文件大小限制继续有效，它们描述的是 WeMM 实验条件，不等于当前默认 CMP 已有视频后端。自然质量、持续资源和多设备验收仍待补齐。
+
 ## 小结
 
 这轮视频实验最有价值的结论很朴素：模型只会回答它收到的画面。五分钟视频里的五秒钓鱼镜头能否被识别，取决于它是否落在每 37.5 秒一次的抽样点上。

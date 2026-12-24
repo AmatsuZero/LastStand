@@ -11,6 +11,12 @@ tags: ["端侧 AI", "KotlinMultiplatform", "性能", "踩坑", "原创"]
 
 本文的状态截点取项目本地记录里最新一次验收。项目代码和公开入口见 [OnDevice AI Kit](https://github.com/AmatsuZero/ondevice-ai-kit)。文中“已验证”都带有输入、设备和时间边界，不能延伸成通用承诺。
 
+## 2026-12-24 更新
+
+CMP 的入口与 SDK 协议已先收口：图像理解、视频理解和身份/活体页面始终持有 `MultimodalClient` / `IdentityClient`，默认空 provider 返回 `false` 并显示 `BACKEND_NOT_LINKED`，不再有单独的冻结预览状态。Android opt-in LiteRT-LM 图像路径和 OpenCV 身份适配器也通过相同协议接入，身份仍为 `UNVERIFIED`。
+
+这没有关闭下文讨论的质量与交付缺口。生产身份阈值与多人校准、PAD、自然图片与视频质量、多设备覆盖、长期内存和能耗仍开放；`0.5.0-SNAPSHOT` 只表示实现与内部快照推进，不代表正式发布验收完成。
+
 ## 1. 先区分四种“还不能”
 
 端侧 AI 的“不能”并非都代表代码没有写。
