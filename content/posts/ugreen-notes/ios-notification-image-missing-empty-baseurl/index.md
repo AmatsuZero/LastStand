@@ -77,7 +77,7 @@ flowchart TD
 
 **第四层：契约测试替身没有复现共享层不变量。** Siri 的 CI 契约测试用 stub 整体替换 `UHNetwork`，`NetworkHolder` stub 只按调用方传入的值保存配置，没有复现 `NetworkClient.create` 的 `require(config.baseUrl.isNotBlank())`。因此测试替身越「宽容」，越检不出空配置契约冲突。
 
-补充修复时也只是把替身改严格：`NetworkHolder.install` 增加 `baseUrl` 非空断言，`sendJSONAsync` 增加前置安装断言，并在组件仓加了源码探针断言安装函数体包含 `config.baseUrl =`；**覆盖真实组件与真实共享层组合的运行时单测仍未补上**，这一层契约目前靠本地真实链路 probe 与构建校验兜底。
+补充修复时先只是把替身改严格：`NetworkHolder.install` 增加 `baseUrl` 非空断言，`sendJSONAsync` 增加前置安装断言，并在组件仓加了源码探针断言安装函数体包含 `config.baseUrl =`；这些都不执行真实组件代码。随后另补了不依赖网络与真实二进制的纯逻辑契约单测（见「有效恢复」），才真正覆盖这一层不变量。
 
 **第五层：本地端到端条件长期缺位。** 完整 App 的模拟器构建受 device-only 预编译库阻断，通知带图链路无法在本地用完整 App 跑；真实推送拉起扩展又依赖物理真机与推送凭据，导致「APNs → 系统拉起扩展 → 附件渲染」这一整段在验证矩阵里长期留空。
 
@@ -85,7 +85,9 @@ flowchart TD
 
 **组件层根治。** 把 `installRawTransportClientIfNeeded()` 的空 block 改为传入 RFC 2606 保留域占位值 `https://placeholder.invalid`，并发布 0.4.10 到私有 Specs 源。占位值满足非空校验，且不会被解析为真实主机；raw 下载走绝对 URL 与原生 `NSURLSession`，不经过 `defaultRequest`，占位值不会被用于拼请求。`NetworkHolder.install` 是 `clear()` 后重建的覆盖语义，因此不会永久占用客户端。主工程升级到 0.4.10，撤销了初版在主工程里的本地占位绕过，恢复直接调用组件方法。
 
-**相邻入口加固。** Siri 扩展三处 `sendJSONAsync` 入口都补上前置安装保护，不再依赖运行时必先经过某一条路径兜底；契约测试补齐 `baseUrl` 非空断言与前置安装断言；组件仓增加源码探针，断言安装函数体包含对 `config.baseUrl` 的赋值，防止改回空 block。
+**相邻入口加固。** Siri 扩展三处 `sendJSONAsync` 入口都补上前置安装保护，不再依赖运行时必先经过某一条路径兜底；契约测试的替身补齐 `baseUrl` 非空断言与前置安装断言；组件仓增加源码探针，断言安装函数体包含对 `config.baseUrl` 的赋值，防止改回空 block。
+
+**纯逻辑契约单测。** 空 `baseUrl` 是组件与共享层之间的纯逻辑契约问题，不必依赖真实网络、模拟器、Pods 或 XCFramework 来回归。组件仓新增 `Tests/test_raw_transport_contract.py` 与 `Tests/fixtures/raw_transport_contract/`：将 `Sources/` 下 5 个真实源码的 `import UgreenHomeShared` 替换为最小契约 stub（其中 `NetworkHolder.install` 复现 `NetworkClient.create` 的 `require(config.baseUrl.isNotBlank())` 与 `clear()` 后重建语义），编译并直接运行真实 `installRawTransportClientIfNeeded()`。断言默认安装使用保留占位 `baseUrl`、重复调用不覆盖、已有业务客户端保持不变；负例把占位赋值替换为空 block，确认被非空契约断言拦下，证明测试能捕获 0.4.9 回归。该测试已作为 fail-fast 步骤接入组件仓 `verify-ug-component` 流水线。
 
 **顺带修掉既有隐患。** 通知图片下载补上 `NSLock` + 单调递增 `requestID` 保护并发状态机，覆盖回调先于赋值、取消后晚到回调、连续调用与旧请求清理；下载上限从无限制改为 10 MiB，保留 15 s 空闲超时并增加 20 s 总超时防慢速滴流，失败、取消与超时路径统一清理临时文件。
 
@@ -94,6 +96,7 @@ flowchart TD
 验证分布在几个层次，各自能证明的范围不同，不能互相替代。
 
 - **静态与构建**：组件 0.4.10 发布流水线通过；主工程 `make pods` 无 lock 漂移，`UgreenHome`、`NotificationService`、`UgreenHomeSiriIntent` 三个 scheme 真机 SDK 构建均 SUCCEEDED；SwiftLint 0 警告，SwiftFormat 仅剩基线既有问题。
+- **纯逻辑契约单测**：`python3 Tests/test_raw_transport_contract.py -v` → 2 tests OK（正例 + 0.4.9 空配置负例），只依赖本机 `swiftc`；`.gitlab-ci.yml` YAML 校验通过。
 - **并发状态机**：独立 harness 编译真实 `NotificationImageHandler.swift` 加轻量替身，15/15 通过，覆盖同步完成竞态、取消后晚到回调、连续调用、早退路径与超时幂等。
 - **真实运行时链路**：完整 App 模拟器构建被阻断，改为在已启动模拟器内用 `simctl spawn` 运行精简 probe，链接共享层模拟 slice、真实 `UHNetwork` 源码与真实 `NotificationImageHandler.swift`。安装调用返回 `install=true`，不再 SIGABRT；把用户提供的原始故障 payload 直接喂给 `loadAttachment(from:)`，同一条 HTTPS 图片下载 16436 字节并创建出真实 `UNNotificationAttachment`；本地 fixture 补测 11 MiB 超限与慢速滴流超时，均按预期失败并清理。
 - **未覆盖**：「真实 APNs → 系统拉起 `NotificationService` → 通知栏渲染缩略图」的完整串联尚未跑通，图片展示仍为待验证项。iOS 27.3 无头模拟器的 `simctl push` 不拉起通知扩展，且 QuickLook 在合法 JPEG/PNG 附件上报 `QLThumbnailErrorDomain Code=0 "Could not generate a thumbnail"`；本机 APNs key 配额已满、已有 key 的一次性私钥不可再下载，未擅自吊销任何已有 key。模拟器单测同样受 device-only 预编译库限制未能运行。
