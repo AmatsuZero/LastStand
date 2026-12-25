@@ -1,10 +1,13 @@
 ---
 title: "KMP iOS link cache 跨提交不命中：key 里写了 commit"
+description: "KMP iOS 发布包耗时在 4–17 分钟波动，因三层 Link Cache key 均含 commit。改为全量内容寻址并保留隔离后，同内容跨提交可命中。"
 date: 2026-12-01T10:57:22+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
-tags: ["踩坑", "构建", "CI/CD", "KotlinMultiplatform", "Gradle", "XCFramework"]
+tags: ["踩坑", "构建", "CI/CD", "KotlinMultiplatform", "Gradle", "XCFramework", "原创"]
 ---
+
+KMP 共享库的 iOS 发布包每次打新 rc tag 都要重跑近 9 分钟的全量链接，即便相邻提交间源码一个字节没改。排查后发现，问题出在三层缓存 key 都把 `commit` 编了进去，让原本为复用意图设计的机制在跨提交场景下彻底失效。
 
 ## 现象
 
@@ -44,6 +47,10 @@ KMP 子模块的 iOS 发布包（`release-ios-pod-build`）耗时在 4~17 分钟
 - **slice 并发的墙钟是 max 不是 sum**：真机与模拟器两个 Gradle 进程本来就并发启动、逐个 `wait`，砍掉模拟器 slice 不会把墙钟减半（实测 full 双 slice 641~791s 与 device-only 651~937s 区间重叠）。别把"去掉一个 slice"当提速主手段。
 - **工作区必须干净**：内容寻址要求"被哈希的输入 = 实际构建输入"，不干净就直接拒绝、宁可冷构建。但 clean 断言只能有一处——重复断言会多消耗一次 mocked `output()` 调用，让按旧调用顺序写的单测 side_effect 错位；这类测试应改为 patch 掉内容指纹函数，只让 side_effect 喂被测函数自己的调用。
 - **squash merge 后 `git cherry` 全 `+` 不代表没合入**：commit hash 变了，`is-ancestor` 也会判否。判定要以 MR state=merged + 关键文件逐字节比对为准，别只看这两个信号就保留分支。
+
+## 小结
+
+> **一句话**：缓存 key 应该哈希“真正决定产物的输入内容”，而不是会随每次提交和打 tag 改变的 `commit`；同时要守住干净工作区、scope 隔离和 mode 隔离三条边界，才不会把提速做成假命中。
 
 ## 证据
 

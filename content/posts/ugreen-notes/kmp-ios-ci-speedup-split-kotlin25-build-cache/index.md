@@ -1,8 +1,8 @@
 ---
 title: "KMP iOS CI 提速复盘：双机拆 Slice、Kotlin 2.5 升级与自建 Gradle 远端缓存"
-description: "KMP iOS 发布流水线均值高达 24.5 分钟且存在 36 分钟长尾。通过修复脏工作区导致的 Link Cache 失效、双机并行拆 Slice、MR 单架构裁剪、升 Kotlin 2.5.0 及自建 NAS 远端构建缓存，将低配构建机单次 Release LTO 从 18 分钟压至 8.4 分钟。"
+description: "KMP iOS 发布均值 24.5 分钟且长尾达 36 分钟。修复脏工作区缓存失效、双机拆 Slice 并自建 NAS 远端缓存后，低配机单次链接从 18 分钟降至 8.4 分钟。"
 date: 2026-12-16T18:20:00+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags : ["踩坑", "构建", "CI/CD", "KotlinMultiplatform", "Gradle", "XCFramework", "原创"]
 ---
@@ -44,7 +44,7 @@ tags : ["踩坑", "构建", "CI/CD", "KotlinMultiplatform", "Gradle", "XCFramewo
 - **修复脏工作区并增强诊断**：`.gitignore` 统一改为 `**/__pycache__/`；缓存脚本在 clean checkout 校验失败时，把 `git status --porcelain --ignore-submodules=none` 的前 5 行直接拼进错误信息，杜绝静默降级。
 - **单 Slice 与 `--merge-only` 模式**：扩展构建脚本支持 `--slice device`、`--slice simulator` 与 `--merge-only`。单 slice 模式下不再创建 `git worktree`，也跳过全模块 `downloadKotlinNativeDistribution` 预热（单进程不会触发 APFS 并发解压死锁）。
 - **双机显式错开调度**：查历史作业时间戳证实两台 macOS Runner 均配置了 `concurrent >= 2`，若两个并行任务共用通用 `macos` tag，仍可能同时撞到 Mac Mini 上。因此将真机与模拟器分别绑定到两台机器的独立 tag，并各自配置独立的 `resource_group`（防止并发 tag 互写覆盖缓存）。
-- **跨 Job 中转走共享 MinIO 缓存而非 GitLab Artifacts**：单侧 XCFramework 压缩后约 80 ~ 150 MB，容易触发 GitLab 默认 100 MB 的 artifact 上限。两个并行编译作业分别写入独立缓存 key（`kmp-ios-link-release-device-v2` 与 `kmp-ios-link-release-simulator-v2`），并在 `store` 时按 `mtime` 自动淘汰超出上限的旧 key 目录（默认保留最新 8 个），下游轻量 publish 作业统一 `pull` 两个缓存后执行 `--merge-only` 合并并上传制品库。
+- **跨 Job 中转走共享 SeaweedFS 缓存而非 GitLab Artifacts**：单侧 XCFramework 压缩后约 80 ~ 150 MB，容易触发 GitLab 默认 100 MB 的 artifact 上限。两个并行编译作业分别写入独立缓存 key（`kmp-ios-link-release-device-v2` 与 `kmp-ios-link-release-simulator-v2`），并在 `store` 时按 `mtime` 自动淘汰超出上限的旧 key 目录（默认保留最新 8 个），下游轻量 publish 作业统一 `pull` 两个缓存后执行 `--merge-only` 合并并上传制品库。
 - **MR 门禁收窄为单真机**：日常 MR（Debug）和改构建脚本的 MR（Release 门禁）均改为只编真机 `ios-arm64`，砍半算力与内存占用，模拟器回归由受保护 tag 的双机并行流水线兜底。
 
 改造前后的 tag 发布拓扑如下：
@@ -58,9 +58,9 @@ flowchart LR
         B4 --> B5["push Podspec"]
     end
 
-    subgraph After["改造后：双机并行 + 共享 MinIO 中转"]
-        A1["build-device<br/>(Mac Studio, ios-arm64)"] --> C1[("MinIO Link Cache<br/>device-v2")]
-        A2["build-simulator<br/>(Mac Mini, ios-arm64-sim)"] --> C2[("MinIO Link Cache<br/>simulator-v2")]
+    subgraph After["改造后：双机并行 + 共享 SeaweedFS 中转"]
+        A1["build-device<br/>(Mac Studio, ios-arm64)"] --> C1[("SeaweedFS Link Cache<br/>device-v2")]
+        A2["build-simulator<br/>(Mac Mini, ios-arm64-sim)"] --> C2[("SeaweedFS Link Cache<br/>simulator-v2")]
         C1 --> A3["publish<br/>(--merge-only + zip + 上传制品库)"]
         C2 --> A3
         A3 --> A4["push Podspec"]
@@ -77,17 +77,17 @@ flowchart LR
 
 ### 3.3 基于内网 NAS 自建 Gradle 远端构建缓存
 
-在已有的内网 `x86_64` NAS 上用 Docker Compose 部署官方 `gradle/build-cache-node`（Develocity Build Cache Node），与现有 MinIO Link Cache 形成两级缓存分工：
+在已有的内网 `x86_64` NAS 上用 Docker Compose 部署官方 `gradle/build-cache-node`（Develocity Build Cache Node），与现有 SeaweedFS Link Cache 形成两级缓存分工：
 
 ```mermaid
 flowchart TD
     Dev["本地开发机<br/>(可选匿名只读)"] -->|HTTP GET| GBC
     MR["MR 验证任务<br/>(push=false)"] -->|HTTP GET| GBC
     Tag["受保护 Tag / 完整构建<br/>(push=true, Basic Auth)"] -->|HTTP GET/PUT| GBC
-    Tag -->|Slice Cache| MinIO
+    Tag -->|Slice Cache| SeaweedFS
 
-    GBC[("NAS Gradle Build Cache Node<br/>:5071 | 80 GB LRU<br/>缓存多模块 compile / ksp")]
-    MinIO[("NAS MinIO Link Cache<br/>:18333 | 按 Slice 分桶<br/>缓存 LTO 链接产物")]
+    GBC[("NAS Gradle Build Cache Node<br/>80 GB LRU<br/>缓存多模块 compile / ksp")]
+    SeaweedFS[("NAS SeaweedFS Link Cache<br/>按 Slice 分桶<br/>缓存 LTO 链接产物")]
 ```
 
 配置要点：
@@ -105,7 +105,7 @@ flowchart TD
 
 ## 5. 实测证据
 
-- **单机 Release 门禁耗时腰斩（Mac Mini 实测）**：改造前同机跑双 slice 需 25.9 ~ 36.2 分钟（`link_task_sum_s = 1085s`）；改造后叠加 Kotlin 2.5.0 首次冷启下载（含 81.5s 配置与 K/N 2.5.0 工具链下载）整作业仅 **12.5 分钟（752s）**，其中 **`link_task_sum_s` 降至 502s（8.4 分钟，快了 2.16 倍）**，Link Cache 成功打包 111 MB 并写回 MinIO，无 `clean checkout` 警告。
+- **单机 Release 门禁耗时腰斩（Mac Mini 实测）**：改造前同机跑双 slice 需 25.9 ~ 36.2 分钟（`link_task_sum_s = 1085s`）；改造后叠加 Kotlin 2.5.0 首次冷启下载（含 81.5s 配置与 K/N 2.5.0 工具链下载）整作业仅 **12.5 分钟（752s）**，其中 **`link_task_sum_s` 降至 502s（8.4 分钟，快了 2.16 倍）**，Link Cache 成功打包 111 MB 并写回 SeaweedFS，无 `clean checkout` 警告。
 - **Android 宿主 2.4.0 兼容性验证**：未改动的 Android 宿主（Kotlin `2.4.0`）通过 Composite Build 消费 Kotlin `2.5.0` 共享库，核心业务模块 `:core-device:compileDebugKotlin` 与 `:domain:compileDebugKotlin` 35 秒零报错通过。
 - **NAS 远端缓存权限实测**：匿名 GET 缺失 key 返回 `404`，匿名 PUT 返回 `403`，鉴权 PUT 返回 `200`，随后匿名 GET 命中返回 `200` 且字节一致。
 - **CI 契约测试**：全量 204 项脚本与 YAML 契约单测全部通过。
