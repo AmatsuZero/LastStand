@@ -79,7 +79,7 @@ flowchart TD
 
 补充修复时先只是把替身改严格：`NetworkHolder.install` 增加 `baseUrl` 非空断言，`sendJSONAsync` 增加前置安装断言，并在组件仓加了源码探针断言安装函数体包含 `config.baseUrl =`；这些都不执行真实组件代码。随后另补了不依赖网络与真实二进制的纯逻辑契约单测（见「有效恢复」），才真正覆盖这一层不变量。
 
-**第五层：扩展由 APNs 拉起并渲染附件这一层，本地没有可靠闭环手段。** 完整 App 本身能跑模拟器：CI 的 `unit_tests` 用 `UgreenHomeTests` scheme 在 iOS 模拟器上持续跑通（2026-12-24 的 `job 43002`，Xcode 26.6）；本机 Xcode 27.3 显式传 `ARCHS=arm64` 后完整 `UgreenHome` 模拟器构建也 `BUILD SUCCEEDED`（125.968 s）。之前不传 `ARCHS` 时，`ReactNativeCore` pod target 默认 `ARCHS = arm64 x86_64` 把不需要的 x86_64 带进了构建，`RCTFabric.xcframework` 只有 arm64 的 `ios-arm64-simulator` slice，CocoaPods 的 `select_slice` 匹配失败后沿用了上一个 framework 的 `ios-arm64_x86_64-simulator`，于是 `rsync` 报文件不存在——这是架构参数问题，不是 device-only 依赖阻断，也不是本次 bug 的漏检原因。真正让「APNs → 系统拉起扩展 → 附件渲染」在本地留空的是另外三件事：模拟器 `simctl push` 不拉起 `UNNotificationServiceExtension`、无头模拟器 QuickLook 无法生成缩略图，以及本机 APNs key 配额已满且已有 key 的一次性私钥不可再下载。
+**第五层：真正缺的是「系统经 APNs 拉起扩展并渲染附件」这一环，不是模拟器条件缺位。** 完整 App 在 Apple Silicon 模拟器上完全可跑：CI 的 `unit_tests` 用 `UgreenHomeTests` scheme 持续跑通；本机 Xcode 27.3 指定**具体 arm64 模拟器设备**作为 destination 后，不传 `ARCHS`、也不在 Podfile 额外排除 x86_64，完整 `UgreenHome` 构建即 `BUILD SUCCEEDED`（134.134 s），并能安装、启动，`UgreenHomeTests` 2179 个用例全绿（12 skipped / 0 failures）。此前用 `-destination 'generic/platform=iOS Simulator'`（通用模拟器目标）构建失败，是因为通用目标保留了 `ARCHS = arm64 x86_64`，而 `ReactNativeCore` 的 `RCTFabric.xcframework` 只有 arm64 的 `ios-arm64-simulator` slice，`select_slice` 匹配失败后又沿用了上一个 framework 的 `ios-arm64_x86_64-simulator`——这仅是构建 destination 的选择问题，既不是 device-only 依赖阻断，也不需要为此在 Podfile 显式排除 x86_64，更不是本次 bug 的漏检原因。真正让「APNs → 系统拉起扩展 → 附件渲染」在本地留空的是另外三件事：模拟器 `simctl push` 不拉起 `UNNotificationServiceExtension`、无头模拟器 QuickLook 无法生成缩略图，以及本机 APNs key 配额已满且已有 key 的一次性私钥不可再下载。
 
 ## 有效恢复
 
@@ -98,8 +98,9 @@ flowchart TD
 - **静态与构建**：组件 0.4.10 发布流水线通过；主工程 `make pods` 无 lock 漂移，`UgreenHome`、`NotificationService`、`UgreenHomeSiriIntent` 三个 scheme 真机 SDK 构建均 SUCCEEDED；SwiftLint 0 警告，SwiftFormat 仅剩基线既有问题。
 - **纯逻辑契约单测**：`python3 Tests/test_raw_transport_contract.py -v` → 2 tests OK（正例 + 0.4.9 空配置负例），只依赖本机 `swiftc`；`.gitlab-ci.yml` YAML 校验通过。
 - **并发状态机**：独立 harness 编译真实 `NotificationImageHandler.swift` 加轻量替身，15/15 通过，覆盖同步完成竞态、取消后晚到回调、连续调用、早退路径与超时幂等。
-- **真实运行时链路**：为聚焦通知图片链路并更快迭代，在已启动模拟器内用 `simctl spawn` 运行精简 probe，链接共享层模拟 slice、真实 `UHNetwork` 源码与真实 `NotificationImageHandler.swift`（完整 App 模拟器构建本身可行：本机 `ARCHS=arm64` 下 `BUILD SUCCEEDED`，CI 侧同样跑通）。安装调用返回 `install=true`，不再 SIGABRT；把用户提供的原始故障 payload 直接喂给 `loadAttachment(from:)`，同一条 HTTPS 图片下载 16436 字节并创建出真实 `UNNotificationAttachment`；本地 fixture 补测 11 MiB 超限与慢速滴流超时，均按预期失败并清理。
-- **未覆盖**：「真实 APNs → 系统拉起 `NotificationService` → 通知栏渲染缩略图」的完整串联尚未跑通，图片展示仍为待验证项。iOS 27.3 无头模拟器的 `simctl push` 不拉起通知扩展，且 QuickLook 在合法 JPEG/PNG 附件上报 `QLThumbnailErrorDomain Code=0 "Could not generate a thumbnail"`；本机 APNs key 配额已满、已有 key 的一次性私钥不可再下载，未擅自吊销任何已有 key。
+- **完整 App 模拟器验证（具体 arm64 设备 destination，不传 `ARCHS`、不排除 x86_64）**：`UgreenHome` Debug 构建 `BUILD SUCCEEDED`（134.134 s），主二进制为 arm64，内嵌通知与 Siri 扩展；`simctl install` + `launch` 成功，`pluginkit` 确认 `NotificationService` 已注册，内嵌扩展的 debug dylib 含占位 `baseUrl` 字符串，证实 0.4.10 修复进入真实扩展产物。`UgreenHomeTests` scheme 在模拟器上 `TEST SUCCEEDED`（196.080 s），2179 个用例、12 个跳过、0 失败。用原始故障 payload 执行 `simctl push` 到完整 App，横幅正确显示其标题与正文（该横幅无缩略图，不作为图片展示证据）。
+- **真实运行时链路**：为聚焦通知图片链路并更快迭代，在已启动模拟器内用 `simctl spawn` 运行精简 probe，链接共享层模拟 slice、真实 `UHNetwork` 源码与真实 `NotificationImageHandler.swift`。安装调用返回 `install=true`，不再 SIGABRT；把用户提供的原始故障 payload 直接喂给 `loadAttachment(from:)`，同一条 HTTPS 图片下载 16436 字节并创建出真实 `UNNotificationAttachment`；本地 fixture 补测 11 MiB 超限与慢速滴流超时，均按预期失败并清理。
+- **未覆盖**：「真实 APNs → 系统拉起 `NotificationService` → 通知栏渲染缩略图」的完整串联尚未跑通，图片展示仍为待验证项。`simctl push` 不拉起通知扩展（SpringBoard 日志显示消息直接 `pipelineState: completed`，扩展文件日志无记录），且无头 iOS 27.3 模拟器的 QuickLook 在合法 JPEG/PNG 附件上报 `QLThumbnailErrorDomain Code=0 "Could not generate a thumbnail"`；本机 APNs key 配额已满、已有 key 的一次性私钥不可再下载，未擅自吊销任何已有 key，需服务端用现有 key 经 sandbox APNs 下发完成最终确认。
 
 > **说明**：模拟器上「横幅无图」与线上「通知栏无图」是两个独立成因。前者是模拟器推送机制与 QuickLook 限制，后者已由 MetricKit 崩溃与根因链证实为扩展 SIGABRT。
 
