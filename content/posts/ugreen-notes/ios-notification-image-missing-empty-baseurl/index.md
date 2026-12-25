@@ -60,7 +60,7 @@ flowchart TD
 三个关键点解释了为什么是「必崩」而不是「偶发失败」：
 
 1. **共享层要求非空 `baseUrl` 是合理的。** `NetworkClient.buildHttpClient` 安装了 Ktor `defaultRequest { url(config.baseUrl) }`，主 App 业务 API 用相对路径调用；空字符串会让 `defaultRequest` 解析失败，所以 `create()` 首句用 `require(config.baseUrl.isNotBlank())` fail-fast。该中文断言文案在宿主锁定的 XCFramework 二进制中确有命中，确认线上二进制带此校验。
-2. **冲突属于组件契约 bug。** raw file download 只请求绝对 URL，底层走原生 `NSURLSession`，不经过 Ktor `defaultRequest`，却与业务 API 复用同一个 `NetworkClient`。它为「轻量安装」提供的空配置与共享层的不变量直接矛盾。
+2. **冲突属于组件契约 bug。** 下沉后的链路是宿主 `UHNetworkTransport.downloadFile` 转发到共享层 `NetworkClient.startIosRawFileDownloadFollowingRedirects`，而共享层 iOS actual 实现（`IosRawFileDownloadPriority.kt`）用原生 `NSURLSession` 直接按绝对 URL 创建 `NSURLSessionDataTask`，不经过 Ktor 的 `defaultRequest`。因此「请求已全部转发到 KMP」与「底层走原生 `NSURLSession`」并不矛盾：KMP 的 iOS raw file download 本身就是基于 `NSURLSession` 实现，只是绕过了 Ktor 的默认请求配置层；但它仍与业务 API 复用同一个 `NetworkClient`，于是被 `create()` 的非空 `baseUrl` 校验挡住。0.4.9 为「轻量安装」提供的空配置与共享层的不变量直接矛盾。
 3. **Kotlin/Native 异常跨边界不映射为 Swift `Error`。** 未捕获 `Throwable` 直接 `abort()`，异常文本只写 stderr，不进入 App Group 扩展文件日志。这解释了为什么扩展日志停在「开始下载缩略图」，没有错误行，也没有回调行。
 
 顺带澄清行号：测试提到的 `NotificationImageHandler.swift` 第 48 行是 `guard let self else`，本来就没有日志；发起日志在 37 行，结果日志在回调分支里。「L48 没有日志」并不代表那一行没执行。
@@ -76,6 +76,8 @@ flowchart TD
 **第三层：日志形态把崩溃伪装成静默失败。** 未捕获异常只写 stderr，不进业务日志，扩展日志里只有「开始下载缩略图」这一行。如果只盯扩展日志，会往「图片地址失效 / 下载超时 / 回调没回来」方向查；必须交叉读取主 App 日志里的 MetricKit `handleDiagnostic(_:)`，才能看到 `bundleIdentifier`、`exceptionType` 与 `signal`。
 
 **第四层：契约测试替身没有复现共享层不变量。** Siri 的 CI 契约测试用 stub 整体替换 `UHNetwork`，`NetworkHolder` stub 只按调用方传入的值保存配置，没有复现 `NetworkClient.create` 的 `require(config.baseUrl.isNotBlank())`。因此测试替身越「宽容」，越检不出空配置契约冲突。
+
+补充修复时也只是把替身改严格：`NetworkHolder.install` 增加 `baseUrl` 非空断言，`sendJSONAsync` 增加前置安装断言，并在组件仓加了源码探针断言安装函数体包含 `config.baseUrl =`；**覆盖真实组件与真实共享层组合的运行时单测仍未补上**，这一层契约目前靠本地真实链路 probe 与构建校验兜底。
 
 **第五层：本地端到端条件长期缺位。** 完整 App 的模拟器构建受 device-only 预编译库阻断，通知带图链路无法在本地用完整 App 跑；真实推送拉起扩展又依赖物理真机与推送凭据，导致「APNs → 系统拉起扩展 → 附件渲染」这一整段在验证矩阵里长期留空。
 
