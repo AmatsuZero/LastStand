@@ -145,6 +145,10 @@ LD_MAP_FILE_PATH = $(SRCROOT)/build/linkmaps/$(TARGET_NAME)-LinkMap.txt
 
 Beta 无签名构建不能直接与 Release 发版基线混比，也不能当作 App Store 包大小。`UnusedClass` / `UnusedResource` 等结论需要结合反射、ObjC 动态调用、RN 注册、序列化和资源名称引用人工核实；不要根据优化构建的静态扫描报告直接删除代码。当前基线仅保存 `package_size.json` 与元数据，不保存按静态库的历史 Link Map 快照，所以 Top 表是当前快照，不是每个 Pod 的增长表。
 
+目标分支没有同口径基线时，评论只能展示快照，不能拿另一条分支的最近基线相减：另一条分支可能已经包含数周不在本 MR 的改动，差额会被误记到当前 MR。排查这类差额应沿目标分支首次集成该功能的 merge commit 回溯，再用共同 merge-base 和实际产物拆分。
+
+嵌套 bundle 也容易被重复归因。在一次 RN 离线包接入排查中，`package_size.json` 把 `RNBundle/*.bundle` 的文件同时计入主 App 的 `Main` 行和独立 bundle 行，而实际签名 IPA 中同一路径只有一份。该次真实 `RNBundle` 增量为 4.30 MB，`resourceSize` 增量却为 8.61 MB，接近 2 倍。做增长归因时应先核对 IPA 路径与独立 bundle 行，不能直接把 `Main` 与 bundle 行相加当作物理体积增长。
+
 ## 其他项目如何接入
 
 - 先固定口径：App / workspace / scheme、configuration、SDK / 架构、优化和 strip 选项；明确产物是无签名预检还是发版包。
