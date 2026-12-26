@@ -272,8 +272,55 @@ return true;`;
 
 const hostedImage = ({ url, loaded }) => loaded && /^https:\/\/(?:[^/]+\.zhimg\.com|pic(?:-private)?\.zhihu\.com)\//.test(url ?? '');
 
+/** 将 chrome-cdp.js 的 session 适配为与 Safari MCP 同协议的传输层（后台标签页、零焦点抢占）。 */
+export function createChromeCdpMcpTransport({ session } = {}) {
+  if (!session) throw new CliError('createChromeCdpMcpTransport 需要提供 session');
+  let activeTab = null;
+
+  return {
+    isChromeCdp: true,
+    session,
+    notify() {},
+    async request(method, params = {}) {
+      if (method === 'initialize') {
+        return { protocolVersion: '2024-11-05' };
+      }
+      if (method !== 'tools/call') {
+        throw new CliError(`Chrome CDP 适配器不支持的 MCP 方法：${method}`);
+      }
+      const { name, arguments: args = {} } = params;
+      if (name === 'create_tab') {
+        const handle = await session.openTab(args.url ?? 'about:blank', { background: true });
+        activeTab = handle;
+        return { structuredContent: { handle } };
+      }
+      if (name === 'switch_tab') {
+        await session.selectTab(args.handle);
+        activeTab = args.handle;
+        return { structuredContent: {} };
+      }
+      if (name === 'close_tab') {
+        if (args.handle) await session.closeTab(args.handle);
+        if (activeTab === args.handle) activeTab = null;
+        return { structuredContent: {} };
+      }
+      if (name === 'evaluate_javascript') {
+        const expr = String(args.expression ?? '');
+        // Safari MCP 允许顶层 return 语句；包裹为 async IIFE 以兼容 CDP Runtime.evaluate。
+        const value = await session.evaluate(`(async () => { ${expr} })()`, activeTab);
+        return { structuredContent: value };
+      }
+      throw new CliError(`Chrome CDP 适配器不支持的工具：${name}`);
+    },
+    async close() {
+      await session.close?.();
+    },
+  };
+}
+
 export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, timeout = 180_000,
   interval = 900, notify = (message) => console.error(message) } = {}) {
+  const isChromeCdp = Boolean(transport?.isChromeCdp);
   let initialized;
   let writer;
   let reader;
@@ -306,6 +353,7 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
   }
 
   async function waitFor(test, message, { duration = timeout, login = false, foreground = false, allowTimeout = false, explain } = {}) {
+    const requireForeground = foreground && !isChromeCdp;
     const end = Date.now() + duration;
     let prompted = false;
     let last;
@@ -314,9 +362,14 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
       last = value;
       if (value && typeof value === 'object') {
         pageError(value);
-        if (test(value) && (!foreground || value.visible)) return value;
-        if (!prompted && (login && value.login || foreground && value.editor && !value.visible)) {
-          notify(value.login ? '请在 Safari 中登录知乎，命令会继续等待。' : '请将当前知乎编辑页切到 Safari 前台。');
+        if (test(value) && (!requireForeground || value.visible)) return value;
+        if (!prompted && (login && value.login || requireForeground && value.editor && !value.visible)) {
+          if (value.login && isChromeCdp) {
+            try { await transport.session.bringToFront?.(writer); } catch { /* ignore */ }
+          }
+          notify(value.login
+            ? (isChromeCdp ? '请在独立 Chrome 窗口中登录知乎，命令会继续等待。' : '请在 Safari 中登录知乎，命令会继续等待。')
+            : '请将当前知乎编辑页切到 Safari 前台。');
           prompted = true;
         }
       }
@@ -331,7 +384,10 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
     if (writer) await closeTab(writer);
     writer = await openTab(id ? zhihuUrl(id, false) : `${ZHIHU}/write`);
     return waitFor((value) => value.editor && (id ? value.id === id : value.url === `${ZHIHU}/write`),
-      '知乎编辑页未就绪，请检查登录、文章归属和 Safari 前台状态', { login: true, foreground: true });
+      isChromeCdp
+        ? '知乎编辑页未就绪，请检查独立 Chrome 登录态与文章归属'
+        : '知乎编辑页未就绪，请检查登录、文章归属和 Safari 前台状态',
+      { login: true, foreground: true });
   }
 
   async function inspectPublic(id, { sourceUrl } = {}) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createZhihuClient, fingerprint, publicPageEvidence } from '../src/zhihu-browser.js';
+import { createChromeCdpMcpTransport, createZhihuClient, fingerprint, publicPageEvidence } from '../src/zhihu-browser.js';
 
 const origin = 'https://zhuanlan.zhihu.com';
 const shape = {text: '正文429', markers: 0, links: ['https://example.com/'], references: [], headings: [], tables: [], code: [], images: []};
@@ -202,4 +202,92 @@ test('reader 误读同 ID 编辑页不会被当成正式页，错误带出路径
       && /url=https:\/\/zhuanlan\.zhihu\.com\/p\/12\/edit/.test(err.message)
       && /editor=true/.test(err.message),
   );
+});
+
+// ---- Chrome CDP MCP 适配器 ----
+
+function fakeChromeSession(samples = []) {
+  const calls = [];
+  const queue = [...samples];
+  let seq = 0;
+  let last = null;
+  return {
+    calls,
+    async openTab(url, opts) {
+      calls.push({ op: 'openTab', url, opts });
+      return `target-${++seq}`;
+    },
+    async selectTab(handle) {
+      calls.push({ op: 'selectTab', handle });
+    },
+    async closeTab(handle) {
+      calls.push({ op: 'closeTab', handle });
+    },
+    async bringToFront(handle) {
+      calls.push({ op: 'bringToFront', handle });
+    },
+    async evaluate(expr, handle) {
+      calls.push({ op: 'evaluate', expr, handle });
+      if (expr.includes('const notices =')) {
+        if (queue.length) last = queue.shift();
+        return last;
+      }
+      return true;
+    },
+    async close() {
+      calls.push({ op: 'close' });
+    },
+  };
+}
+
+test('createChromeCdpMcpTransport 适配 MCP 协议并使用后台标签页与 async IIFE 包裹', async () => {
+  assert.throws(() => createChromeCdpMcpTransport(), /session/);
+
+  const session = fakeChromeSession([]);
+  const transport = createChromeCdpMcpTransport({ session });
+  assert.equal(transport.isChromeCdp, true);
+  assert.deepEqual(await transport.request('initialize'), { protocolVersion: '2024-11-05' });
+
+  const opened = await transport.request('tools/call', { name: 'create_tab', arguments: { url: `${origin}/write` } });
+  assert.deepEqual(opened, { structuredContent: { handle: 'target-1' } });
+  assert.deepEqual(session.calls[0], { op: 'openTab', url: `${origin}/write`, opts: { background: true } });
+
+  await transport.request('tools/call', { name: 'evaluate_javascript', arguments: { expression: 'return 1 + 2;' } });
+  const evalCall = session.calls[1];
+  assert.equal(evalCall.op, 'evaluate');
+  assert.equal(evalCall.handle, 'target-1');
+  assert.equal(evalCall.expr, '(async () => { return 1 + 2; })()');
+
+  await transport.request('tools/call', { name: 'switch_tab', arguments: { handle: 'target-2' } });
+  await transport.request('tools/call', { name: 'close_tab', arguments: { handle: 'target-2' } });
+  await transport.request('tools/call', { name: 'evaluate_javascript', arguments: { expression: 'return 3;' } });
+  assert.equal(session.calls[4].handle, null);
+
+  await assert.rejects(transport.request('resources/list'), /不支持的 MCP 方法/);
+  await assert.rejects(transport.request('tools/call', { name: 'unknown_tool' }), /不支持的工具/);
+
+  await transport.close();
+  assert.equal(session.calls.at(-1).op, 'close');
+});
+
+test('Chrome CDP 模式下跳过前台可见性等待，仅在需要登录时置前并给出 Chrome 提示', async () => {
+  const hiddenEditor = { ...editor, visible: false, id: null, url: `${origin}/write`, title: '', shape: { ...shape, text: '' } };
+  const hiddenAssigned = { ...editor, visible: false };
+  const bgSession = fakeChromeSession([hiddenEditor, hiddenAssigned]);
+  const bgTransport = createChromeCdpMcpTransport({ session: bgSession });
+  const notes = [];
+  const bgClient = createZhihuClient({ transport: bgTransport, timeout: 100, interval: 0, notify: (m) => notes.push(m) });
+
+  assert.equal(await bgClient.createDraft(article.title), '12');
+  assert.equal(bgSession.calls.some((c) => c.op === 'bringToFront'), false);
+  assert.deepEqual(notes, []);
+
+  const loginSession = fakeChromeSession([{ login: true }]);
+  const loginTransport = createChromeCdpMcpTransport({ session: loginSession });
+  const loginNotes = [];
+  const loginClient = createZhihuClient({ transport: loginTransport, timeout: 0, interval: 0, notify: (m) => loginNotes.push(m) });
+
+  await assert.rejects(loginClient.createDraft(article.title), /独立 Chrome 登录态与文章归属/);
+  assert.deepEqual(loginSession.calls.filter((c) => c.op === 'bringToFront'), [{ op: 'bringToFront', handle: 'target-1' }]);
+  assert.deepEqual(loginNotes, ['请在独立 Chrome 窗口中登录知乎，命令会继续等待。']);
 });

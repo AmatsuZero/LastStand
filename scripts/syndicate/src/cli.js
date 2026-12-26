@@ -634,9 +634,24 @@ async function submitJuejin(source, update) {
 }
 
 async function withZhihuClient(job) {
-  const { createZhihuClient } = await import('./zhihu-browser.js');
-  const { renderMermaid } = await import('./zhihu-mermaid.js');
-  const client = createZhihuClient({ cwd: ROOT, renderMermaid });
+  const { createZhihuClient, createChromeCdpMcpTransport } = await import('./zhihu-browser.js');
+  if (process.env.SYNDICATE_ZHIHU_DRIVER === 'safari') {
+    const { renderMermaid } = await import('./zhihu-mermaid.js');
+    const client = createZhihuClient({ cwd: ROOT, renderMermaid });
+    try {
+      return await job(client);
+    } finally {
+      await client.close();
+    }
+  }
+  const { createChromeSession, renderMermaidWithChrome } = await import('./chrome-cdp.js');
+  const session = await createChromeSession({
+    profileDir: process.env.SYNDICATE_CHROME_PROFILE || chromeProfileDir,
+    headless: false,
+  });
+  const transport = createChromeCdpMcpTransport({ session });
+  const renderMermaid = async (source) => (await renderMermaidWithChrome(source, session)).toString('base64');
+  const client = createZhihuClient({ transport, renderMermaid });
   try {
     return await job(client);
   } finally {
