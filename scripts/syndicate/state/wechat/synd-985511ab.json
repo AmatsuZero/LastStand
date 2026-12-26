@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "synd-985511ab",
+  "source": "content/posts/OSC-Practice-Landing/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000508",
+  "article_id": null,
+  "url": null,
+  "output_hash": "5bef4881bd5af73cb289ae836044d1b05b955a1517ad88423cdfd50617147232",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "e7bfe6e0d9584fd447218f52cb0e86f720bd44921a5692e088569c1132b0ed21",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "腾讯体育 Vibe Coding 实践：基于 Claude Code 的团队 AI 工作流框架落地",
+    "author": "主线程之外"
+  }
+}

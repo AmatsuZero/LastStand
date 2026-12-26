@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "synd-773500fd",
+  "source": "content/posts/ugreen-notes/gradle-daemon-jvm-criteria-probe/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000548",
+  "article_id": null,
+  "url": null,
+  "output_hash": "62de6d5ffc6f2af2a90ed47a2f35d9e574b1240c7359f1f7ef3381094b04c76f",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "66d337f257e0860f54b43ecce035e9c50b58dad26b84790639dfd22f387433e1",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "JAVA_HOME 设为 17，任务里还是 21：分清 Gradle 的三个 JVM 与缓存目录",
+    "author": "主线程之外"
+  }
+}

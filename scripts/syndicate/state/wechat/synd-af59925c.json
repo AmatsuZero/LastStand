@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-af59925c",
+  "source": "content/posts/codex-no-tool-output-found-retro/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000517",
+  "article_id": null,
+  "url": null,
+  "output_hash": "3bf0622e57403ea00735be25b19f643f269dcbe9406f8120bafa4900239cbbe9",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "155d825df437d38103c72f79da40c03bff5584d258de92b04ed7c93f442f7789",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtameibia6RY4EDA2ES4NPd01V4bNmEISfZv6G5heJHibtYVd6Rrc4LVB9TZtmpI1tWzpEA0bIoUz41ae25ofkmKicyCoZ8sO7aUnERk/640"
+  },
+  "overrides": {
+    "title": "「No tool output found」不是输出丢了：一次 Codex 会话卡死的复盘",
+    "author": "主线程之外"
+  }
+}

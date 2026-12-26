@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-b1577a93",
+  "source": "content/posts/ugreen-notes/swift-macro-appversionkit/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000559",
+  "article_id": null,
+  "url": null,
+  "output_hash": "a00aa17d91a53c8228299eed2a42988f5b67422aa43a86ce2f543529b6e1a69d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "d4542a32b53642f90587048de30f59952e770900cee01392693d7bb64ac85876",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtal9RgcL926606a5y92xUgnn08wpicu29FBM7rPVQGeYibEibGagSX2ia6uaEAau5PwfsJc8u6kK6o7MoSeicFibUmiaEnhGJlmFMEG01I/640",
+    "1": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtaks33RAxBW9bvAticwOBcmXarquhiarcx8Ws1B4oTeYwosyy9I5qGdJufeXzkVxFUJZdh9N8XCfYxZQrkcNET0wLmpAo79eZJL9s/640",
+    "2": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtanibYNJes0rEiaPYiblbsCmmoWaJXeVL6aGsH8q47Tu9QlMhsicMCCQVrRlIibNqkRvVhlpv0vrq1FsibuGV7sFOnrnoiaFr8ozXffNH8/640",
+    "3": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamNWfy5gf9REPnuibrY4Yec9ic0JpfaD6IZ3VMyial0IGk2jN1QmOC0GyvKxMyhkiazkNsuUn9jx9MYoNeGEiaicpmlWTqlLJMSQXWsI/640"
+  },
+  "overrides": {
+    "title": "Swift Macro 实战：给 API 加上 App 版本约束",
+    "author": "主线程之外"
+  }
+}

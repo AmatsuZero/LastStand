@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-63673ae0",
+  "source": "content/posts/android-l2tp-ipsec-tunnelforge-postmortem/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000512",
+  "article_id": null,
+  "url": null,
+  "output_hash": "6b396a4e06fccec019879ba623e3dbc74c658e0926402a87f404b56762979645",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "17a5d900ba9f0f98c29c670490193000742108134454147f6c805d96f6adb058",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtam5ZgHIicgkYKedJg6rjty2Af9QdtWc6hamEI6Baxbkde6iaJBsz6lCdT3kvIxKR9nOWZS0dtNjotJtibduUFpFXKicKQRG3oU6kMc/640"
+  },
+  "overrides": {
+    "title": "Android L2TP/IPsec 修复记",
+    "author": "主线程之外"
+  }
+}

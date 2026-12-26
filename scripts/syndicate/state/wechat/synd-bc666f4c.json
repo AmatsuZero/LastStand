@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "synd-bc666f4c",
+  "source": "content/posts/hunyuan3d-macos-mlx/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000522",
+  "article_id": null,
+  "url": null,
+  "output_hash": "e7c5e0eef921428cbf9b559c6f2a16b1f7aa32274a0932625c91c91d44bcf0c3",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "6ccffcc1a20fe27f813b98851669dc3c3e7541d923e2c825b0305406c01dff75",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamia9Ttq9BmueBUpXU8SrupyHr2iaUNMzibkd4VIwvH4RR0VP9aWWfsODhG2c75hg2C0ib8bYGf3qicnHo8ttEtBXNccuS9CZvZtoPI/640",
+    "1": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanIbicjMZEJlST0B3svLGmwz7SIe2XKlpRiaXJ740g2c7WNjwwqNvQUOS2eTN7xohJXp8t0mJ0lLibr7hg3Ug3bDGu1UGicBPKtBtQ/640",
+    "2": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtan1ePqGliaOv4pf57J1ImVSGXU3tkedkgX38gNrz8FwtphD9qSqiag7JKibdibLjwGOkwBLqRIjWR4f9EEdzX35mQejkzEGL49loeM/640",
+    "3": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtanfU8Mv6l5WHp228vqg68fkJI9d8xYAxWkb1mHT3CEQetpSqHbeCnwicrpZX38KocHkWaYGuBnWdYdI9IQqfMgArxwmEhm7qTvE/640",
+    "4": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtanYvD37XH0y1pVviaBtPHxKWTY0c6PKq1iaoG8V2qmb7HgZ1ibUsUib9T1BFfCtrpiaJ0vAiaicWMNgtckJ9FqTy0uiaicQd1XqBRSBHm4c/640"
+  },
+  "overrides": {
+    "title": "在 Apple Silicon 上重写混元 3D：完整生成从 319 秒到 175 秒",
+    "author": "主线程之外"
+  }
+}
