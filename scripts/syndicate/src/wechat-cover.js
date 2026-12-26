@@ -3,7 +3,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { WECHAT_COVER_PROVIDERS, WECHAT_DEFAULT_AUTHOR } from './args.js';
@@ -20,8 +20,10 @@ const MFLUX_BG_WIDTH = 1056;
 const MFLUX_BG_HEIGHT = 448;
 const MFLUX_STEPS = 8;
 const BG_FILENAME = 'cover-bg.png';
+const BG_TMP_FILENAME = 'cover-bg.tmp.png';
 const BG_META_FILENAME = 'cover-bg.json';
 const COVER_FILENAME = 'cover.png';
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const NO_TEXT_CONSTRAINT = 'no text, no letters, no watermark, no logo, clean minimal editorial tech atmosphere';
 
 const MIME_BY_EXT = new Map([
@@ -399,6 +401,12 @@ function buildFitCoverHtml(bgDataUrl) {
 </html>`;
 }
 
+function isPngBuffer(buf) {
+  return Buffer.isBuffer(buf)
+    && buf.length >= PNG_SIGNATURE.length
+    && buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
+}
+
 function detectMime(filePath, buf) {
   const ext = path.extname(String(filePath)).toLowerCase();
   if (MIME_BY_EXT.has(ext)) return MIME_BY_EXT.get(ext);
@@ -435,7 +443,7 @@ async function readCachedBg(bgFile, metaFile, expectedKey) {
   }
   try {
     const buf = await readFile(bgFile);
-    return buf.length > 0 ? buf : null;
+    return isPngBuffer(buf) ? buf : null;
   } catch {
     return null;
   }
@@ -542,10 +550,12 @@ export async function generateWechatCover({
   }
 
   if (!bgBuf) {
+    const tmpBgFile = path.join(outDir, BG_TMP_FILENAME);
     try {
       if (!root) {
         throw new Error('调用 mflux 需要指定仓库根目录 root');
       }
+      await rm(tmpBgFile, { force: true });
       const uvRunPath = path.join(root, 'scripts/uv-run.sh');
       const args = [
         '--group', 'wechat-cover',
@@ -557,16 +567,21 @@ export async function generateWechatCover({
         '--steps', String(MFLUX_STEPS),
         '--seed', String(seed),
         '--quantize', quantize,
-        '--output', bgFile,
+        '--output', tmpBgFile,
       ];
       await run(uvRunPath, args, { cwd: root });
-      const generated = await readFile(bgFile);
+      const generated = await readFile(tmpBgFile);
       if (generated.length === 0) {
-        throw new Error(`mflux 输出的封面背景为空：${bgFile}`);
+        throw new Error(`mflux 输出的封面背景为空：${tmpBgFile}`);
       }
+      if (!isPngBuffer(generated)) {
+        throw new Error(`mflux 输出的封面背景不是有效 PNG：${tmpBgFile}`);
+      }
+      await rename(tmpBgFile, bgFile);
       await writeFile(metaFile, JSON.stringify({ key: cacheKey, file: BG_FILENAME }, null, 2), 'utf8');
       bgBuf = generated;
     } catch (err) {
+      await rm(tmpBgFile, { force: true }).catch(() => {});
       const reason = err instanceof Error ? err.message : String(err);
       if (provider === 'mflux') {
         throw new Error(`mflux 封面背景生成失败：${reason}`, { cause: err });

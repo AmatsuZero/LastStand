@@ -310,7 +310,7 @@ test('priority 3: mflux invokes uv-run.sh with expected args, caches metadata, a
         '--steps', '8',
         '--seed', String(expectedSeed),
         '--quantize', '8',
-        '--output', path.join(outDir, 'cover-bg.png'),
+        '--output', path.join(outDir, 'cover-bg.tmp.png'),
       ]);
       assert.ok(capturedHtml.includes(`data:image/png;base64,${FAKE_BG_PNG.toString('base64')}`));
 
@@ -518,5 +518,105 @@ test('cache miss when coverPrompt changes or cover-bg.json is invalid', async ()
       renderOverlay,
     });
     assert.equal(calls, 3);
+  });
+});
+
+test('non-PNG mflux output falls back in auto, throws in mflux, cleans temp file, and never poisons cache', async () => {
+  await withTempDir(async (dir) => {
+    const outDirAuto = path.join(dir, 'out-auto');
+    const corrupt = Buffer.from('not-a-valid-png-payload');
+
+    const autoResult = await generateWechatCover({
+      outDir: outDirAuto,
+      source: 'posts/corrupt/index.md',
+      title: '损坏输出回退',
+      provider: 'auto',
+      root: dir,
+      run: async (_cmd, args) => {
+        const out = args[args.indexOf('--output') + 1];
+        assert.ok(out.endsWith('cover-bg.tmp.png'));
+        await writeFile(out, corrupt);
+      },
+      renderOverlay: async () => FAKE_PNG,
+    });
+
+    assert.equal(autoResult.resolvedProvider, 'gradient');
+    assert.match(autoResult.warning, /PNG/);
+    await assert.rejects(() => readFile(path.join(outDirAuto, 'cover-bg.tmp.png')), { code: 'ENOENT' });
+    await assert.rejects(() => readFile(path.join(outDirAuto, 'cover-bg.png')), { code: 'ENOENT' });
+    await assert.rejects(() => readFile(path.join(outDirAuto, 'cover-bg.json')), { code: 'ENOENT' });
+
+    const outDirStrict = path.join(dir, 'out-strict');
+    await assert.rejects(
+      () => generateWechatCover({
+        outDir: outDirStrict,
+        source: 'posts/corrupt/index.md',
+        title: '损坏输出报错',
+        provider: 'mflux',
+        root: dir,
+        run: async (_cmd, args) => {
+          await writeFile(args[args.indexOf('--output') + 1], corrupt);
+        },
+        renderOverlay: async () => FAKE_PNG,
+      }),
+      /PNG/,
+    );
+    await assert.rejects(() => readFile(path.join(outDirStrict, 'cover-bg.tmp.png')), { code: 'ENOENT' });
+    await assert.rejects(() => readFile(path.join(outDirStrict, 'cover-bg.png')), { code: 'ENOENT' });
+    await assert.rejects(() => readFile(path.join(outDirStrict, 'cover-bg.json')), { code: 'ENOENT' });
+  });
+});
+
+test('failed regenCover preserves prior valid cache and corrupt cover-bg.png is treated as cache miss', async () => {
+  await withTempDir(async (dir) => {
+    const outDir = path.join(dir, 'out');
+    let calls = 0;
+    const base = {
+      outDir,
+      source: 'posts/cache-guard/index.md',
+      title: '缓存保护',
+      provider: 'mflux',
+      root: dir,
+      renderOverlay: async () => FAKE_PNG,
+    };
+
+    await generateWechatCover({
+      ...base,
+      run: async (_cmd, args) => {
+        calls++;
+        await writeFile(args[args.indexOf('--output') + 1], FAKE_BG_PNG);
+      },
+    });
+    assert.equal(calls, 1);
+    const savedMeta = await readFile(path.join(outDir, 'cover-bg.json'), 'utf8');
+
+    // Failed regenCover with non-PNG leaves prior valid cover-bg.png and cover-bg.json intact.
+    await assert.rejects(
+      () => generateWechatCover({
+        ...base,
+        regenCover: true,
+        run: async (_cmd, args) => {
+          calls++;
+          await writeFile(args[args.indexOf('--output') + 1], Buffer.from('corrupt-bytes'));
+        },
+      }),
+      /PNG/,
+    );
+    assert.equal(calls, 2);
+    assert.deepEqual(await readFile(path.join(outDir, 'cover-bg.png')), FAKE_BG_PNG);
+    assert.equal(await readFile(path.join(outDir, 'cover-bg.json'), 'utf8'), savedMeta);
+    await assert.rejects(() => readFile(path.join(outDir, 'cover-bg.tmp.png')), { code: 'ENOENT' });
+
+    // If cover-bg.png on disk is corrupted externally, readCachedBg treats it as a cache miss.
+    await writeFile(path.join(outDir, 'cover-bg.png'), Buffer.from('external-corruption'));
+    await generateWechatCover({
+      ...base,
+      run: async (_cmd, args) => {
+        calls++;
+        await writeFile(args[args.indexOf('--output') + 1], FAKE_BG_PNG);
+      },
+    });
+    assert.equal(calls, 3);
+    assert.deepEqual(await readFile(path.join(outDir, 'cover-bg.png')), FAKE_BG_PNG);
   });
 });
