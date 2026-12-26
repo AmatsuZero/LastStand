@@ -69,11 +69,7 @@ export async function verifyWechatPreviewCache({ preview, previewDir, expectedSo
   }
 
   const { bytes: htmlBytes } = await readConfinedFile(previewDir, realPreviewDir, 'article.html');
-  if (Object.hasOwn(preview, 'article_sha256')) {
-    assertExpectedSha(htmlBytes, preview.article_sha256);
-  } else if (Object.hasOwn(preview, 'html_sha256')) {
-    assertExpectedSha(htmlBytes, preview.html_sha256);
-  }
+  assertExpectedSha(htmlBytes, preview.article_sha256);
 
   const coverRef = Object.hasOwn(preview, 'cover_file') ? preview.cover_file : 'cover.png';
   const { resolvedTarget: coverFile, bytes: coverBytes } = await readConfinedFile(

@@ -374,4 +374,16 @@ test('verifyWechatPreviewCache passes when all hashes match and fails on tamper,
     verifyWechatPreviewCache({ preview: symlinkPreview, previewDir, expectedSourceHash: 'src-hash-1' }),
     /预览产物已缺失或被修改，请重新 preview/,
   );
+
+  // Task 7 preview.json contract must emit article_sha256; omitting it or using html_sha256 fails loudly.
+  const { article_sha256: _omitted, ...missingArticleSha } = preview;
+  await assert.rejects(
+    verifyWechatPreviewCache({ preview: missingArticleSha, previewDir, expectedSourceHash: 'src-hash-1' }),
+    /预览产物已缺失或被修改，请重新 preview/,
+  );
+  const aliasOnly = { ...missingArticleSha, html_sha256: _omitted };
+  await assert.rejects(
+    verifyWechatPreviewCache({ preview: aliasOnly, previewDir, expectedSourceHash: 'src-hash-1' }),
+    /预览产物已缺失或被修改，请重新 preview/,
+  );
 });
