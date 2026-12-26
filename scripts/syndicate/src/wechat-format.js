@@ -197,7 +197,7 @@ async function localAssetPath(value, { permalink, baseURL, assetDir }) {
   } catch {
     throw new Error(`无效的本地图片路径: ${value}`);
   }
-  if (/(^|\/)\.\.?($|\/)/.test(decoded)) {
+  if (/(^|\/)\.\.($|\/)/.test(decoded)) {
     throw new Error(`本地图片路径越界: ${value}`);
   }
   const source = parseUrl(value, permalink);

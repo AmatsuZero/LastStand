@@ -248,6 +248,21 @@ test('emits unique marker per duplicate local image slot sharing sha', async (t)
   assert.match(article.html, /SYNDICATE_ASSET_1[\s\S]*Between text\.[\s\S]*SYNDICATE_ASSET_2/);
 });
 
+test('resolves same-directory ./ local image paths while still rejecting ../ traversal', async (t) => {
+  const { assetDir } = await fixture(t);
+  const opts = { title: 'Dot Slash', permalink: PERMALINK, baseURL: BASE_URL, assetDir };
+
+  const article = await prepareWechatArticle('![alt](./photo.png)', opts);
+  assert.equal(article.assets.length, 1);
+  assert.equal(article.assets[0].filename, 'photo.png');
+  assert.equal(article.assets[0].base64, Buffer.from([137, 80, 78, 71, 1, 2, 3]).toString('base64'));
+
+  await assert.rejects(
+    () => prepareWechatArticle('![alt](../secret.png)', opts),
+    /越界/,
+  );
+});
+
 test('rejects external images mentioning 下载 and rejects path traversal or oversized files', async (t) => {
   const { assetDir, postDir } = await fixture(t);
   const opts = { title: 'Asset Errors', permalink: PERMALINK, baseURL: BASE_URL, assetDir };
