@@ -191,11 +191,12 @@ function sampleSummary(value, evidence) {
     + `图片 ${images.filter((image) => image.loaded).length}/${images.length}${evidence?.reason ? ` 未满足 ${evidence.reason}` : ''}`;
 }
 
-function guardedEditor(id) {
+function guardedEditor(id, requireVisible = true) {
   const target = id ? zhihuUrl(id, false) : `${ZHIHU}/write`;
+  const visibilityCheck = requireVisible ? "document.visibilityState !== 'visible' || " : '';
   return `const editor = document.querySelector(${JSON.stringify(EDITOR)});
 const title = document.querySelector(${JSON.stringify(TITLE)});
-if (location.origin + location.pathname !== ${JSON.stringify(target)} || document.visibilityState !== 'visible' || !editor || !title) return false;`;
+if (location.origin + location.pathname !== ${JSON.stringify(target)} || ${visibilityCheck}!editor || !title) return false;`;
 }
 
 function setTitle(value) {
@@ -203,23 +204,60 @@ function setTitle(value) {
 title.dispatchEvent(new Event('input', { bubbles: true }));`;
 }
 
-function selectBody(id, article) {
-  return `${guardedEditor(id)}
+function selectBody(id, article, requireVisible = true) {
+  return `${guardedEditor(id, requireVisible)}
 if (title.value !== ${JSON.stringify(article.title)}) { ${setTitle(article.title)} }
 editor.focus();
-const leaves = [...editor.querySelectorAll('[data-text="true"]')].map(node => node.firstChild).filter(node => node?.nodeType === Node.TEXT_NODE);
-if (leaves.length) {
+const contents = editor.querySelector('[data-contents="true"]');
+if (contents && (editor.querySelector('figure,img,table') || !${requireVisible})) {
   const range = document.createRange();
-  range.setStart(leaves[0], 0);
-  range.setEnd(leaves.at(-1), leaves.at(-1).textContent.length);
+  range.selectNodeContents(contents);
   getSelection().removeAllRanges();
   getSelection().addRange(range);
+} else {
+  const leaves = [...editor.querySelectorAll('[data-text="true"]')].map(node => node.firstChild).filter(node => node?.nodeType === Node.TEXT_NODE);
+  if (leaves.length) {
+    const range = document.createRange();
+    range.setStart(leaves[0], 0);
+    range.setEnd(leaves.at(-1), leaves.at(-1).textContent.length);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  }
 }
 return true;`;
 }
 
-function pasteHtml(id, article) {
-  return `${guardedEditor(id)}
+function draftApiCheck(id, article, uploaded) {
+  return `const res = await fetch(${JSON.stringify(`${ZHIHU}/api/articles/${id}/draft`)}, { credentials: 'include' });
+if (!res.ok) return { ok: false, status: res.status };
+const data = await res.json();
+const content = typeof data.content === 'string' ? data.content : '';
+const imgCount = (content.match(/<img\\b/gi) || []).length;
+const hasMarker = /SYNDICATE_ASSET_\\d+/.test(content);
+const titleOk = data.title === ${JSON.stringify(article.title)};
+return { ok: titleOk && imgCount >= ${uploaded} && !hasMarker, status: res.status, updated: data.updated ?? 0, imgCount, hasMarker, titleOk };`;
+}
+
+function nudgeTitleAutosave(id, expectedTitle) {
+  return `${guardedEditor(id, false)}
+const current = ${JSON.stringify(expectedTitle)};
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(title, current + ' ');
+title.dispatchEvent(new Event('input', { bubbles: true }));
+await new Promise((resolve) => setTimeout(resolve, 1200));
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(title, current);
+title.dispatchEvent(new Event('input', { bubbles: true }));
+return true;`;
+}
+function clearSelection(id, requireVisible = true) {
+  return `${guardedEditor(id, requireVisible)}
+if (!editor.innerText.trim() && !editor.querySelector('figure,img,table')) return true;
+const event = new ClipboardEvent('cut', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true, composed: true });
+editor.dispatchEvent(event);
+return event.defaultPrevented;`;
+}
+
+function pasteHtml(id, article, requireVisible = true) {
+  return `${guardedEditor(id, requireVisible)}
 const html = ${JSON.stringify(article.html)};
 const transfer = new DataTransfer();
 transfer.setData('text/html', html);
@@ -229,8 +267,8 @@ editor.dispatchEvent(event);
 return event.defaultPrevented;`;
 }
 
-function selectImage(id, marker) {
-  return `${guardedEditor(id)}
+function selectImage(id, marker, requireVisible = true) {
+  return `${guardedEditor(id, requireVisible)}
 const marker = ${JSON.stringify(marker)};
 const leaves = [...editor.querySelectorAll('[data-text="true"]')].filter(node => node.textContent.match(/SYNDICATE_ASSET_\\d+/g)?.includes(marker));
 if (leaves.length !== 1) return false;
@@ -246,8 +284,8 @@ getSelection().addRange(range);
 return getSelection().toString() === marker;`;
 }
 
-function pasteImage(id, asset) {
-  return `${guardedEditor(id)}
+function pasteImage(id, asset, requireVisible = true) {
+  return `${guardedEditor(id, requireVisible)}
 const marker = ${JSON.stringify(asset.marker)};
 if (getSelection().toString() !== marker) return false;
 const file = new File([Uint8Array.from(atob(${JSON.stringify(asset.base64)}), c => c.charCodeAt(0))],
@@ -259,8 +297,8 @@ editor.dispatchEvent(event);
 return event.defaultPrevented;`;
 }
 
-function undoFailedUpload(id, uploaded) {
-  return `${guardedEditor(id)}
+function undoFailedUpload(id, uploaded, requireVisible = true) {
+  return `${guardedEditor(id, requireVisible)}
 const figures = [...editor.querySelectorAll('figure')].filter(figure => figure.querySelector('img'));
 const failed = figures.at(-1);
 const undo = [...document.querySelectorAll('button[aria-label="撤销"]')].filter(button => !button.disabled && button.getClientRects().length);
@@ -321,6 +359,7 @@ export function createChromeCdpMcpTransport({ session } = {}) {
 export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, timeout = 180_000,
   interval = 900, notify = (message) => console.error(message) } = {}) {
   const isChromeCdp = Boolean(transport?.isChromeCdp);
+  const requireVisible = !isChromeCdp;
   let initialized;
   let writer;
   let reader;
@@ -383,11 +422,44 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
   async function openEditor(id) {
     if (writer) await closeTab(writer);
     writer = await openTab(id ? zhihuUrl(id, false) : `${ZHIHU}/write`);
-    return waitFor((value) => value.editor && (id ? value.id === id : value.url === `${ZHIHU}/write`),
+    const ready = await waitFor((value) => value.editor && (id ? value.id === id : value.url === `${ZHIHU}/write`),
       isChromeCdp
         ? '知乎编辑页未就绪，请检查独立 Chrome 登录态与文章归属'
         : '知乎编辑页未就绪，请检查登录、文章归属和 Safari 前台状态',
       { login: true, foreground: true });
+    if (isChromeCdp && id) {
+      const hydrateEnd = Date.now() + Math.min(timeout, 8_000);
+      while (Date.now() < hydrateEnd) {
+        const hydrated = await evaluate(
+          `return performance.getEntriesByType('resource').some((entry) => entry.name.includes(${JSON.stringify(`/api/articles/${id}/draft`)}));`,
+        );
+        if (hydrated) {
+          await pause(Math.min(interval, 600));
+          return await evaluate(readPage) ?? ready;
+        }
+        await pause(Math.min(interval, 300));
+      }
+    }
+    return ready;
+  }
+
+  async function waitForDraftSavedViaApi(id, article, uploaded, { allowNudge = false } = {}) {
+    const start = Date.now();
+    const end = start + Math.min(timeout, 45_000);
+    let nudged = false;
+    let last = null;
+    while (true) {
+      const check = await evaluate(draftApiCheck(id, article, uploaded));
+      last = check;
+      if (check?.ok) return check;
+      if (allowNudge && !nudged && Date.now() - start >= Math.min(interval * 5, 4_500)) {
+        nudged = true;
+        await evaluate(nudgeTitleAutosave(id, article.title));
+      }
+      if (Date.now() >= end) break;
+      await pause(Math.max(Math.min(interval, 1_000), 250));
+    }
+    throw new CliError(`知乎草稿接口尚未确认保存（${JSON.stringify(last)}）`);
   }
 
   async function inspectPublic(id, { sourceUrl } = {}) {
@@ -432,7 +504,7 @@ return contentShape(new DOMParser().parseFromString(${JSON.stringify(article.htm
       if (initial.id || initial.title || initial.shape?.text) {
         throw Object.assign(new CliError('知乎新建编辑页已有稿件，请先核对'), { code: 'ZHIHU_BEFORE_CREATE' });
       }
-      const written = await evaluate(`${guardedEditor(null)}
+      const written = await evaluate(`${guardedEditor(null, requireVisible)}
 if (title.value || editor.innerText.trim()) return false;
 ${setTitle(title)}
 return true;`);
@@ -445,10 +517,35 @@ return true;`);
     async writeDraft(id, article, { update = false } = {}) {
       const initial = await openEditor(id);
       if (initial.published !== update) throw new CliError('知乎编辑页发布状态与操作不匹配');
-      if (!await evaluate(selectBody(id, article))) throw new CliError('无法选中知乎正文');
-      // Draft.js updates its clipboard selection asynchronously through selectionchange.
-      await pause(Math.min(interval, 450));
-      if (!await evaluate(pasteHtml(id, article))) throw new CliError('知乎编辑器未接收正文');
+      if (isChromeCdp) {
+        const hasExisting = (value) => Boolean(value?.shape?.text || value?.shape?.images?.length || value?.shape?.tables?.length);
+        let cleared = !hasExisting(initial);
+        for (let attempt = 0; !cleared && attempt < 2; attempt++) {
+          const point = await evaluate(`${guardedEditor(id, requireVisible)}
+editor.scrollIntoView({ block: 'center' });
+const rect = editor.getBoundingClientRect();
+return { x: Math.round(rect.left + Math.min(40, Math.max(rect.width / 2, 1))), y: Math.round(rect.top + Math.min(40, Math.max(rect.height / 2, 1))) };`);
+          if (point && typeof point === 'object' && typeof transport.session?.clickAt === 'function') {
+            await transport.session.clickAt(point.x, point.y, writer);
+            await pause(Math.min(interval, 150));
+          }
+          if (!await evaluate(selectBody(id, article, requireVisible))) throw new CliError('无法选中知乎正文');
+          // Draft.js updates its clipboard selection asynchronously through selectionchange.
+          await pause(Math.min(interval, 450));
+          await evaluate(clearSelection(id, requireVisible));
+          cleared = Boolean(await waitFor(
+            (value) => value.id === id && value.editor && !hasExisting(value),
+            '知乎旧草稿未清空',
+            { duration: Math.min(timeout, 4_000), allowTimeout: true },
+          ));
+        }
+        if (!cleared) throw new CliError('知乎旧草稿清空失败，中止粘贴以免叠加旧图');
+      } else {
+        if (!await evaluate(selectBody(id, article, requireVisible))) throw new CliError('无法选中知乎正文');
+        // Draft.js updates its clipboard selection asynchronously through selectionchange.
+        await pause(Math.min(interval, 450));
+      }
+      if (!await evaluate(pasteHtml(id, article, requireVisible))) throw new CliError('知乎编辑器未接收正文');
       let uploaded = 0;
       for (const entry of article.assets ?? []) {
         let asset = entry;
@@ -463,28 +560,40 @@ return true;`);
         }
         for (let attempt = 0; attempt < 2; attempt++) {
           await waitFor((value) => value.id === id && value.editor, '请切回知乎编辑页后再上传', { foreground: true });
-          if (!await evaluate(selectImage(id, entry.marker))) throw new CliError(`无法选中知乎图片占位 ${entry.marker}`);
+          if (!await evaluate(selectImage(id, entry.marker, requireVisible))) throw new CliError(`无法选中知乎图片占位 ${entry.marker}`);
           await pause(Math.min(interval, 450));
-          if (!await evaluate(pasteImage(id, asset))) throw new CliError(`知乎未接收图片 ${entry.marker}`);
+          if (!await evaluate(pasteImage(id, asset, requireVisible))) throw new CliError(`知乎未接收图片 ${entry.marker}`);
           const result = await waitFor((value) => value.id === id && (value.failedUpload ||
             value.shape?.images.filter(hostedImage).length === uploaded + 1 && value.shape.markers === article.assets.length - uploaded - 1),
           `知乎图片 ${entry.marker} 上传未完成`);
           if (!result.failedUpload) break;
-          if (attempt || !await evaluate(undoFailedUpload(id, uploaded))) throw new CliError(`知乎图片 ${entry.marker} 上传失败`);
+          if (attempt || !await evaluate(undoFailedUpload(id, uploaded, requireVisible))) throw new CliError(`知乎图片 ${entry.marker} 上传失败`);
           await waitFor((value) => value.id === id && value.shape?.images.length === uploaded
             && value.shape.markers === article.assets.length - uploaded,
           `知乎未恢复图片占位 ${entry.marker}`);
+          // 知乎图片异步处理可能略晚于前端 8 次轮询超时完成，退避后再重试可命中去重后的 success 状态。
+          await pause(Math.min(interval * 6, 6_000));
         }
         uploaded++;
       }
-      const staged = await waitFor((value) => value.id === id && value.editor && value.saved && value.title === article.title,
-        '知乎尚未显示草稿已保存');
+      let staged;
+      if (isChromeCdp) {
+        staged = await waitFor((value) => value.id === id && value.editor && value.title === article.title
+          && value.shape?.images.filter(hostedImage).length >= uploaded && value.shape.markers === 0,
+        '知乎编辑稿尚未就绪');
+        await waitForDraftSavedViaApi(id, article, uploaded, { allowNudge: true });
+      } else {
+        staged = await waitFor((value) => value.id === id && value.editor && value.saved && value.title === article.title,
+          '知乎尚未显示草稿已保存');
+      }
       if (!await matches(projected(staged, id), article)) throw new CliError('知乎当前编辑稿与预览不一致');
       const previousTab = writer;
       const readbackTab = await openTab(zhihuUrl(id, false));
-      const restored = await waitFor((value) => value.id === id && value.editor && value.title === article.title && value.saved
-        && value.shape?.images.filter(hostedImage).length >= uploaded,
-        '知乎草稿重新打开后未完成回读');
+      const restored = await waitFor((value) => value.id === id && value.editor && value.title === article.title
+        && (isChromeCdp || value.saved)
+        && value.shape?.images.filter(hostedImage).length >= uploaded
+        && value.shape?.text?.length > 0,
+      '知乎草稿重新打开后未完成回读');
       const snapshot = projected(restored, id);
       if (!await matches(snapshot, article)) throw new CliError('知乎草稿重新打开后与预览不一致');
       writer = readbackTab;
@@ -496,13 +605,16 @@ return true;`);
     async publish(id, article, { update = false } = {}) {
       if (!writer) await openEditor(id);
       await selectTab(writer);
-      const current = await waitFor((value) => value.id === id && value.editor && value.saved && !value.busy,
+      const current = await waitFor((value) => value.id === id && value.editor && (isChromeCdp || value.saved) && !value.busy,
         '知乎编辑页尚未保存或提交仍在进行', { foreground: true });
+      if (isChromeCdp) {
+        await waitForDraftSavedViaApi(id, article, article.assets?.length ?? 0, { allowNudge: false });
+      }
       if (current.published !== update || !await matches(projected(current, id), article)) {
         throw new CliError('知乎提交前的编辑稿与预览不一致');
       }
       const label = update ? '更新' : '发布';
-      if (!await evaluate(`${guardedEditor(id)}
+      if (!await evaluate(`${guardedEditor(id, requireVisible)}
 const buttons = [...document.querySelectorAll('button')].filter(button => button.innerText.trim() === ${JSON.stringify(label)} && !button.disabled && button.getClientRects().length);
 if (buttons.length !== 1) return false;
 buttons[0].click();

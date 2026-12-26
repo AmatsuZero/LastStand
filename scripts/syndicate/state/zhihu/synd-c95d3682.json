@@ -2,17 +2,21 @@
   "version": 1,
   "id": "synd-c95d3682",
   "source": "content/posts/wechat-mp-cdp-syndicate/index.md",
-  "phase": "selected",
+  "phase": "drafted",
   "nonce": null,
-  "draft_id": null,
+  "draft_id": "2120256478019859431",
   "article_id": null,
-  "url": null,
-  "output_hash": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120256478019859431/edit",
+  "output_hash": "4d0b040dd295a876d28da8cb2b34450b3f6c173fd14b68b056c85a5b72d04098",
   "meta_hash": null,
   "pending_output_hash": null,
-  "remote_content_hash": null,
+  "remote_content_hash": "3ae3a739a45a32145bdf431954f34fbaa48ef6e70efc139dbd4207f52b59cdbf",
   "previous_article_id": null,
-  "images": {},
+  "images": {
+    "0": "v2-b0b68d19e3dd67b7ae4913d149576265",
+    "1": "v2-a86b15b3d4ccd41b01f328686806f73e",
+    "2": "v2-4610974cabd58f7c49e8b8a4117fe3cd"
+  },
   "overrides": {
     "title": "给 Hugo 博客接上微信公众号同步：独立 Chrome CDP、内联排版与本地 mflux 封面"
   }

@@ -422,6 +422,12 @@ export async function createChromeSession({
       await send('Page.bringToFront', {}, tab.sessionId);
     },
 
+    async clickAt(x, y, targetId) {
+      const tab = await ensureTab(targetId);
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, tab.sessionId);
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, tab.sessionId);
+    },
+
     async close() {
       if (closed) return;
       closed = true;

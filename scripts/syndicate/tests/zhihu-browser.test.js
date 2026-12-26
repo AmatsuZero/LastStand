@@ -280,6 +280,8 @@ test('Chrome CDP 模式下跳过前台可见性等待，仅在需要登录时置
 
   assert.equal(await bgClient.createDraft(article.title), '12');
   assert.equal(bgSession.calls.some((c) => c.op === 'bringToFront'), false);
+  const titleWrite = bgSession.calls.find((c) => c.op === 'evaluate' && c.expr.includes('HTMLTextAreaElement.prototype'));
+  assert.ok(titleWrite && !titleWrite.expr.includes("document.visibilityState !== 'visible'"));
   assert.deepEqual(notes, []);
 
   const loginSession = fakeChromeSession([{ login: true }]);
@@ -290,4 +292,52 @@ test('Chrome CDP 模式下跳过前台可见性等待，仅在需要登录时置
   await assert.rejects(loginClient.createDraft(article.title), /独立 Chrome 登录态与文章归属/);
   assert.deepEqual(loginSession.calls.filter((c) => c.op === 'bringToFront'), [{ op: 'bringToFront', handle: 'target-1' }]);
   assert.deepEqual(loginNotes, ['请在独立 Chrome 窗口中登录知乎，命令会继续等待。']);
+});
+
+test('Chrome CDP writeDraft 先通过 clickAt+cut 清空旧稿，并以草稿接口确认保存与回读', async () => {
+  const dirtyEditor = {
+    ...editor,
+    visible: false,
+    saved: false,
+    shape: { ...shape, text: '旧内容', images: [{ url: 'https://pic1.zhimg.com/v2-old.png', loaded: true }] },
+  };
+  const emptyEditor = { ...editor, visible: false, saved: false, shape: { ...shape, text: '', images: [] } };
+  const savedEditor = { ...editor, visible: false, saved: false };
+  const queue = [dirtyEditor, dirtyEditor, emptyEditor, savedEditor, savedEditor];
+  const calls = [];
+  let apiCalls = 0;
+  let last = null;
+  let seq = 0;
+  const session = {
+    async openTab(url, opts) { calls.push({ op: 'openTab', url, opts }); return `target-${++seq}`; },
+    async selectTab(handle) { calls.push({ op: 'selectTab', handle }); },
+    async closeTab(handle) { calls.push({ op: 'closeTab', handle }); },
+    async clickAt(x, y, handle) { calls.push({ op: 'clickAt', x, y, handle }); },
+    async evaluate(expr, handle) {
+      calls.push({ op: 'evaluate', expr, handle });
+      if (expr.includes('getBoundingClientRect()')) return { x: 42, y: 84 };
+      if (expr.includes('/api/articles/12/draft')) {
+        if (expr.includes('performance.getEntriesByType')) return true;
+        apiCalls += 1;
+        return { ok: apiCalls >= 2, status: 200, imgCount: 0, hasMarker: false, titleOk: true };
+      }
+      if (expr.includes('const notices =')) {
+        if (queue.length) last = queue.shift();
+        return last;
+      }
+      if (expr.includes('function contentShape')) return shape;
+      return true;
+    },
+    async close() { calls.push({ op: 'close' }); },
+  };
+  const transport = createChromeCdpMcpTransport({ session });
+  const c = createZhihuClient({ transport, timeout: 100, interval: 0, notify() {} });
+  const snap = await c.writeDraft('12', article);
+  assert.equal(snap.id, '12');
+  assert.ok(calls.some((call) => call.op === 'clickAt' && call.x === 42 && call.y === 84));
+  const exprs = calls.filter((call) => call.op === 'evaluate').map((call) => call.expr);
+  assert.ok(exprs.some((expr) => expr.includes("new ClipboardEvent('cut'")));
+  assert.ok(exprs.some((expr) => expr.includes('await fetch("https://zhuanlan.zhihu.com/api/articles/12/draft"')));
+  assert.ok(exprs.every((expr) => !expr.includes('execCommand')));
+  assert.ok(apiCalls >= 2);
 });
