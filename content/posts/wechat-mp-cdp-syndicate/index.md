@@ -2,7 +2,7 @@
 title: "给 Hugo 博客接上微信公众号同步：独立 Chrome CDP、内联排版与本地 mflux 封面"
 description: "个人未认证公众号无法调官方草稿接口。本文拆解基于独立 Chrome CDP 与本地 mflux 的零依赖同步管线：架构分层、内联排版转换、封面生成、状态机设计及十余个真机踩坑修复。"
 date: 2026-12-26T18:06:47+08:00
-draft: true
+draft: false
 categories: ["开发工具", "工程化"]
 tags: ["微信公众号", "Chrome", "CDP", "mflux", "CLI", "踩坑", "macOS", "原创"]
 ---
