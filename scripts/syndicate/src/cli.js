@@ -659,6 +659,37 @@ async function withZhihuClient(job) {
   }
 }
 
+async function resolveZhihuSettings(source, hit) {
+  let coverFile = null;
+  let aiDeclaration = false;
+  try {
+    const wechatItems = await listEntries(stateDirectory('wechat'));
+    const matched = wechatItems.find((item) => item.entry?.source === source);
+    if (matched) {
+      const wechatPreview = await readPreview('wechat', matched.id);
+      if (wechatPreview?.cover_file) {
+        await stat(wechatPreview.cover_file);
+        coverFile = wechatPreview.cover_file;
+        aiDeclaration = wechatPreview.resolved_cover_provider === 'mflux';
+      }
+    }
+  } catch { /* ignore missing wechat cover cache */ }
+  let tags = [];
+  let categories = [];
+  try {
+    const articles = await withLock('hugo-export', () => exportArticles({ root: ROOT, out: HUGO_OUT }));
+    const meta = articles.find((a) => a.permalink === hit.permalink);
+    tags = Array.isArray(meta?.tags) ? meta.tags : [];
+    categories = Array.isArray(meta?.categories) ? meta.categories : [];
+  } catch { /* ignore meta lookup failure */ }
+  return {
+    coverFile,
+    aiDeclaration,
+    enableGift: tags.includes('原创'),
+    topics: [...new Set([...tags, ...categories].filter((t) => t && t !== '原创'))],
+  };
+}
+
 async function submitZhihu(source, action, remoteId) {
   const item = await requireSelected(source, 'zhihu');
   const hit = await requirePublishedPage(source);
@@ -669,10 +700,20 @@ async function submitZhihu(source, action, remoteId) {
   }
   const dir = stateDirectory('zhihu');
   const { article, hash } = action === 'adopt' ? {} : await verifiedPreview(source, item, 'zhihu', hit);
-  const result = await withZhihuClient((client) => runZhihuOperation({
-    dir, entry, client, article, action, sourceUrl: hit.permalink, previewHash: hash, remoteId,
-  }));
+  const zhihuSettings = action === 'draft' ? await resolveZhihuSettings(source, hit) : null;
+  const { result, settingsResult } = await withZhihuClient(async (client) => {
+    const opResult = await runZhihuOperation({
+      dir, entry, client, article, action, sourceUrl: hit.permalink, previewHash: hash, remoteId,
+    });
+    const applied = action === 'draft' && zhihuSettings && typeof client.applySettings === 'function'
+      ? await client.applySettings(opResult.draft_id, zhihuSettings)
+      : null;
+    return { result: opResult, settingsResult: applied };
+  });
   console.log(`知乎 ${result.phase === 'published' ? '已发布' : '草稿已保存'} ${result.url}`);
+  if (settingsResult && !settingsResult.skipped) {
+    console.log(`  设置: 封面=${settingsResult.cover ? '已设' : '未设'}, AI声明=${settingsResult.aiDeclaration ? '已设' : '未设'}, 送礼物=${settingsResult.gift ? '已开' : '未开'}, 话题=${(settingsResult.finalTopics ?? []).join('/') || '无'}`);
+  }
   console.log(`  状态: ${rel(path.join(dir, `${result.id}.json`))}`);
   return 0;
 }

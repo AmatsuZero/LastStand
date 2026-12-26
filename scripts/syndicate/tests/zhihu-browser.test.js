@@ -341,3 +341,56 @@ test('Chrome CDP writeDraft 先通过 clickAt+cut 清空旧稿，并以草稿接
   assert.ok(exprs.every((expr) => !expr.includes('execCommand')));
   assert.ok(apiCalls >= 2);
 });
+
+test('Chrome CDP applySettings 幂等设置封面、AI声明、送礼物与精确话题匹配', async () => {
+  const calls = [];
+  let metaReads = 0;
+  const session = {
+    async openTab(url, opts) { calls.push({ op: 'openTab', url, opts }); return 'target-1'; },
+    async selectTab(handle) { calls.push({ op: 'selectTab', handle }); },
+    async closeTab(handle) { calls.push({ op: 'closeTab', handle }); },
+    async setFileInputFiles(selector, files, handle) { calls.push({ op: 'setFileInputFiles', selector, files, handle }); },
+    async evaluate(expr, handle) {
+      calls.push({ op: 'evaluate', expr, handle });
+      if (expr.includes('const notices =')) return editor;
+      if (expr.includes('performance.getEntriesByType')) return true;
+      if (expr.includes('data.title_image')) {
+        metaReads += 1;
+        return {
+          title_image: metaReads >= 2 ? 'https://pic-private.zhihu.com/v2-cover.png' : '',
+          can_reward: metaReads >= 3,
+          topics: metaReads >= 4 ? ['Google Chrome', '博客', 'macOS'] : ['Google Chrome', '博客'],
+        };
+      }
+      if (expr.includes('const candidates =')) {
+        assert.ok(expr.includes('toLowerCase() === q.toLowerCase()'));
+        return ['macOS'];
+      }
+      return true;
+    },
+    async close() {},
+  };
+  const transport = createChromeCdpMcpTransport({ session });
+  const c = createZhihuClient({ transport, timeout: 100, interval: 0, notify() {} });
+  const summary = await c.applySettings('12', {
+    coverFile: '/tmp/cover.png',
+    aiDeclaration: true,
+    enableGift: true,
+    topics: ['微信公众号', 'macOS', '原创'],
+  });
+  assert.deepEqual(summary, {
+    cover: true,
+    aiDeclaration: true,
+    gift: true,
+    topics: ['macOS'],
+    finalTopics: ['Google Chrome', '博客', 'macOS'],
+  });
+  assert.deepEqual(calls.find((call) => call.op === 'setFileInputFiles'), {
+    op: 'setFileInputFiles',
+    selector: 'input.UploadPicture-input[type="file"]',
+    files: ['/tmp/cover.png'],
+    handle: 'target-1',
+  });
+  const topicExpr = calls.find((call) => call.op === 'evaluate' && call.expr.includes('const candidates =')).expr;
+  assert.ok(!topicExpr.includes('原创'));
+});
