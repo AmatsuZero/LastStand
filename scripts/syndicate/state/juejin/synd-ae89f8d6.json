@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "synd-ae89f8d6",
+  "source": "content/posts/ugreen-notes/mr-review-toolcall-agentic-retro/index.md",
+  "phase": "published",
+  "nonce": "c8f643bfaf90722d",
+  "draft_id": "7723142026287955995",
+  "article_id": "7723142026287972379",
+  "url": "https://juejin.cn/post/7723142026287972379",
+  "output_hash": "96ceb82770fe086b2836719b05f19455e39b9143843237f0142ec61f2b96ed61",
+  "meta_hash": "650fcb63207d91b2b7eb62564561321e7697c278a130aa8f06cc1c60e8b56bff",
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "AI Review 从单轮到 agentic 多轮：一次 toolcall 改造的完整复盘",
+    "brief": "只看 diff 的 MR AI Review 误报不断。本地模型换成 qwen4 后第一次有了 tool calling，于是让它按需读完整源码；这篇记录架构改造、踩坑，以及最难的部分。",
+    "category": "AI 编程",
+    "tags": [
+      "Agent",
+      "LLM",
+      "GitLab"
+    ]
+  }
+}

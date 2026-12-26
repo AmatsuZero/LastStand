@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "synd-48e72fdf",
+  "source": "content/posts/codex-no-tool-output-found-retro/index.md",
+  "phase": "published",
+  "nonce": "e9fc24e9a15faaa9",
+  "draft_id": "7723116202739105801",
+  "article_id": "7723142026287939611",
+  "url": "https://juejin.cn/post/7723142026287939611",
+  "output_hash": "c5f770ee16dbd15740a17d2de173227de3b1bfefd7d982244c43115f17742190",
+  "meta_hash": "bd9a53587f3183213dcb464503fc25970233db33b36327fb237fab75cfac2a74",
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "「No tool output found」不是输出丢了：一次 Codex 会话卡死的复盘",
+    "brief": "Codex 会话点「继续」就秒报 No tool output found，换模型也无效。工具输出一条没少，是一条 hook 提醒被写进了调用与结果之间，服务端判成悬空调用；删掉这条提醒后会话恢复。",
+    "category": "AI 编程",
+    "tags": [
+      "Agent",
+      "Debug",
+      "人工智能"
+    ]
+  }
+}
