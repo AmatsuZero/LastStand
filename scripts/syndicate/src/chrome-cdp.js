@@ -380,7 +380,7 @@ export async function createChromeSession({
       await send('DOM.setFileInputFiles', { nodeId, files }, tab.sessionId);
     },
 
-    async captureScreenshot({ width, height, scale = 1 } = {}, targetId) {
+    async captureScreenshot({ width, height, scale = 1, captureBeyondViewport = true, clip } = {}, targetId) {
       const tab = await ensureTab(targetId);
       if (width > 0 && height > 0) {
         await send('Emulation.setDeviceMetricsOverride', {
@@ -390,10 +390,14 @@ export async function createChromeSession({
           mobile: false,
         }, tab.sessionId);
       }
-      const { data } = await send('Page.captureScreenshot', {
+      const params = {
         format: 'png',
-        captureBeyondViewport: true,
-      }, tab.sessionId);
+        captureBeyondViewport,
+      };
+      if (clip) {
+        params.clip = clip;
+      }
+      const { data } = await send('Page.captureScreenshot', params, tab.sessionId);
       if (!data) {
         throw new Error('Page.captureScreenshot 未返回图片数据');
       }
@@ -582,7 +586,13 @@ export async function renderCoverOverlayToPng(html, session, { width = 900, heig
     try {
       await s.navigate(fileUrl, tabId);
       await s.evaluate(WAIT_ASSETS_EXPR, tabId);
-      const png = await s.captureScreenshot({ width, height, scale }, tabId);
+      const png = await s.captureScreenshot({
+        width,
+        height,
+        scale,
+        captureBeyondViewport: false,
+        clip: { x: 0, y: 0, width, height, scale: 1 },
+      }, tabId);
       return assertPngBuffer(png, '封面图');
     } finally {
       await s.closeTab(tabId);

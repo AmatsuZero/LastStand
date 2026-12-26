@@ -339,11 +339,19 @@ test('CDP tab, evaluate, navigate, setFileInputFiles, screenshot, bringToFront, 
   await session.setFileInputFiles('input[type="file"]', ['/tmp/cover.png'], targetId);
   const png = await session.captureScreenshot({ width: 900, height: 383, scale: 1 }, targetId);
   assert.deepEqual(png, PIXEL_BUFFER);
+  await session.captureScreenshot({
+    width: 900,
+    height: 383,
+    scale: 1,
+    captureBeyondViewport: false,
+    clip: { x: 0, y: 0, width: 900, height: 383, scale: 1 },
+  }, targetId);
   await session.bringToFront(targetId);
   await session.closeTab(targetId);
   await session.close();
 
   const findCmd = (method) => commands.find((c) => c.method === method);
+  const screenshotCmds = commands.filter((c) => c.method === 'Page.captureScreenshot');
   assert.deepEqual(findCmd('Target.createTarget').params, { url: 'https://example.com' });
   assert.deepEqual(findCmd('Target.attachToTarget').params, { targetId: 'target-1', flatten: true });
   assert.equal(findCmd('Page.navigate').params.url, 'https://mp.weixin.qq.com/');
@@ -362,9 +370,14 @@ test('CDP tab, evaluate, navigate, setFileInputFiles, screenshot, bringToFront, 
     deviceScaleFactor: 1,
     mobile: false,
   });
-  assert.deepEqual(findCmd('Page.captureScreenshot').params, {
+  assert.deepEqual(screenshotCmds[0].params, {
     format: 'png',
     captureBeyondViewport: true,
+  });
+  assert.deepEqual(screenshotCmds[1].params, {
+    format: 'png',
+    captureBeyondViewport: false,
+    clip: { x: 0, y: 0, width: 900, height: 383, scale: 1 },
   });
   assert.ok(findCmd('Page.bringToFront'));
   assert.deepEqual(findCmd('Target.closeTarget').params, { targetId: 'target-1' });
@@ -573,7 +586,13 @@ test('renderCoverOverlayToPng uses fixed 900x383 scale 1 viewport and waits for 
 
   assert.match(evalExpr, /decode/);
   assert.match(evalExpr, /document\.images/);
-  assert.deepEqual(capturedOpts, { width: 900, height: 383, scale: 1 });
+  assert.deepEqual(capturedOpts, {
+    width: 900,
+    height: 383,
+    scale: 1,
+    captureBeyondViewport: false,
+    clip: { x: 0, y: 0, width: 900, height: 383, scale: 1 },
+  });
   assert.deepEqual(buf, PIXEL_BUFFER);
   assert.deepEqual(closed, ['cover-tab']);
 });
