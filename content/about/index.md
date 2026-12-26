@@ -31,3 +31,12 @@ hideMeta: false
 - 🔍 知乎：[jiang-zhen-hua-86](https://www.zhihu.com/people/jiang-zhen-hua-86)
 - ✈️ Telegram：[@AMATSUZERO](https://t.me/AMATSUZERO)
 - ⛏️ 掘金：[Daubert](https://juejin.cn/user/835284566018023)
+- 💬 微信公众号：[主线程之外](#wechat-mp)
+
+## 微信公众号 {#wechat-mp}
+
+同步更新 iOS、跨端（KMM / Swift on Android）、3D 渲染与 AI Agent 工程实践，扫码即可关注：
+
+<p style="text-align:center;margin:20px 0;">
+  <img src="wechat-mp-qr.jpg" alt="微信公众号：主线程之外 二维码" style="width:200px;max-width:60%;border-radius:12px;border:1px solid rgba(148,163,184,0.28);" />
+</p>
