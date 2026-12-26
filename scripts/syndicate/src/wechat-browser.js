@@ -146,7 +146,8 @@ function extractHtmlShape(html) {
 
   const rawText = stripTags(cleaned);
   const markers = (rawText.match(ASSET_MARKER_RE) ?? []).length;
-  const text = normalizeText(rawText).replace(ASSET_MARKER_RE, '');
+  // 先剥离占位符再压平空白，避免紧随其后的数字标题（如 `2.2`）被 \d+ 贪婪吞掉。
+  const text = normalizeText(rawText.replace(ASSET_MARKER_RE, ''));
 
   return {
     text,
@@ -197,9 +198,9 @@ function projectDomShape(root) {
   }).filter(Boolean);
   const rawText = clone.textContent ?? '';
   const markers = (rawText.match(/SYNDICATE_ASSET_\d+/g) ?? []).length;
-  const positionedText = normalized(rawText);
+  const positionedText = normalized(rawText.replace(/SYNDICATE_ASSET_\d+/g, ''));
   return {
-    text: positionedText.replace(/SYNDICATE_ASSET_\d+/g, ''),
+    text: positionedText,
     markers,
     links,
     headings: [...clone.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((node) => normalized(node.textContent)),
@@ -287,7 +288,7 @@ export function wechatContentShape(rootOrSnapshot) {
   const markerMatches = rawText.match(ASSET_MARKER_RE) ?? [];
   const markers = Math.max(Number(raw.markers ?? 0) || 0, markerMatches.length);
   return {
-    text: normalizeText(rawText).replace(ASSET_MARKER_RE, ''),
+    text: normalizeText(rawText.replace(ASSET_MARKER_RE, '')),
     markers,
     links: Array.isArray(raw.links) ? raw.links.map((item) => String(item)) : [],
     headings: Array.isArray(raw.headings) ? raw.headings.map(normalizeText) : [],
@@ -350,11 +351,6 @@ function assertNoBlock(page) {
     if (/内容结构检测/.test(text)) {
       const err = new CliError(`微信公众号内容结构检测拦截粘贴：${redactToken(text).slice(0, 260)}`);
       err.code = 'WECHAT_CONTENT_STRUCTURE_WARNING';
-      throw err;
-    }
-    if (/引用字数/.test(text)) {
-      const err = new CliError(`微信公众号引用字数超限：${redactToken(text).slice(0, 260)}`);
-      err.code = 'WECHAT_QUOTE_LIMIT';
       throw err;
     }
   }
@@ -1399,6 +1395,13 @@ export function createWechatClient({
         if (interval > 0) await pause(Math.min(interval, 1000));
       }
       if (!persisted) {
+        const latest = await readPage(tabId).catch(() => null);
+        const quoteNotice = (latest?.notices ?? []).find((t) => /引用字数/.test(String(t ?? '')));
+        if (quoteNotice) {
+          const err = new CliError(`微信公众号引用字数超限：${redactToken(quoteNotice).slice(0, 260)}`);
+          err.code = 'WECHAT_QUOTE_LIMIT';
+          throw err;
+        }
         throw new CliError('微信公众号草稿保存后 update_time 未更新');
       }
     } else {
@@ -1426,7 +1429,15 @@ export function createWechatClient({
     const readbackTab = await callTransport(() => session.openTab(editUrl, { background: true }));
     try {
       const restored = await waitFor(
-        (page) => page.isEditor && page.appmsgid === id && page.saved === true && !page.saving,
+        (page) => {
+          if (!(page.isEditor && page.appmsgid === id && page.saved === true && !page.saving)) return false;
+          if (assets.length > 0) {
+            const imgs = page.shape?.images ?? [];
+            const loaded = imgs.filter(isLoadedWechatImage).length;
+            if (loaded < assets.length) return false;
+          }
+          return true;
+        },
         `微信公众号草稿重新打开后未完成回读（appmsgid=${id}）`,
         { targetTabId: readbackTab },
       );
@@ -1435,9 +1446,23 @@ export function createWechatClient({
       }
       const snapshot = toSnapshot(restored, id);
       // 开启赞赏后微信会自动把作者同步为赞赏账户名，回读校验不再强制要求作者等于默认值。
-      const expectedAuthor = rewardEnabled ? undefined : author;
+      const expectedAuthor = (rewardEnabled || reward === true) ? undefined : author;
       if (!matchesExpected(snapshot, { title, digest, author: expectedAuthor, html, assetCount: assets.length })) {
-        throw new CliError('微信公众号草稿回读校验失败，内容或封面与预期不一致');
+        const actual = wechatContentShape(snapshot.shape);
+        const exp = extractHtmlShape(html);
+        const diff = {
+          hasCover: snapshot.hasCover,
+          titleMatch: normalizeText(snapshot.title) === normalizeText(title),
+          digestMatch: normalizeText(snapshot.digest) === normalizeText(digest),
+          authorMatch: expectedAuthor === undefined || normalizeText(snapshot.author) === normalizeText(expectedAuthor),
+          textLen: `${actual.text.length}/${exp.text.length}`,
+          headings: `${actual.headings.length}/${exp.headings.length}`,
+          tables: `${actual.tables.length}/${exp.tables.length}`,
+          code: `${actual.code.length}/${exp.code.length}`,
+          images: `${actual.images.filter(isLoadedWechatImage).length}/${actual.images.length} vs ${exp.images.length + assets.length}`,
+          markers: actual.markers,
+        };
+        throw new CliError(`微信公众号草稿回读校验失败，内容或封面与预期不一致 (${JSON.stringify(diff)})`);
       }
       tabId = readbackTab;
       await session.closeTab(previousTab);
@@ -1463,7 +1488,8 @@ export function createWechatClient({
   }
 
   function matches(snapshot, expected) {
-    return matchesExpected(snapshot, expected);
+    const adjusted = expected?.reward === true ? { ...expected, author: undefined } : expected;
+    return matchesExpected(snapshot, adjusted);
   }
 
   async function close() {

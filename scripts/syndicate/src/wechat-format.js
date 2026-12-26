@@ -572,7 +572,10 @@ async function renderNode(node, context) {
       return `<hr style="${STYLE.hr}"/>\n`;
     case 'blockquote': {
       const inner = await renderChildren(node.children ?? [], { ...context, inBlockquote: true });
-      return `<blockquote style="${STYLE.blockquote}">${inner}</blockquote>\n`;
+      const plainLen = nodePlainText(node).replace(/\s+/g, '').length;
+      // 微信公众号强制限制单次 <blockquote> 引用不超过 300 字；长提示框改用同样式 <section> 避免被拦截保存。
+      const tag = plainLen > 220 ? 'section' : 'blockquote';
+      return `<${tag} style="${STYLE.blockquote}">${inner}</${tag}>\n`;
     }
     case 'list': {
       const tag = node.ordered ? 'ol' : 'ul';
@@ -642,6 +645,11 @@ async function renderNode(node, context) {
       const captionMatch = /^<p\b[^>]*\bstyle\s*=\s*(["'])[^"']*text-align\s*:\s*center[^"']*\1[^>]*>([^<]+)<\/p>$/i.exec(trimmed);
       if (captionMatch) {
         return `<p style="text-align:center;color:#64748b;font-size:13px;line-height:1.5;margin:-6px 0 18px 0;">${escapeHtml(captionMatch[2].trim())}</p>\n`;
+      }
+      const imgWrapMatch = /^<p\b[^>]*>\s*<img\b([^>]*?)\/?>\s*<\/p>$/i.exec(trimmed);
+      if (imgWrapMatch) {
+        const srcMatch = imgWrapMatch[1].match(/\bsrc\s*=\s*(["'])([^"']+)\1/i);
+        if (srcMatch) return addLocalImageAsset(srcMatch[2], context);
       }
       throw new Error(`不支持的原始 HTML: ${trimmed}`);
     }
