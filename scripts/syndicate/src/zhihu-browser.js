@@ -356,7 +356,7 @@ export function createChromeCdpMcpTransport({ session } = {}) {
   };
 }
 
-export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, timeout = 180_000,
+export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, publishSettings = null, timeout = 180_000,
   interval = 900, notify = (message) => console.error(message) } = {}) {
   const isChromeCdp = Boolean(transport?.isChromeCdp);
   const requireVisible = !isChromeCdp;
@@ -504,6 +504,112 @@ return contentShape(new DOMParser().parseFromString(${JSON.stringify(article.htm
       && images.length === direct.length + (article.assets?.length ?? 0) && images.every(hostedImage);
   }
 
+  async function applySettingsOnTab(id, { coverFile, aiDeclaration = false, enableGift = false, topics = [] } = {}) {
+    if (!isChromeCdp) return { skipped: true, reason: 'non-cdp' };
+    const session = transport.session;
+    if (!writer) await openEditor(id);
+    await selectTab(writer);
+    const summary = { cover: false, aiDeclaration: false, gift: false, topics: [] };
+
+    const readMeta = () => evaluate(`const res = await fetch(${JSON.stringify(`${ZHIHU}/api/articles/${id}/draft`)}, { credentials: 'include' });
+if (!res.ok) return null;
+const data = await res.json();
+return { title_image: data.title_image || '', can_reward: Boolean(data.can_reward), topics: (data.topics || []).map((t) => t.name) };`);
+
+    let meta = await readMeta();
+
+    // 1. 封面图（若尚未设置）
+    if (coverFile && !meta?.title_image && typeof session?.setFileInputFiles === 'function') {
+      await session.setFileInputFiles('input.UploadPicture-input[type="file"]', [coverFile], writer);
+      await evaluate(`const inp = document.querySelector('input.UploadPicture-input[type="file"]');
+if (!inp) return false;
+inp.dispatchEvent(new Event('change', { bubbles: true }));
+return true;`);
+      const deadline = Date.now() + Math.min(timeout, 20_000);
+      while (Date.now() < deadline) {
+        meta = await readMeta();
+        if (meta?.title_image) { summary.cover = true; break; }
+        await pause(Math.max(Math.min(interval, 600), 200));
+      }
+    } else if (meta?.title_image) {
+      summary.cover = true;
+    }
+
+    // 2. 创作声明（仅当当前为「无声明」且封面由 AI 生成时选择「包含 AI 辅助创作」）
+    if (aiDeclaration) {
+      summary.aiDeclaration = Boolean(await evaluate(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const row = [...document.querySelectorAll('label')].find((l) => l.innerText.includes('创作声明'))?.parentElement;
+if (row?.innerText?.includes('包含 AI 辅助创作')) return true;
+const btn = row?.querySelector('button[type="button"]') || [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '无声明');
+if (!btn) return false;
+btn.click();
+await sleep(500);
+const aiOpt = [...document.querySelectorAll('button.Select-option, [role=option], .Popover-content button')]
+  .find((e) => /包含 AI 辅助创作/.test(e.innerText || ''));
+if (!aiOpt) { btn.click(); return false; }
+aiOpt.click();
+await sleep(500);
+return Boolean(row?.innerText?.includes('包含 AI 辅助创作') || document.body.innerText.includes('包含 AI 辅助创作'));`));
+    }
+
+    // 3. 送礼物设置（对应原创文章）
+    if (enableGift) {
+      if (meta?.can_reward) {
+        summary.gift = true;
+      } else {
+        await evaluate(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const label = [...document.querySelectorAll('label')].find((l) => l.innerText.trim() === '开启送礼物');
+if (!label) return false;
+label.click();
+await sleep(300);
+const radio = label.parentElement?.querySelector('input[type="radio"]');
+if (radio && !radio.checked) { radio.click(); await sleep(300); }
+return true;`);
+        const deadline = Date.now() + Math.min(timeout, 10_000);
+        while (Date.now() < deadline) {
+          meta = await readMeta();
+          if (meta?.can_reward) { summary.gift = true; break; }
+          await pause(Math.max(Math.min(interval, 500), 200));
+        }
+      }
+    }
+
+    // 4. 文章话题（保留知乎自动推荐的话题，按严格精确匹配补齐至上限 3 个，绝不误选书籍类）
+    const existing = new Set((meta?.topics ?? []).map((t) => String(t).trim().toLowerCase()));
+    const candidates = topics.map((t) => String(t).trim()).filter((t) => t && t !== '原创' && !existing.has(t.toLowerCase()));
+    if (existing.size < 3 && candidates.length) {
+      const added = await evaluate(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const existing = new Set(${JSON.stringify([...existing])});
+const candidates = ${JSON.stringify(candidates)};
+const added = [];
+for (const q of candidates) {
+  if (existing.size >= 3) break;
+  const addBtn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '添加话题');
+  if (addBtn) { addBtn.click(); await sleep(200); }
+  const search = document.querySelector('input[aria-label="搜索话题"]');
+  if (!search) break;
+  search.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, q);
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(600);
+  const exact = [...document.querySelectorAll('[role=option], .Popover-content button, .Popover-content li, [class*=Topic] button')]
+    .find((e) => (e.innerText || '').trim().split('\\n')[0].trim().toLowerCase() === q.toLowerCase());
+  if (exact) {
+    exact.click();
+    existing.add(q.toLowerCase());
+    added.push(q);
+    await sleep(400);
+  }
+}
+return added;`);
+      if (Array.isArray(added)) summary.topics = added;
+      await pause(Math.min(interval, 1_000));
+      meta = await readMeta();
+    }
+    summary.finalTopics = meta?.topics ?? [];
+    return summary;
+  }
+
   return {
     async createDraft(title) {
       let initial;
@@ -610,7 +716,7 @@ return { x: Math.round(rect.left + Math.min(40, Math.max(rect.width / 2, 1))), y
       return snapshot;
     },
 
-    async publish(id, article, { update = false } = {}) {
+    async publish(id, article, { update = false, settings } = {}) {
       if (!writer) await openEditor(id);
       await selectTab(writer);
       const current = await waitFor((value) => value.id === id && value.editor && (isChromeCdp || value.saved) && !value.busy,
@@ -620,6 +726,10 @@ return { x: Math.round(rect.left + Math.min(40, Math.max(rect.width / 2, 1))), y
       }
       if (current.published !== update || !await matches(projected(current, id), article)) {
         throw new CliError('知乎提交前的编辑稿与预览不一致');
+      }
+      if (isChromeCdp && (settings || publishSettings)) {
+        // 知乎草稿页刷新后会重置「创作声明」，因此在点击发布/更新前再次确保设置处于选中态。
+        await applySettingsOnTab(id, settings ?? publishSettings);
       }
       const label = update ? '更新' : '发布';
       if (!await evaluate(`${guardedEditor(id, requireVisible)}
@@ -643,110 +753,8 @@ return true;`)) throw new CliError(`知乎${label}按钮未就绪`);
       if (!published) throw new CliError('知乎已发布条目无法在正式页回读');
       return { ...published, owned: true };
     },
-    async applySettings(id, { coverFile, aiDeclaration = false, enableGift = false, topics = [] } = {}) {
-      if (!isChromeCdp) return { skipped: true, reason: 'non-cdp' };
-      const session = transport.session;
-      if (!writer) await openEditor(id);
-      await selectTab(writer);
-      const summary = { cover: false, aiDeclaration: false, gift: false, topics: [] };
-
-      const readMeta = () => evaluate(`const res = await fetch(${JSON.stringify(`${ZHIHU}/api/articles/${id}/draft`)}, { credentials: 'include' });
-if (!res.ok) return null;
-const data = await res.json();
-return { title_image: data.title_image || '', can_reward: Boolean(data.can_reward), topics: (data.topics || []).map((t) => t.name) };`);
-
-      let meta = await readMeta();
-
-      // 1. 封面图（若尚未设置）
-      if (coverFile && !meta?.title_image && typeof session?.setFileInputFiles === 'function') {
-        await session.setFileInputFiles('input.UploadPicture-input[type="file"]', [coverFile], writer);
-        await evaluate(`const inp = document.querySelector('input.UploadPicture-input[type="file"]');
-if (!inp) return false;
-inp.dispatchEvent(new Event('change', { bubbles: true }));
-return true;`);
-        const deadline = Date.now() + Math.min(timeout, 20_000);
-        while (Date.now() < deadline) {
-          meta = await readMeta();
-          if (meta?.title_image) { summary.cover = true; break; }
-          await pause(Math.max(Math.min(interval, 600), 200));
-        }
-      } else if (meta?.title_image) {
-        summary.cover = true;
-      }
-
-      // 2. 创作声明（仅当当前为「无声明」且封面由 AI 生成时选择「包含 AI 辅助创作」）
-      if (aiDeclaration) {
-        summary.aiDeclaration = Boolean(await evaluate(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const row = [...document.querySelectorAll('label')].find((l) => l.innerText.includes('创作声明'))?.parentElement;
-if (row?.innerText?.includes('包含 AI 辅助创作')) return true;
-const btn = row?.querySelector('button[type="button"]') || [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '无声明');
-if (!btn) return false;
-btn.click();
-await sleep(500);
-const aiOpt = [...document.querySelectorAll('button.Select-option, [role=option], .Popover-content button')]
-  .find((e) => /包含 AI 辅助创作/.test(e.innerText || ''));
-if (!aiOpt) { btn.click(); return false; }
-aiOpt.click();
-await sleep(500);
-return Boolean(row?.innerText?.includes('包含 AI 辅助创作') || document.body.innerText.includes('包含 AI 辅助创作'));`));
-      }
-
-      // 3. 送礼物设置（对应原创文章）
-      if (enableGift) {
-        if (meta?.can_reward) {
-          summary.gift = true;
-        } else {
-          await evaluate(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const label = [...document.querySelectorAll('label')].find((l) => l.innerText.trim() === '开启送礼物');
-if (!label) return false;
-label.click();
-await sleep(300);
-const radio = label.parentElement?.querySelector('input[type="radio"]');
-if (radio && !radio.checked) { radio.click(); await sleep(300); }
-return true;`);
-          const deadline = Date.now() + Math.min(timeout, 10_000);
-          while (Date.now() < deadline) {
-            meta = await readMeta();
-            if (meta?.can_reward) { summary.gift = true; break; }
-            await pause(Math.max(Math.min(interval, 500), 200));
-          }
-        }
-      }
-
-      // 4. 文章话题（保留知乎自动推荐的话题，按严格精确匹配补齐至上限 3 个，绝不误选书籍类）
-      const existing = new Set((meta?.topics ?? []).map((t) => String(t).trim().toLowerCase()));
-      const candidates = topics.map((t) => String(t).trim()).filter((t) => t && t !== '原创' && !existing.has(t.toLowerCase()));
-      if (existing.size < 3 && candidates.length) {
-        const added = await evaluate(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const existing = new Set(${JSON.stringify([...existing])});
-const candidates = ${JSON.stringify(candidates)};
-const added = [];
-for (const q of candidates) {
-  if (existing.size >= 3) break;
-  const addBtn = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '添加话题');
-  if (addBtn) { addBtn.click(); await sleep(200); }
-  const search = document.querySelector('input[aria-label="搜索话题"]');
-  if (!search) break;
-  search.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, q);
-  search.dispatchEvent(new Event('input', { bubbles: true }));
-  await sleep(600);
-  const exact = [...document.querySelectorAll('[role=option], .Popover-content button, .Popover-content li, [class*=Topic] button')]
-    .find((e) => (e.innerText || '').trim().split('\\n')[0].trim().toLowerCase() === q.toLowerCase());
-  if (exact) {
-    exact.click();
-    existing.add(q.toLowerCase());
-    added.push(q);
-    await sleep(400);
-  }
-}
-return added;`);
-        if (Array.isArray(added)) summary.topics = added;
-        await pause(Math.min(interval, 1_000));
-        meta = await readMeta();
-      }
-      summary.finalTopics = meta?.topics ?? [];
-      return summary;
+    async applySettings(id, settings) {
+      return applySettingsOnTab(id, settings);
     },
     matches,
     async close() {

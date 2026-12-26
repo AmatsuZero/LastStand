@@ -633,7 +633,7 @@ async function submitJuejin(source, update) {
   return 0;
 }
 
-async function withZhihuClient(job) {
+async function withZhihuClient(job, { publishSettings = null } = {}) {
   const { createZhihuClient, createChromeCdpMcpTransport } = await import('./zhihu-browser.js');
   if (process.env.SYNDICATE_ZHIHU_DRIVER === 'safari') {
     const { renderMermaid } = await import('./zhihu-mermaid.js');
@@ -651,7 +651,7 @@ async function withZhihuClient(job) {
   });
   const transport = createChromeCdpMcpTransport({ session });
   const renderMermaid = async (source) => (await renderMermaidWithChrome(source, session)).toString('base64');
-  const client = createZhihuClient({ transport, renderMermaid });
+  const client = createZhihuClient({ transport, renderMermaid, publishSettings });
   try {
     return await job(client);
   } finally {
@@ -700,7 +700,7 @@ async function submitZhihu(source, action, remoteId) {
   }
   const dir = stateDirectory('zhihu');
   const { article, hash } = action === 'adopt' ? {} : await verifiedPreview(source, item, 'zhihu', hit);
-  const zhihuSettings = action === 'draft' ? await resolveZhihuSettings(source, hit) : null;
+  const zhihuSettings = ['draft', 'publish', 'update'].includes(action) ? await resolveZhihuSettings(source, hit) : null;
   const { result, settingsResult } = await withZhihuClient(async (client) => {
     const opResult = await runZhihuOperation({
       dir, entry, client, article, action, sourceUrl: hit.permalink, previewHash: hash, remoteId,
@@ -709,7 +709,7 @@ async function submitZhihu(source, action, remoteId) {
       ? await client.applySettings(opResult.draft_id, zhihuSettings)
       : null;
     return { result: opResult, settingsResult: applied };
-  });
+  }, { publishSettings: ['publish', 'update'].includes(action) ? zhihuSettings : null });
   console.log(`知乎 ${result.phase === 'published' ? '已发布' : '草稿已保存'} ${result.url}`);
   if (settingsResult && !settingsResult.skipped) {
     console.log(`  设置: 封面=${settingsResult.cover ? '已设' : '未设'}, AI声明=${settingsResult.aiDeclaration ? '已设' : '未设'}, 送礼物=${settingsResult.gift ? '已开' : '未开'}, 话题=${(settingsResult.finalTopics ?? []).join('/') || '无'}`);
