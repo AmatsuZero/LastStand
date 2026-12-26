@@ -504,6 +504,8 @@ async function previewWechat(source, flags, values) {
     title: prepared.title,
     digest,
     author: prepared.author,
+    source_url: hit.permalink ?? null,
+    original: Array.isArray(prepared.tags) && prepared.tags.includes('原创'),
     assets: renderedAssets,
     previewed_at: new Date().toISOString(),
   }, null, 2) + '\n', 'utf8');
@@ -689,12 +691,18 @@ async function submitWechat(source, action, remoteId) {
       throw new CliError(`请先 preview 再提交: ${source}（npm run syndicate -- preview ${source} --platform wechat）`);
     }
     // 仅通过 Hugo 重导计算 source_hash，绝不在 draft 阶段重跑 mflux 或 Chrome 渲染。
-    const { sourceHash } = await exportWechatArticle(source, hit, item.entry.overrides);
+    const { prepared, sourceHash } = await exportWechatArticle(source, hit, item.entry.overrides);
     const verified = await verifyWechatPreviewCache({
       preview,
       previewDir: previewDir('wechat', item.id),
       expectedSourceHash: sourceHash,
     });
+    const isOriginal = typeof preview.original === 'boolean'
+      ? preview.original
+      : (Array.isArray(prepared.tags) && prepared.tags.includes('原创'));
+    const sourceUrl = typeof preview.source_url === 'string' && preview.source_url
+      ? preview.source_url
+      : (hit.permalink ?? '');
     bundle = {
       title: preview.title,
       digest: preview.digest ?? '',
@@ -702,6 +710,10 @@ async function submitWechat(source, action, remoteId) {
       html: verified.html,
       coverFile: verified.coverFile,
       assets: verified.assets,
+      original: isOriginal,
+      sourceUrl,
+      claimSource: item.entry.overrides?.claim_source ?? null,
+      collection: item.entry.overrides?.collection ?? '',
     };
     previewHash = verified.previewedOutputHash;
   }

@@ -23,6 +23,15 @@ export const SELECTORS = {
   coverPreview: '.js_cover_preview_new[style*="background-image"], .js_cover_preview_new img, .appmsg_cover_preview img, #js_cover_preview img, .js_cover_preview[style*="background-image"], .appmsg_cover_preview[style*="background-image"]',
   imageInput: '.js_img_dropdown_menu input[type="file"], #js_editor input[type="file"][accept*="image"], .edui-for-insertimage input[type="file"]',
   saveButton: '#js_submit button, #js_submit, button.js_submit',
+  originalTrigger: '.js_original_apply',
+  originalStatus: '.js_unset_original_title',
+  originalAuthor: '.weui-desktop-dialog input.js_author[placeholder*="请输入作者"]',
+  originalAgree: '.weui-desktop-dialog input.weui-desktop-form__checkbox',
+  urlRowTrigger: '.js_article_url_allow_click',
+  urlCheckbox: 'input.js_url_checkbox',
+  urlInput: 'input.js_url[name="source_url"], input[name="source_url"]',
+  claimDescTrigger: '.js_claim_source_desc',
+  albumTrigger: '.js_article_tags_label',
   draftItem: '.weui-desktop-card__inner, .appmsg_item, .js_draft_item',
   draftLink: 'a[href*="appmsgid="]',
   draftTitle: '.weui-desktop-mass-appmsg__title, .appmsg_title, .js_title',
@@ -799,6 +808,10 @@ export function createWechatClient({
       html = '',
       coverFile,
       assets = [],
+      original = false,
+      sourceUrl = '',
+      claimSource = null,
+      collection = '',
     } = bundle;
 
     // 不调 bringToFront，避免后台同步时抢占用户焦点；仅扫码登录时前置窗口。
@@ -1121,6 +1134,156 @@ export function createWechatClient({
         (page) => page.hasCover === true && (!beforeCoverUrl || !page.coverUrl || page.coverUrl !== beforeCoverUrl),
         '微信公众号封面图上传后未检测到预览更新',
       );
+    }
+
+    // 文章设置：声明原创（由文章 tags 中的「原创」触发）、原文链接、创作来源、合集。
+    if (original === true) {
+      const oriState = await callTransport(() => session.evaluate(`(() => {
+        const status = document.querySelector(${JSON.stringify(SELECTORS.originalStatus)});
+        if (!status) return { skipped: true, reason: 'no_status' };
+        if (!status.getClientRects?.().length) return { skipped: true, reason: 'already_declared' };
+        const txt = (status.innerText || '').trim();
+        if (txt && txt !== '未声明') return { skipped: true, reason: 'already_declared', text: txt };
+        const trigger = document.querySelector(${JSON.stringify(SELECTORS.originalTrigger)});
+        if (!trigger) return { skipped: true, reason: 'no_trigger' };
+        trigger.click();
+        return { opened: true };
+      })()`, tabId));
+      if (oriState?.opened) {
+        await pause(Math.min(interval, 800));
+        const oriConfirmed = await callTransport(() => session.evaluate(`(() => {
+          const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /原创/.test(d.innerText || ''));
+          if (!dlg) return { ok: false, reason: 'no_dialog' };
+          const textRadio = dlg.querySelector('input.js_original_type_radio[value="0"]');
+          if (textRadio && !textRadio.checked) textRadio.click();
+          const authorInput = dlg.querySelector('input.js_author[placeholder*="请输入作者"]');
+          const authorVal = ${JSON.stringify(String(author || '主线程之外').trim())};
+          if (authorInput && authorVal) {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+            if (setter) setter.call(authorInput, authorVal);
+            else authorInput.value = authorVal;
+            authorInput.dispatchEvent(new Event('input', { bubbles: true }));
+            authorInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          const agree = dlg.querySelector('input.weui-desktop-form__checkbox');
+          if (agree && !agree.checked) (agree.closest('label') || agree).click();
+          const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary, a.weui-desktop-btn_primary')]
+            .find((b) => (b.innerText || '').trim() === '确定' && !b.disabled);
+          if (!okBtn) return { ok: false, reason: 'no_confirm' };
+          okBtn.click();
+          return { ok: true };
+        })()`, tabId));
+        if (oriConfirmed?.ok) {
+          await pause(Math.min(interval, 800));
+          console.log(`  已声明原创（作者：${String(author || '主线程之外').trim()}）`);
+        } else if (oriConfirmed?.reason) {
+          console.log(`  声明原创未完成：${oriConfirmed.reason}`);
+        }
+      }
+    }
+
+    if (typeof sourceUrl === 'string' && /^https?:\/\//.test(sourceUrl.trim())) {
+      const cleanSourceUrl = sourceUrl.trim();
+      const urlRes = await callTransport(() => session.evaluate(`(() => {
+        const S = ${JSON.stringify(SELECTORS)};
+        let inp = document.querySelector(S.urlInput);
+        const visible = Boolean(inp && inp.getClientRects?.().length > 0);
+        if (!visible) {
+          const row = document.querySelector(S.urlRowTrigger);
+          if (row) row.click();
+          inp = document.querySelector(S.urlInput);
+        }
+        if (!inp) return { skipped: true, reason: 'no_input' };
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        if (setter) setter.call(inp, ${JSON.stringify(cleanSourceUrl)});
+        else inp.value = ${JSON.stringify(cleanSourceUrl)};
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        const pop = inp.closest('.popover_inner');
+        const okBtn = pop
+          ? [...pop.querySelectorAll('a.jsPopoverBt, button.jsPopoverBt')].find((b) => (b.innerText || '').trim() === '确定')
+          : null;
+        if (okBtn) okBtn.click();
+        else {
+          const cb = document.querySelector(S.urlCheckbox);
+          if (cb && !cb.checked) cb.click();
+        }
+        return { ok: true, value: inp.value, confirmed: Boolean(okBtn) };
+      })()`, tabId));
+      if (urlRes?.ok) {
+        await pause(Math.min(interval, 400));
+        console.log(`  已填写原文链接：${cleanSourceUrl}`);
+      }
+    }
+
+    if (claimSource !== null && claimSource !== undefined && String(claimSource).trim() !== '') {
+      const claimVal = String(claimSource).trim();
+      const claimOpened = await callTransport(() => session.evaluate(`(() => {
+        const trigger = document.querySelector(${JSON.stringify(SELECTORS.claimDescTrigger)});
+        if (!trigger) return false;
+        trigger.click();
+        return true;
+      })()`, tabId));
+      if (claimOpened) {
+        await pause(Math.min(interval, 600));
+        const claimRes = await callTransport(() => session.evaluate(`(() => {
+          const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /创作来源/.test(d.innerText || ''));
+          if (!dlg) return false;
+          const radio = dlg.querySelector('input[type="radio"][value=' + ${JSON.stringify(JSON.stringify(claimVal))} + ']');
+          if (!radio) return false;
+          radio.click();
+          const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary, a.weui-desktop-btn_primary')]
+            .find((b) => (b.innerText || '').trim() === '确认' && !b.disabled);
+          if (!okBtn) return false;
+          okBtn.click();
+          return true;
+        })()`, tabId));
+        if (claimRes) {
+          await pause(Math.min(interval, 500));
+          console.log(`  已设置创作来源：value=${claimVal}`);
+        }
+      }
+    }
+
+    if (typeof collection === 'string' && collection.trim()) {
+      const colName = collection.trim();
+      const colOpened = await callTransport(() => session.evaluate(`(() => {
+        const trigger = document.querySelector(${JSON.stringify(SELECTORS.albumTrigger)});
+        if (!trigger) return false;
+        trigger.click();
+        return true;
+      })()`, tabId));
+      if (colOpened) {
+        await pause(Math.min(interval, 600));
+        const colRes = await callTransport(() => session.evaluate(`(() => {
+          const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
+          if (!dlg) return { ok: false, reason: 'no_dialog' };
+          const inp = dlg.querySelector('input.weui-desktop-form__input');
+          inp?.click();
+          return { ok: true, waited: true };
+        })()`, tabId));
+        if (colRes?.ok) {
+          await pause(Math.min(interval, 500));
+          const picked = await callTransport(() => session.evaluate(`(() => {
+            const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
+            if (!dlg) return { ok: false, reason: 'no_dialog' };
+            const item = [...dlg.querySelectorAll('li, .weui-desktop-dropdown__list-ele')]
+              .find((el) => (el.innerText || '').trim() === ${JSON.stringify(colName)});
+            if (!item) {
+              const cancel = [...dlg.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === '取消');
+              cancel?.click();
+              return { ok: false, reason: 'not_found' };
+            }
+            item.click();
+            const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary')]
+              .find((b) => (b.innerText || '').trim() === '确认' && !b.disabled);
+            okBtn?.click();
+            return { ok: true };
+          })()`, tabId));
+          if (picked?.ok) console.log(`  已添加合集：${colName}`);
+          else console.log(`  未找到合集「${colName}」，请先在后台创建`);
+        }
+      }
     }
 
     const savedClick = await callTransport(() => session.evaluate(buildClickSaveExpr(), tabId));
