@@ -100,6 +100,127 @@ function mapOutsideCode(markdown, fn) {
   );
 }
 
+const DETAILS_OPEN_RE = /^[ \t]*<details(?:\s+[^>]*)?>[ \t]*$/i;
+const DETAILS_CLOSE_RE = /^[ \t]*<\/details>[ \t]*$/i;
+const SUMMARY_LINE_RE = /^[ \t]*<summary(?:\s+[^>]*)?>([\s\S]*?)<\/summary>[ \t]*$/i;
+
+export const WECHAT_HTML_BLOCK_CLASSES = [...new Set([...DEFAULT_HTML_BLOCK_CLASSES, 'flow-timeline'])];
+
+function decodeHtmlEntities(text) {
+  return text
+    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(Number(num)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+// Hugo's {{< details >}} renders its inner block via .Page.RenderString, which turns
+// fenced code into Chroma <div class="highlight"><pre ...><code data-lang="x">...</code></pre></div>.
+// Convert those back into plain Markdown fences so WeChat renders them with our standard code style.
+function convertHugoHighlightBlocks(html) {
+  return html.replace(
+    /<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bhighlight\b[^"']*\1[^>]*>\s*<pre\b[^>]*>\s*<code\b([^>]*)>([\s\S]*?)<\/code>\s*<\/pre>\s*<\/div>/gi,
+    (_, _quote, codeAttrs, codeInner) => {
+      const langMatch = codeAttrs.match(/\bdata-lang\s*=\s*(["'])([^"']+)\1/i)
+        || codeAttrs.match(/\bclass\s*=\s*(["'])[^"']*\blanguage-([\w+-]+)[^"']*\1/i);
+      const lang = langMatch ? langMatch[2].trim() : '';
+      const plain = decodeHtmlEntities(codeInner.replace(/<[^>]+>/g, '')).replace(/\n+$/, '');
+      const fence = plain.includes('```') ? '````' : '```';
+      return `\n\n${fence}${lang}\n${plain}\n${fence}\n\n`;
+    },
+  );
+}
+
+// WeChat does not support collapsible <details>/<summary>. Unwrap them (including Hugo's
+// <details class="md-details"><summary>...</summary><div class="md-details-body">...</div></details>)
+// into visible bold headings + inner Markdown while ignoring tags inside code fences.
+function unwrapDetailsTags(markdown, warnings = []) {
+  const lines = markdown.split(/\r?\n/);
+  const out = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let detailsDepth = 0;
+  let detailsCount = 0;
+  let bodyBuffer = null;
+  let bodyDivDepth = 0;
+
+  const flushBody = () => {
+    if (bodyBuffer === null) return;
+    const converted = convertHugoHighlightBlocks(bodyBuffer.join('\n'));
+    out.push(...converted.split('\n'));
+    bodyBuffer = null;
+    bodyDivDepth = 0;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    if (bodyBuffer !== null) {
+      const opens = (line.match(/<div\b/gi) || []).length;
+      const closes = (line.match(/<\/div>/gi) || []).length;
+      bodyDivDepth += opens - closes;
+      if (bodyDivDepth <= 0) {
+        const trailing = line.replace(/<\/div>[ \t]*$/i, '');
+        if (trailing.trim()) bodyBuffer.push(trailing);
+        flushBody();
+      } else {
+        bodyBuffer.push(line);
+      }
+      continue;
+    }
+
+    const fenceMatch = line.match(/^[ \t]*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && /^[ \t]*[`~]+[ \t]*$/.test(line)) {
+        inFence = false;
+      }
+      out.push(line);
+      continue;
+    }
+
+    if (!inFence && DETAILS_OPEN_RE.test(line)) {
+      detailsDepth += 1;
+      detailsCount += 1;
+      continue;
+    }
+    if (!inFence && DETAILS_CLOSE_RE.test(line)) {
+      if (detailsDepth > 0) detailsDepth -= 1;
+      continue;
+    }
+    if (!inFence && detailsDepth > 0 && /^[ \t]*<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bmd-details-body\b[^"']*\1[^>]*>[ \t]*$/i.test(line)) {
+      bodyBuffer = [];
+      bodyDivDepth = 1;
+      continue;
+    }
+    if (!inFence) {
+      const summaryMatch = line.match(SUMMARY_LINE_RE);
+      if (summaryMatch) {
+        const label = summaryMatch[1].replace(/<[^>]+>/g, '').trim();
+        if (label) {
+          out.push(`**▸ ${label}**`);
+          out.push('');
+        }
+        continue;
+      }
+    }
+    out.push(line);
+  }
+  flushBody();
+  if (detailsCount > 0) {
+    warnings.push(`已展开 ${detailsCount} 处折叠块 <details>（公众号不支持折叠展开）`);
+  }
+  return out.join('\n');
+}
+
 function stripFootnoteAssets(markdown) {
   return mapOutsideFences(markdown, (segment) => segment.replace(FOOTNOTE_ASSET_RE, ''));
 }
@@ -518,6 +639,10 @@ async function renderNode(node, context) {
       const trimmed = node.value.trim();
       if (isAnglePlaceholder(trimmed)) return escapeHtml(node.value);
       if (/^<br\s*\/?>$/i.test(trimmed)) return '<br/>';
+      const captionMatch = /^<p\b[^>]*\bstyle\s*=\s*(["'])[^"']*text-align\s*:\s*center[^"']*\1[^>]*>([^<]+)<\/p>$/i.exec(trimmed);
+      if (captionMatch) {
+        return `<p style="text-align:center;color:#64748b;font-size:13px;line-height:1.5;margin:-6px 0 18px 0;">${escapeHtml(captionMatch[2].trim())}</p>\n`;
+      }
       throw new Error(`不支持的原始 HTML: ${trimmed}`);
     }
     default:
@@ -558,7 +683,7 @@ export async function prepareWechatArticle(markdown, opts = {}) {
     baseURL,
     assetDir,
     sanitizeCorporateFlag = false,
-    htmlBlockClasses = DEFAULT_HTML_BLOCK_CLASSES,
+    htmlBlockClasses = WECHAT_HTML_BLOCK_CLASSES,
   } = opts;
 
   if (!permalink || !baseURL || !assetDir) {
@@ -598,8 +723,10 @@ export async function prepareWechatArticle(markdown, opts = {}) {
 
   // Preprocessing pipeline (order matters: footnote strip -> shortcodes -> video/youtube downgrade
   // -> html-block extraction -> corporate sanitize -> sensitive topic rewrites).
+  const preprocessWarnings = [];
   let processed = stripFootnoteAssets(markdown);
   processed = rejectUnknownShortcodes(processed);
+  processed = unwrapDetailsTags(processed, preprocessWarnings);
   processed = downgradeVideoTag(processed);
   processed = downgradeYoutubeIframe(processed);
 
@@ -635,7 +762,7 @@ export async function prepareWechatArticle(markdown, opts = {}) {
     assets: [],
     references: [],
     refByUrl: new Map(),
-    warnings: [],
+    warnings: [...preprocessWarnings],
     footnotes: new Map(),
     linkDefs: new Map(),
     htmlBlocks,

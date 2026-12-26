@@ -512,3 +512,47 @@ test('builds standalone HTML preview with embedded image data URLs and optional 
   assert.match(html, /data:image\/png;base64,/);
   assert.match(html, /class="mermaid"/);
 });
+
+test('unwraps raw and Hugo md-details blocks (converting Chroma highlight), extracts flow-timeline, and renders centered caption p', async (t) => {
+  const { assetDir } = await fixture(t);
+  const md = [
+    '<details>',
+    '<summary>展开查看示例</summary>',
+    '',
+    '```js',
+    'const x = "<details></details>";',
+    '```',
+    '',
+    '</details>',
+    '',
+    '<details class="md-details">',
+    '  <summary>展开 C++ 代码</summary>',
+    '  <div class="md-details-body">',
+    '<div class="highlight"><pre tabindex="0"><code class="language-cpp" data-lang="cpp"><span style="display:flex"><span>int x = 1 &amp; 2;</span></span></code></pre></div>',
+    '  </div>',
+    '</details>',
+    '',
+    '<div class="flow-timeline">',
+    '  <div class="ft-title">初始化</div>',
+    '</div>',
+    '',
+    '<p style="text-align:center;color:#94a3b8;font-size:13px;">图 1｜流程总览</p>',
+  ].join('\n');
+
+  const res = await prepareWechatArticle(md, {
+    title: '细节与流程测试',
+    permalink: PERMALINK,
+    baseURL: BASE_URL,
+    assetDir,
+  });
+
+  assert.match(res.html, /▸ 展开查看示例/);
+  assert.match(res.html, /&lt;details&gt;&lt;\/details&gt;/);
+  assert.match(res.html, /▸ 展开 C\+\+ 代码/);
+  assert.match(res.html, /int x = 1 &amp; 2;/);
+  assert.ok(!res.html.includes('md-details-body'));
+  assert.ok(!res.html.includes('<details>'));
+  assert.match(res.html, /text-align:center[^>]*>图 1｜流程总览<\/p>/);
+  assert.ok(res.assets.some((a) => a.kind === 'html-block' && a.html.includes('flow-timeline')));
+  assert.ok(res.warnings.some((w) => w.includes('2 处折叠块')));
+});
