@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-a36bbdd6",
+  "source": "content/posts/OnDeviceAIKit/speech/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000637",
+  "article_id": null,
+  "url": null,
+  "output_hash": "c6c0a355367236ecce78048ec08d22c688ee1b89b22f87419e06f66e000d33dd",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "8e82a3aeb58f1a20a5e9a4f7bbb03910ebe6701817790128390312faff33b1c9",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakc1bph3wArvVPFCmAUoOyI6deVxWaq3f1baOHlUykxyJxicOorLNz1vB2nSMoDwnJ2ajWHO6MGz3XE01iacHojWBwTlI2wIyNN4/640"
+  },
+  "overrides": {
+    "title": "端侧语音的三条链路：文件转写、朗读与变声",
+    "author": "主线程之外"
+  }
+}

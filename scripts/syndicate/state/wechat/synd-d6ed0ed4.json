@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-d6ed0ed4",
+  "source": "content/posts/KMMAIReadPractice/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000605",
+  "article_id": null,
+  "url": null,
+  "output_hash": "9dd9f3fdb2c8ebd2804f9e870ec15814dc0222d183cced70044c2cc1bebc4ef0",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "2b028aef6208768b163fa7f57bebdce0b79bc28ea9c54b0697d826a49abc4726",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtakLOPnqNf9T0UciaFTmYHZaqJIvuicickb8RsjDSXtD73Lj6NYiaY9aFiaCDicibDJUhyB4GCnRj08S8uQoqic9MTe0nzW1bwcI4MhY7Jc/640"
+  },
+  "overrides": {
+    "title": "AIRead 实战拆解：KMM 语音播报 SDK 从 start 到双端播放链路",
+    "author": "主线程之外"
+  }
+}

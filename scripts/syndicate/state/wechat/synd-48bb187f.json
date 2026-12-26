@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "synd-48bb187f",
+  "source": "content/posts/ElectronSwiftTRTCAddon/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000572",
+  "article_id": null,
+  "url": null,
+  "output_hash": "a1a9db590807ed0e0bead2070f2d5f3c9a2e9f7f1c681822145fdd9712db8ea9",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "de80f3710e9a2028085515a430e80fd8b1f465a19356cb7545b44f6a26b06327",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtak1M0wU4vxia609r8P0sibhh35JLhUX3IdD5vWNBOGIicryzRIAsQxKKqpzRxGeRaT3gZmBLQX8NquJNmUUAZvPU4c3uDwcrA3MBw/640",
+    "1": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanpf3jUgHiaicA62J8aOF1F7QTTs59gOIW9jc2HumKibEult50W0xHHFjTjRmmByQQpBWxPlnbe8Cqvqict79KISzib1OMEevTZOSGg/640",
+    "2": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakUnf9iau8jloHW412hre1ws6YE0PB0TrHAnvYnftPhSKUdtRhp7cKxKicicyk1bmzibXRwib06EaBXN2iamwrzGkx8GmsNicoJXzunmQ/640",
+    "3": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakPhYMYf4HDQSH4bmNJoZGb9ZBKzDxkYnKpgDp8I2kQuZmicpk4SNRnfI1G6FicOdu6S0ciahK8wMTejvlNLFGQ4nGWonc8hMVmibE/640",
+    "4": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtam0XOiaoWr1WrXu9beFJP7qGncDicQIFPVibAyicPGxZvC6CJUO9IfSzIVUibAIybickt6AJTnjSVc6d3nOk7h51ClLvIb5diafynxBDo/640",
+    "5": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtakNibbnj8Wl89PruqMvxwVA6CTtFKfoTAnkTAyPd4AX4ZLO8ZLow3fcUmcgmkWV0icrF0mlpTd1TfpibtMKwicXtIwz5f5KvOZmhRU/640"
+  },
+  "overrides": {
+    "title": "Electron 中使用 SwiftPM 构建跨平台 TRTC Native Addon",
+    "author": "主线程之外"
+  }
+}

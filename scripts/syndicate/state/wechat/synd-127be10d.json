@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "synd-127be10d",
+  "source": "content/posts/ugreen-notes/kmp-framework-kotlin-runtime-linkmap-attribution/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000684",
+  "article_id": null,
+  "url": null,
+  "output_hash": "780d3b23869286db187f7dfcdc488bf127354ec201bbdb9840e9db264c577b57",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "b63c714fd0741c05606797e16aef8eb8f0c543b35daa6491c8ba3aa1322da501",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtak7VlbVubfUYYKa2PicYCcf7yEaXoDV444PGymMNwgFjCTzdNaNM7YPN83X8hib9PLWoHMMwBQZVpIIAdOtRegOrERdLvkOuS4wY/640",
+    "1": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanARicU5oB0ibBDaJZWs05qiaOjs1q8ibHdmjicfwtJpXkjvt8tbneoMOxwPNqZicSia06xljIoNTZYusNiay7YEroSSNnCWY66pgsKd64/640",
+    "2": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamvYBbXTkchvXicxePHz843adcxnwenEwYFcfYPfdXNCNpoJuDTr37fBIe7kanwaw1cSKwtIzgHHVX1B26AeXqMkpSgAOWETZuU/640",
+    "3": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamX6wnicz1XFYncZluTy9nkx6Rp3Vc47o2UlB6jgx8uXan8FTo6iax7jZBMuflyFAiaNzKL6eooKoojAKEuwMDPubrJXL4op34aAM/640",
+    "4": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakmfuodAGUfwVOuvFuibSEHkoKgjhkRCDLHIbOpG6W3IzdInHnrgfou5MRgyS2hIicDNmQ2ibU7z2icODJNeobsdGJqvXJpjgmq4kw/640",
+    "5": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakiat4P3bGWck1DfJBMm8gG8IpibRkJNopdmCHEDpJvUJ4oZo6egWQZbKK1ticWPIq6eJU9D5Rias5gftWzMLYv8KCFhaUTNzFweHI/640",
+    "6": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamTXzaBDUpktskVZ64zU9Plh8GX0wM1icYeP4EByyNhMcmxzSq9hUBIZQ48iakMj8wcQxaFTiaiagt0dLxYd9yea4MdpCkUh1hkcCk/640"
+  },
+  "overrides": {
+    "title": "iOS KMP framework 的 Kotlin runtime 重复吗：判据、符号归因与版本风险",
+    "author": "主线程之外"
+  }
+}

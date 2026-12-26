@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-e1f37a47",
+  "source": "content/posts/OnDeviceAIKit/lessons/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000620",
+  "article_id": null,
+  "url": null,
+  "output_hash": "466c151099078a0184783c9c58424569037c5fd462fe47bf45c7aab42e7dabad",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "549e3b98a655db900b298528c9838d999d073982f16901180fe133306034f74b",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtamBIkKRoVkQkkxibgDUJRB44TDYNLG9ft1h01RljoEI2WB6PBQIob6HEhlpSRw8gDBTSk1EqL5oibTOrRlyPbaMEZUAHDVExWh8o/640"
+  },
+  "overrides": {
+    "title": "端侧 AI SDK 的八个验收教训",
+    "author": "主线程之外"
+  }
+}

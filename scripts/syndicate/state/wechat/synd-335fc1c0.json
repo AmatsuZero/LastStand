@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-335fc1c0",
+  "source": "content/posts/ugreen-notes/ios-kmp-host-network-single-track-retro/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000663",
+  "article_id": null,
+  "url": null,
+  "output_hash": "857102013deac1113bfb138c2bf4b7dc947020bcc2c40e7beff7da304541044e",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "1f9b41ea34fdf0fe84c8715496f15d166ad62466986f2c2495e435e84105a467",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakxt4oSpwcV86FPpQKE0I9EaWDTnY55RaRcUTv0WlfSKSymcxXgQXBDYhYSSunRtehSHK9M06v349dSvddS5kR2Pia8SAfNVjKs/640",
+    "1": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtak8Eibu4ibeug57w7iaGovdbkrCzLOjdV0JvQt6bhjBy6kHE0eUW3MOgBVamsY9iaDWTNhOZicSs1PfpUymCSdibgUOFibhjDticicHLQ5w/640",
+    "2": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtalia3pGvW35o3JVPkO9pAW45OibeEnBFaGGCeicIagzTqdDaGicnHdwCjlMEpE3rUXhnHzcxBNLJsB1reiaKT8y7h5v1Dh8JR0Rqk9I/640"
+  },
+  "overrides": {
+    "title": "把两条 HTTP 路并成一条：iOS 原生网络迁到 KMP 共享层的语义对齐",
+    "author": "主线程之外"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "synd-13e1075a",
+  "source": "content/posts/OnDeviceAIKit/multimodal/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000625",
+  "article_id": null,
+  "url": null,
+  "output_hash": "355262164dbb1baad02b550146899c94c01afa0eb8cc7345d3a93a07a4726b83",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "52c36147e533db86cb34a79b5b29d0eb6488d337ae09f7b963379ed5ccb7491a",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtamFfF7y44H28opxQRNYGiaY01R3sW8OLNWPDexe6DvYrFTQ97cMz1cXnvK6g6DfWBh4ECvlHUYiaWeiciaI4AzTqaTSfbj2gQMTQick/640",
+    "1": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtanjZ8boeXYx4XyaE0Hq8MWCJic1sxKoa2AxhC8KRwTmSsxDgvJETBanh3Qknp2gSJtm2Qo9L66XholoKYmITrqASInPnfAf5KSU/640"
+  },
+  "overrides": {
+    "title": "端侧视觉问答：从图片输入到流式输出的链路验证",
+    "author": "主线程之外"
+  }
+}

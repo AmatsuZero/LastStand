@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "synd-8ebf5409",
+  "source": "content/posts/KMM/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000582",
+  "article_id": null,
+  "url": null,
+  "output_hash": "66083c120cf41bcc4e393b535ad7891fcca4d3b006cdb65bdc7775c7a80ec7c8",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "2447c8e7387901c126d8936bec1991d9e2d5a826c8ccd4c0689e960a6339d1f4",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtalkvkoMFufF6lQIIp63GzjUaFdPDElIdm48PFmbRwaAceUib2u8WYmBPyp4VaOH8jWwNCL1D0LblibfictaahlzBgpQGPxnf7c16Q/640",
+    "1": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtak5LSO9C5KFThKvmiayaWSPqVM7ep1IsocJwODwicn4N0mC7x0bFKm5ZaOqOPv0bZhD8nHEUibjVUatjibKEKO0FCvburIF9P8C8Fk/640",
+    "2": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtanqRFuq5IZkVXcicMJJaciazrEzibkQuNI7TWYPmhUPkcsS5eicKyksDAVSr5OuibNWeeyuVcEOLcicKOm1qKpVyLKnZxg6FzLGtpI5k/640",
+    "3": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtamt7PFzqnhRaXRzbBFvGNN36DOuXjfutfq9uiaBABBic26fDy2aQ9TKYBEF9JX6FHr4zlSfPqCqpf94X7xzkTgmFFzHNfbHURTTI/640",
+    "4": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtakyYmAcmJkMc6KJWEm1eyUDO9cOkCmDxDaiaTcQbA99ytKMicjx3gKoEygEcDGh33xjQHHbtILQqRDCHqp5r6xZAdnlIgiaINtkso/640",
+    "5": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtak7ccNI81StjNdOuJr2VOgywtvGNyfv0pGg7XrRs5yVGVDCn5nwhibnic576vRD33vv3rh5FLEJnOEFL60MSrayQW48q1zJ756eg/640",
+    "6": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtakbkk6AR3VXDDibDOarL9fcxQJdBvw8FyXalLhVflsZJDYN9PjKzsbjy414ibYS2tWf1mrx0zvCYIfBbzDCOmnuf6lIZIk49RZss/640",
+    "7": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtalw2NjiciawX5N3qDJdOLV7e1LPETHibYRVuicujk1J1E6GEzZEhrFdvSibjm7WpqmY6ficBdofajNicibf7sAouJzvOXJUsHPJH7PEI5M/640",
+    "8": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtanDXU7H2IARmawib34ibQZ9BFsSnxZ1IqKC9GvRLuFJ70slKAQbCHfqWNibe0bnOypaic4DhIjnvPChck9R2oIkMB0RJm5Kjic4eOlM/640",
+    "9": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanL9yx6nC441ACPMNXSW31p6MDI6zGyTQEtDtpKK4Gy3WNNOFogQQDK6GbwIic8fnShiafBIAnQtV5OrUPO6a04g8Shrsrq97XZY/640",
+    "10": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtangr6MMvtoMdDE2EpSXQgqabySHKwibwkEnAgIbK04IXAhsgPoWgdux25vbRJ2APMd3C9nWNJe3R3I7EHeyXkxLE76uf4Esibnj0/640",
+    "11": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtak3ka9vYx222ZLp4bYpChlbibgvsLwibUTaOstiacYpCYXLV5bdG9N7cOweicwb9amVI856hpnGK3aYbqhh3bLGCWQfCUiamdQ0VAibY/640",
+    "12": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakRe9H4tHNu9HqJwlZSTK4F0h2u83j0R727Zd29Opjn70IZ5jBVC0msCQicu78CXcsI6eOyxjVengcfGCmHPykpIGj8jwMjwAiag/640",
+    "13": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanUmZhkWhV9Nicsf6QHzdtDaDQo13iaZ8ZRic8tQX3szTSogSqB3e64WtJCJkia9tGnehoFcL8eDaaOcGKyAZuJiaS4DNFqZalCKiayk/640",
+    "14": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtakxUIYIlMqxUzibvq8WiaS0iaDkNXf7icwuPo6qgPRWSAwGVC1nAY6gz2fAibytaUibno7DsFPp3bx4lbyP0Ynn3MrsnPicHZ6AVbyQPY/640",
+    "15": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtaklV2H3UhcTftOWXrpu3M541639KtubQJb8pReRzw6Bc8ooiafS1KkK2eGA0vIHa3SibBrO9yFpaSn16MLaGn8u9uR8GibYAvTVaE/640",
+    "16": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamQiaWX4nfpZNBEuRRQ2V9wshMjvDsv6rJd7f32KlscXEVLg0k9H49bI0IIz6DtL6cn8LbxMH8fUgYDOfVblEj1XT6HWwvJE9qY/640",
+    "17": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtakpjI7U61ywsNCna9DwLQTia1AmFy7xJvX5WnI7NVJbbmFFibAjPvj42pNm3YruLkJMRyPQaJ6WKmlLeAia0IRFyTajqcW6pFsibibQ/640",
+    "18": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtalZpgfztLvzjBKXricUric3cYSRoDxEV6InicFXQlzVWXibMNdh1Jovag9q9iaia2hia12ExUaZ3Gw5QicicumIpBIwaqV3Fl7Hxba95s0c/640"
+  },
+  "overrides": {
+    "title": "KMM 跨平台落地：从基础认知到 ovCompose iOS/鸿蒙实践",
+    "author": "主线程之外"
+  }
+}

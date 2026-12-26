@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "synd-b0df9591",
+  "source": "content/posts/ugreen-notes/kmp-ios-rc-publish-retro/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000676",
+  "article_id": null,
+  "url": null,
+  "output_hash": "f8abe271513e3847b70de0222610cd8ff8abb1b377b71be10312c56cd67041b7",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "24c78c05f778a48e7919d0062f2b5b07f40e0ca649bf4c7d2014c7e645027218",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMP iOS 发布 tag 的一波三折：从误判网络到 Nexus 额度用尽",
+    "author": "主线程之外"
+  }
+}

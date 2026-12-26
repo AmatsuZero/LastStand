@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "synd-ca4e351e",
+  "source": "content/posts/OnDeviceAIKit/video-understanding/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000647",
+  "article_id": null,
+  "url": null,
+  "output_hash": "e152d6aa86c2fce82e7395845bded63f8b624df882620511378e97d1a6de789d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "1e1788950b55b54c5429c234c5b0d1255185a9b1b6b8205da21750a17059beaf",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanQl46BcXgRQ9SjNfwqxFOn0pYhdMfwUT9C7v9cYC7LoiarkhgOxoOBayqlHxpCq6ORR3c0xsvugUAgx3UTss2PPiakTvkB81Pyk/640",
+    "1": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtal6knmrvl3IWmjOQH3CAY4RTribibSRtzMs7nKMGNnxIpOEovRV4p4HwT7Qk9iaYvN4TxkpJKkDffmukyia5Cwq9NYcPJ4HATGiaBDw/640"
+  },
+  "overrides": {
+    "title": "视频理解与抽帧：五分钟长片里的五秒事件",
+    "author": "主线程之外"
+  }
+}

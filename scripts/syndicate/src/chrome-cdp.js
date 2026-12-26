@@ -496,7 +496,9 @@ export async function renderMermaidWithChrome(source, session, opts) {
         await s.closeTab(handle);
       },
     };
-    const base64 = await renderMermaid(source, browserAdapter, opts);
+    // Mermaid htmlLabels:false 下节点内的 <br/> 会变成换行符并触发 splitLineToFitWidth 报错，先归一化为空格。
+    const normalized = String(source ?? '').replace(/<br\s*\/?>/gi, ' ');
+    const base64 = await renderMermaid(normalized, browserAdapter, opts);
     return assertPngBuffer(Buffer.from(base64, 'base64'), 'Mermaid ');
   });
 }
