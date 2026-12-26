@@ -32,6 +32,8 @@ export const SELECTORS = {
   urlInput: 'input.js_url[name="source_url"], input[name="source_url"]',
   claimDescTrigger: '.js_claim_source_desc',
   albumTrigger: '.js_article_tags_label',
+  rewardTrigger: '.js_reward_open',
+  rewardTips: '.js_reward_setting_tips',
   draftItem: '.weui-desktop-card__inner, .appmsg_item, .js_draft_item',
   draftLink: 'a[href*="appmsgid="]',
   draftTitle: '.weui-desktop-mass-appmsg__title, .appmsg_title, .js_title',
@@ -810,6 +812,8 @@ export function createWechatClient({
       assets = [],
       original = false,
       sourceUrl = '',
+      reward = false,
+      rewardAccount = '',
       claimSource = null,
       collection = '',
     } = bundle;
@@ -1216,6 +1220,65 @@ export function createWechatClient({
       }
     }
 
+    let rewardEnabled = false;
+    // 赞赏（须在声明原创后解锁；未传 rewardAccount 时自动点选「最近绑定」首位账户）。
+    if (reward === true) {
+      const rewardState = await callTransport(() => session.evaluate(`(() => {
+        const trigger = document.querySelector(${JSON.stringify(SELECTORS.rewardTrigger)});
+        if (!trigger || !trigger.getClientRects?.().length) return { skipped: true, reason: 'locked_or_missing' };
+        const tips = (document.querySelector(${JSON.stringify(SELECTORS.rewardTips)})?.innerText || '').trim();
+        if (tips && !/不开启/.test(tips)) return { skipped: true, reason: 'already_enabled', tips };
+        trigger.click();
+        return { opened: true };
+      })()`, tabId));
+      if (rewardState?.reason === 'already_enabled') rewardEnabled = true;
+      if (rewardState?.opened) {
+        await pause(Math.min(interval, 800));
+        const rewardPicked = await callTransport(() => session.evaluate(`(() => {
+          const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /赞赏类型/.test(d.innerText || ''));
+          if (!dlg) return { ok: false, reason: 'no_dialog' };
+          const authorRadio = dlg.querySelector('input.weui-desktop-form__radio[value="1"]');
+          if (authorRadio && !authorRadio.checked) (authorRadio.closest('label') || authorRadio).click();
+          const wantAccount = ${JSON.stringify(String(rewardAccount || '').trim())};
+          const recentCandidates = [...dlg.querySelectorAll('span, div, a, li')].filter((el) => {
+            if (!el.getClientRects?.().length || el.children.length > 0) return false;
+            const t = (el.innerText || '').trim();
+            return Boolean(wantAccount && t === wantAccount);
+          });
+          if (recentCandidates.length > 0) {
+            recentCandidates[0].click();
+          } else {
+            const recentItem = dlg.querySelector('.recent-select div');
+            recentItem?.click?.();
+          }
+          const agree = dlg.querySelector('input.weui-desktop-form__checkbox');
+          if (agree && !agree.checked) (agree.closest('label') || agree).click();
+          return { ok: true };
+        })()`, tabId));
+        if (rewardPicked?.ok) {
+          await pause(Math.min(interval, 400));
+          const rewardConfirmed = await callTransport(() => session.evaluate(`(() => {
+            const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /赞赏类型/.test(d.innerText || ''));
+            if (!dlg) return { ok: false, reason: 'no_dialog' };
+            const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary, a.weui-desktop-btn_primary')]
+              .find((b) => (b.innerText || '').trim() === '确定' && !b.disabled);
+            if (!okBtn) return { ok: false, reason: 'no_confirm' };
+            okBtn.click();
+            return { ok: true };
+          })()`, tabId));
+          if (rewardConfirmed?.ok) {
+            rewardEnabled = true;
+            await pause(Math.min(interval, 700));
+            console.log('  已开启赞赏');
+          } else if (rewardConfirmed?.reason) {
+            console.log(`  开启赞赏未完成：${rewardConfirmed.reason}`);
+          }
+        } else if (rewardPicked?.reason) {
+          console.log(`  开启赞赏未完成：${rewardPicked.reason}`);
+        }
+      }
+    }
+
     if (claimSource !== null && claimSource !== undefined && String(claimSource).trim() !== '') {
       const claimVal = String(claimSource).trim();
       const claimOpened = await callTransport(() => session.evaluate(`(() => {
@@ -1226,21 +1289,29 @@ export function createWechatClient({
       })()`, tabId));
       if (claimOpened) {
         await pause(Math.min(interval, 600));
-        const claimRes = await callTransport(() => session.evaluate(`(() => {
+        const claimPicked = await callTransport(() => session.evaluate(`(() => {
           const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /创作来源/.test(d.innerText || ''));
           if (!dlg) return false;
           const radio = dlg.querySelector('input[type="radio"][value=' + ${JSON.stringify(JSON.stringify(claimVal))} + ']');
           if (!radio) return false;
-          radio.click();
-          const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary, a.weui-desktop-btn_primary')]
-            .find((b) => (b.innerText || '').trim() === '确认' && !b.disabled);
-          if (!okBtn) return false;
-          okBtn.click();
+          (radio.closest('label') || radio).click();
           return true;
         })()`, tabId));
-        if (claimRes) {
-          await pause(Math.min(interval, 500));
-          console.log(`  已设置创作来源：value=${claimVal}`);
+        if (claimPicked) {
+          await pause(Math.min(interval, 400));
+          const claimRes = await callTransport(() => session.evaluate(`(() => {
+            const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /创作来源/.test(d.innerText || ''));
+            if (!dlg) return false;
+            const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary, a.weui-desktop-btn_primary')]
+              .find((b) => (b.innerText || '').trim() === '确认' && !b.disabled);
+            if (!okBtn) return false;
+            okBtn.click();
+            return true;
+          })()`, tabId));
+          if (claimRes) {
+            await pause(Math.min(interval, 500));
+            console.log(`  已设置创作来源：value=${claimVal}`);
+          }
         }
       }
     }
@@ -1259,29 +1330,53 @@ export function createWechatClient({
           const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
           if (!dlg) return { ok: false, reason: 'no_dialog' };
           const inp = dlg.querySelector('input.weui-desktop-form__input');
-          inp?.click();
-          return { ok: true, waited: true };
+          if (!inp) return { ok: false, reason: 'no_input' };
+          inp.focus();
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+          if (setter) setter.call(inp, ${JSON.stringify(colName)});
+          else inp.value = ${JSON.stringify(colName)};
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          return { ok: true };
         })()`, tabId));
         if (colRes?.ok) {
-          await pause(Math.min(interval, 500));
-          const picked = await callTransport(() => session.evaluate(`(() => {
-            const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
-            if (!dlg) return { ok: false, reason: 'no_dialog' };
-            const item = [...dlg.querySelectorAll('li, .weui-desktop-dropdown__list-ele')]
-              .find((el) => (el.innerText || '').trim() === ${JSON.stringify(colName)});
-            if (!item) {
-              const cancel = [...dlg.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === '取消');
+          const colDeadline = Date.now() + 8_000;
+          let picked = { ok: false, reason: 'timeout' };
+          await pause(Math.min(interval, 400));
+          while (Date.now() < colDeadline) {
+            picked = await callTransport(() => session.evaluate(`(() => {
+              const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
+              if (!dlg) return { ok: false, reason: 'no_dialog' };
+              const con = dlg.querySelector('.select-opts-con');
+              if (!con || /加载中/.test(con.innerText || '')) return { pending: true };
+              const items = [...con.querySelectorAll('li.select-opt-li, li, div, span, p')]
+                .filter((el) => el.children.length === 0 && (el.innerText || '').trim().length > 0);
+              if (items.length === 0) return { pending: true };
+              const item = items.find((el) => (el.innerText || '').trim() === ${JSON.stringify(colName)});
+              if (!item) return { ok: false, reason: 'not_found' };
+              item.click();
+              return { ok: true };
+            })()`, tabId));
+            if (!picked?.pending) break;
+            await pause(400);
+          }
+          if (picked?.ok) {
+            await pause(Math.min(interval, 400));
+            await callTransport(() => session.evaluate(`(() => {
+              const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
+              const okBtn = [...(dlg?.querySelectorAll('button.weui-desktop-btn_primary') || [])]
+                .find((b) => (b.innerText || '').trim() === '确认' && !b.disabled);
+              okBtn?.click();
+            })()`, tabId));
+            await pause(Math.min(interval, 500));
+            console.log(`  已添加合集：${colName}`);
+          } else {
+            await callTransport(() => session.evaluate(`(() => {
+              const dlg = [...document.querySelectorAll('.weui-desktop-dialog')].find((d) => d.getClientRects?.().length > 0 && /合集/.test(d.innerText || ''));
+              const cancel = [...(dlg?.querySelectorAll('button') || [])].find((b) => (b.innerText || '').trim() === '取消');
               cancel?.click();
-              return { ok: false, reason: 'not_found' };
-            }
-            item.click();
-            const okBtn = [...dlg.querySelectorAll('button.weui-desktop-btn_primary')]
-              .find((b) => (b.innerText || '').trim() === '确认' && !b.disabled);
-            okBtn?.click();
-            return { ok: true };
-          })()`, tabId));
-          if (picked?.ok) console.log(`  已添加合集：${colName}`);
-          else console.log(`  未找到合集「${colName}」，请先在后台创建`);
+            })()`, tabId));
+            console.log(`  未找到合集「${colName}」（${picked?.reason ?? 'unknown'}）`);
+          }
         }
       }
     }
@@ -1339,7 +1434,9 @@ export function createWechatClient({
         throw new CliError('微信公众号草稿回读校验失败，封面图未更新');
       }
       const snapshot = toSnapshot(restored, id);
-      if (!matchesExpected(snapshot, { title, digest, author, html, assetCount: assets.length })) {
+      // 开启赞赏后微信会自动把作者同步为赞赏账户名，回读校验不再强制要求作者等于默认值。
+      const expectedAuthor = rewardEnabled ? undefined : author;
+      if (!matchesExpected(snapshot, { title, digest, author: expectedAuthor, html, assetCount: assets.length })) {
         throw new CliError('微信公众号草稿回读校验失败，内容或封面与预期不一致');
       }
       tabId = readbackTab;

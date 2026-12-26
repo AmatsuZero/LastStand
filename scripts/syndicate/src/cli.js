@@ -677,6 +677,24 @@ async function withWechatClient(job) {
   }
 }
 
+function defaultWechatCollection(source) {
+  const s = String(source ?? '');
+  if (s.startsWith('content/posts/CocosTennis/')) return '3D 球场项目';
+  if (s.startsWith('content/posts/OnDeviceAIKit/')) return '端侧 AI SDK';
+  if (
+    s.startsWith('content/posts/KMM/')
+    || s.startsWith('content/posts/KMMAIReadPractice/')
+    || s.startsWith('content/posts/swift-on-android/')
+    || s.startsWith('content/posts/swift-android-subtitle-sdk/')
+    || /\/ugreen-notes\/.*kmp/i.test(s)
+  ) return 'KMP 与跨平台';
+  if (
+    s.startsWith('content/posts/PCHelper/')
+    || s.startsWith('content/posts/ElectronSwiftTRTCAddon/')
+  ) return 'PC 开播与音视频';
+  return '工程化与排障手记';
+}
+
 async function submitWechat(source, action, remoteId) {
   const item = await requireSelected(source, 'wechat');
   const hit = await requirePublishedPage(source);
@@ -711,9 +729,11 @@ async function submitWechat(source, action, remoteId) {
       coverFile: verified.coverFile,
       assets: verified.assets,
       original: isOriginal,
+      reward: isOriginal,
+      rewardAccount: item.entry.overrides?.reward_account ?? '',
       sourceUrl,
-      claimSource: item.entry.overrides?.claim_source ?? null,
-      collection: item.entry.overrides?.collection ?? '',
+      claimSource: item.entry.overrides?.claim_source ?? (preview.resolved_cover_provider === 'mflux' ? '1' : null),
+      collection: item.entry.overrides?.collection ?? defaultWechatCollection(source),
     };
     previewHash = verified.previewedOutputHash;
   }
