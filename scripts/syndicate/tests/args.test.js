@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   CliError, parseCommandArgs, overridesFromFlags, validateOverrides,
   BRIEF_MIN, BRIEF_MAX, SELECT_OVERRIDE_FLAGS,
+  WECHAT_SELECT_FLAGS, WECHAT_PREVIEW_FLAGS, WECHAT_DEFAULT_AUTHOR,
+  WECHAT_TITLE_MAX, WECHAT_DIGEST_MAX, WECHAT_COVER_PROVIDERS,
+  parseWechatAppMsgId, wechatOverridesFromFlags, validateWechatOverrides,
 } from '../src/args.js';
 import * as args from '../src/args.js';
 
@@ -146,5 +149,95 @@ test('parseCommandArgs：publish 接受 --update，且 --yes 与 --update 都可
   assert.deepEqual(
     parseCommandArgs('publish', ['content/posts/a/index.md', '--update']),
     { flags: ['--update'], positionals: ['content/posts/a/index.md'] },
+  );
+});
+
+test('wechat platform parses select, preview, draft, adopt and rejects yes/update on publish', () => {
+  assert.deepEqual(WECHAT_SELECT_FLAGS, ['--title', '--digest', '--author', '--cover', '--cover-bg', '--cover-prompt']);
+  assert.deepEqual(WECHAT_PREVIEW_FLAGS, ['--cover-provider', '--regen-cover']);
+  assert.equal(WECHAT_DEFAULT_AUTHOR, '主线程之外');
+  assert.equal(WECHAT_TITLE_MAX, 64);
+  assert.equal(WECHAT_DIGEST_MAX, 120);
+  assert.deepEqual(WECHAT_COVER_PROVIDERS, ['auto', 'mflux', 'gradient']);
+
+  const sel = parseCommandArgs('select', [
+    'content/a.md', '--platform', 'wechat',
+    '--title', 'T', '--digest', 'D', '--author', 'A',
+    '--cover', 'c.png', '--cover-bg', 'bg.png', '--cover-prompt', 'P',
+  ]);
+  assert.equal(sel.platform, 'wechat');
+  assert.deepEqual(sel.positionals, ['content/a.md']);
+  assert.deepEqual(sel.values, {
+    title: 'T',
+    digest: 'D',
+    author: 'A',
+    cover: 'c.png',
+    'cover-bg': 'bg.png',
+    'cover-prompt': 'P',
+  });
+
+  const prev = parseCommandArgs('preview', [
+    'content/a.md', '--platform', 'wechat', '--cover-provider', 'mflux', '--regen-cover',
+  ]);
+  assert.equal(prev.platform, 'wechat');
+  assert.deepEqual(prev.flags, ['--cover-provider', '--regen-cover']);
+  assert.deepEqual(prev.values, { 'cover-provider': 'mflux' });
+
+  assert.throws(
+    () => parseCommandArgs('preview', ['content/a.md', '--platform', 'wechat', '--cover-provider', 'none']),
+    (err) => err instanceof CliError && /auto/.test(err.message),
+  );
+  assert.throws(
+    () => parseCommandArgs('preview', ['content/a.md', '--cover-provider', 'gradient']),
+    CliError,
+  );
+
+  assert.deepEqual(
+    parseCommandArgs('draft', ['content/a.md', '--platform', 'wechat']),
+    { platform: 'wechat', flags: [], positionals: ['content/a.md'] },
+  );
+  assert.deepEqual(
+    parseCommandArgs('adopt', ['content/a.md', '10000123', '--platform', 'wechat']),
+    { platform: 'wechat', flags: [], positionals: ['content/a.md', '10000123'] },
+  );
+
+  assert.throws(
+    () => parseCommandArgs('publish', ['content/a.md', '--platform', 'wechat', '--yes']),
+    (err) => err instanceof CliError && /草稿箱/.test(err.message),
+  );
+  assert.throws(
+    () => parseCommandArgs('publish', ['content/a.md', '--platform', 'wechat', '--update']),
+    (err) => err instanceof CliError && /草稿箱/.test(err.message),
+  );
+  assert.throws(
+    () => parseCommandArgs('select', ['content/a.md', '--platform', 'wechat', '--brief', 'B']),
+    CliError,
+  );
+});
+
+test('wechat overrides validate code-point lengths and default author', () => {
+  assert.deepEqual(
+    validateWechatOverrides({ title: '测'.repeat(64), digest: '摘'.repeat(120) }),
+    [],
+  );
+  assert.deepEqual(
+    validateWechatOverrides({ title: '😀'.repeat(33) }),
+    [],
+  );
+  const badTitle = validateWechatOverrides({ title: '测'.repeat(65) });
+  assert.equal(badTitle.length, 1);
+  assert.match(badTitle[0], /64/);
+
+  const badDigest = validateWechatOverrides({ digest: '摘'.repeat(121) });
+  assert.equal(badDigest.length, 1);
+  assert.match(badDigest[0], /120/);
+
+  assert.deepEqual(wechatOverridesFromFlags({}), { author: '主线程之外' });
+  assert.equal(parseWechatAppMsgId('100001234'), '100001234');
+  assert.throws(() => parseWechatAppMsgId('0'), CliError);
+  assert.throws(() => parseWechatAppMsgId('abc'), CliError);
+  assert.throws(
+    () => parseWechatAppMsgId('https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=123&token=999'),
+    CliError,
   );
 });

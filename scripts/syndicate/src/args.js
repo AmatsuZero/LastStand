@@ -9,6 +9,15 @@ export class CliError extends Error {}
 // 在 publish --yes 的 draft create 处必然失败（导出模板只有正文，无 H1 可推断标题）。
 export const SELECT_OVERRIDE_FLAGS = ['--brief', '--title', '--category', '--tags', '--cover'];
 
+export const WECHAT_SELECT_FLAGS = ['--title', '--digest', '--author', '--cover', '--cover-bg', '--cover-prompt'];
+export const WECHAT_PREVIEW_FLAGS = ['--cover-provider', '--regen-cover'];
+export const WECHAT_DEFAULT_AUTHOR = '主线程之外';
+export const WECHAT_TITLE_MAX = 64;
+export const WECHAT_DIGEST_MAX = 120;
+export const WECHAT_COVER_PROVIDERS = ['auto', 'mflux', 'gradient'];
+
+const PLATFORMS = ['juejin', 'zhihu', 'wechat'];
+
 // 每个命令允许的标志。空数组表示该命令不接受任何标志。
 const ALLOWED_FLAGS = {
   select: SELECT_OVERRIDE_FLAGS,
@@ -19,7 +28,7 @@ const ALLOWED_FLAGS = {
   adopt: [],
 };
 
-// 需要取值的标志（与布尔标志区分）。只有 select 的 overrides 标志取值。
+// 需要取值的标志（与布尔标志区分）。
 const VALUE_FLAGS = {
   select: SELECT_OVERRIDE_FLAGS,
   preview: [],
@@ -27,31 +36,77 @@ const VALUE_FLAGS = {
   status: [],
 };
 
+const ALL_VALUE_FLAGS = {
+  select: [...new Set([...SELECT_OVERRIDE_FLAGS, ...WECHAT_SELECT_FLAGS])],
+  preview: ['--cover-provider'],
+};
+
+function allowedFlagsFor(cmd, platform) {
+  if (platform === 'wechat') {
+    if (cmd === 'select') return WECHAT_SELECT_FLAGS;
+    if (cmd === 'preview') return WECHAT_PREVIEW_FLAGS;
+    if (cmd === 'publish') return [];
+  }
+  if (platform === 'zhihu' && cmd === 'select') {
+    return ['--title'];
+  }
+  return ALLOWED_FLAGS[cmd] ?? [];
+}
+
+function valueFlagsFor(cmd, platform) {
+  if (platform === 'wechat') {
+    if (cmd === 'select') return WECHAT_SELECT_FLAGS;
+    if (cmd === 'preview') return ['--cover-provider'];
+  }
+  if (platform === 'zhihu' && cmd === 'select') {
+    return ['--title'];
+  }
+  return VALUE_FLAGS[cmd] ?? [];
+}
+
 /**
  * 解析命令参数：先拒绝未知标志，再返回位置参数、标志与取值。
  * 未知标志一律抛错；取值缺失（或取到下个标志）也抛错，避免静默吞掉。
  * 对没有取值标志的命令，返回对象仍只有 { flags, positionals }，保持既有调用形状。
- * @returns {{ flags: string[], positionals: string[], values?: Record<string,string> }}
+ * @returns {{ flags: string[], positionals: string[], values?: Record<string,string>, platform?: string }}
  */
 export function parseCommandArgs(cmd, args = []) {
-  const allowed = ALLOWED_FLAGS[cmd] ?? [];
-  const valueFlags = VALUE_FLAGS[cmd] ?? [];
-  const flags = [];
-  const values = {};
-  const positionals = [];
   let platform;
+  const remaining = [];
+  const allValueFlags = ALL_VALUE_FLAGS[cmd] ?? [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--platform' && Object.hasOwn(ALLOWED_FLAGS, cmd)) {
       if (platform) throw new CliError('重复指定 --platform');
       platform = args[++i];
-      if (platform !== 'juejin' && platform !== 'zhihu') {
-        throw new CliError('平台必须是 juejin 或 zhihu');
+      if (!PLATFORMS.includes(platform)) {
+        throw new CliError('平台必须是 juejin、zhihu 或 wechat');
       }
       continue;
     }
+    remaining.push(a);
+    if (allValueFlags.includes(a) && i + 1 < args.length && typeof args[i + 1] === 'string' && !args[i + 1].startsWith('--')) {
+      remaining.push(args[++i]);
+    }
+  }
+
+  const effectivePlatform = platform ?? 'juejin';
+  const allowed = allowedFlagsFor(cmd, effectivePlatform);
+  const valueFlags = valueFlagsFor(cmd, effectivePlatform);
+  const flags = [];
+  const values = {};
+  const positionals = [];
+
+  for (let i = 0; i < remaining.length; i++) {
+    const a = remaining[i];
     if (typeof a === 'string' && a.startsWith('--')) {
+      if (effectivePlatform === 'wechat' && cmd === 'publish' && (a === '--yes' || a === '--update')) {
+        throw new CliError(`微信公众号 v1 仅支持推送到草稿箱，不支持 ${a}（请改用 draft）`);
+      }
       if (!allowed.includes(a)) {
+        if (effectivePlatform === 'zhihu' && cmd === 'select') {
+          throw new CliError(`知乎 select 不接受 ${a}`);
+        }
         const hint = allowed.length
           ? `有效标志: ${allowed.join(', ')}`
           : '该命令不接受标志';
@@ -59,7 +114,7 @@ export function parseCommandArgs(cmd, args = []) {
       }
       flags.push(a);
       if (valueFlags.includes(a)) {
-        const value = args[i + 1];
+        const value = remaining[i + 1];
         if (typeof value !== 'string' || value.startsWith('--')) {
           throw new CliError(`${cmd} 标志 ${a} 缺少取值`);
         }
@@ -70,12 +125,15 @@ export function parseCommandArgs(cmd, args = []) {
       positionals.push(a);
     }
   }
-  if ((cmd === 'draft' || cmd === 'adopt') && platform !== 'zhihu') {
-    throw new CliError(`${cmd} 用于知乎，请指定 --platform zhihu`);
+
+  if ((cmd === 'draft' || cmd === 'adopt') && platform !== 'zhihu' && platform !== 'wechat') {
+    throw new CliError(`${cmd} 用于知乎或微信公众号，请指定 --platform zhihu 或 --platform wechat`);
   }
-  if (platform === 'zhihu' && cmd === 'select') {
-    for (const flag of flags) {
-      if (flag !== '--title') throw new CliError(`知乎 select 不接受 ${flag}`);
+  if (effectivePlatform === 'wechat' && cmd === 'preview' && values['cover-provider'] !== undefined) {
+    if (!WECHAT_COVER_PROVIDERS.includes(values['cover-provider'])) {
+      throw new CliError(
+        `--cover-provider 必须是 ${WECHAT_COVER_PROVIDERS.join(' | ')}，收到: ${values['cover-provider']}`,
+      );
     }
   }
   const limit = cmd === 'status' ? 0 : cmd === 'adopt' ? 2 : 1;
@@ -136,6 +194,60 @@ export function validateOverrides(entry) {
   }
   if (!Array.isArray(o.tags) || !o.tags.length || o.tags.some((t) => typeof t !== 'string' || !t.trim())) {
     issues.push('overrides.tags 至少一项有效标签（首次真发必填）');
+  }
+  return issues;
+}
+
+/** 校验公众号草稿 appmsgid：仅接受 1–25 位非零开头的纯数字，绝不接受含 token= 的 URL。 */
+export function parseWechatAppMsgId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!/^[1-9]\d{0,24}$/.test(id)) {
+    throw new CliError(`无效的微信公众号草稿 ID: ${value}（需为 1–25 位非零开头纯数字）`);
+  }
+  return id;
+}
+
+/** 把微信 select 的标志取值规范化为 entry.overrides，缺省 author 默认「主线程之外」。 */
+export function wechatOverridesFromFlags(values = {}) {
+  const overrides = {};
+  if (typeof values.title === 'string' && values.title.trim()) overrides.title = values.title.trim();
+  if (typeof values.digest === 'string' && values.digest.trim()) overrides.digest = values.digest.trim();
+  overrides.author = typeof values.author === 'string' && values.author.trim()
+    ? values.author.trim()
+    : WECHAT_DEFAULT_AUTHOR;
+  if (typeof values.cover === 'string' && values.cover.trim()) overrides.cover = values.cover.trim();
+  if (typeof values['cover-bg'] === 'string' && values['cover-bg'].trim()) overrides.cover_bg = values['cover-bg'].trim();
+  if (typeof values['cover-prompt'] === 'string' && values['cover-prompt'].trim()) {
+    overrides.cover_prompt = values['cover-prompt'].trim();
+  }
+  return overrides;
+}
+
+/** 按 Unicode 码点校验微信标题（<= 64）与摘要（<= 120），绝不做静默截断。 */
+export function validateWechatOverrides(overrides = {}) {
+  const issues = [];
+  if (overrides.title !== undefined) {
+    if (typeof overrides.title !== 'string' || !overrides.title.trim()) {
+      issues.push('overrides.title 不能为空');
+    } else {
+      const len = [...overrides.title].length;
+      if (len > WECHAT_TITLE_MAX) {
+        issues.push(`overrides.title 长度 ${len} 字，不能超过 ${WECHAT_TITLE_MAX} 字`);
+      }
+    }
+  }
+  if (overrides.digest !== undefined) {
+    if (typeof overrides.digest !== 'string') {
+      issues.push('overrides.digest 须为字符串');
+    } else {
+      const len = [...overrides.digest].length;
+      if (len > WECHAT_DIGEST_MAX) {
+        issues.push(`overrides.digest 长度 ${len} 字，不能超过 ${WECHAT_DIGEST_MAX} 字`);
+      }
+    }
+  }
+  if (overrides.author !== undefined && (typeof overrides.author !== 'string' || !overrides.author.trim())) {
+    issues.push('overrides.author 不能为空');
   }
   return issues;
 }

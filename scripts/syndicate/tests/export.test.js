@@ -33,6 +33,15 @@ test('导出模板使用 RenderShortcodes 而非 Content', () => {
   assert.doesNotMatch(tpl, /\.Content/);
 });
 
+test('导出模板包含 description、tags、categories 且仍使用 RenderShortcodes', () => {
+  const tpl = readFileSync(new URL('../src/export-template.json', import.meta.url), 'utf8');
+  assert.match(tpl, /description/);
+  assert.match(tpl, /tags/);
+  assert.match(tpl, /categories/);
+  assert.match(tpl, /RenderShortcodes/);
+  assert.doesNotMatch(tpl, /\.Content/);
+});
+
 test('exportArticles 真实路径：复用统一命令 spec、传入 cwd、成功后清理临时布局', async (t) => {
   const { root, out, layout } = await makeFixture(t);
   const payload = [{ path: '/p', permalink: 'https://x/p', title: 'T', rendered: '<p>R</p>' }];
