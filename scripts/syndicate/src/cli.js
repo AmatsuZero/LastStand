@@ -668,8 +668,9 @@ async function resolveZhihuSettings(source, hit) {
     if (matched) {
       const wechatPreview = await readPreview('wechat', matched.id);
       if (wechatPreview?.cover_file) {
-        await stat(wechatPreview.cover_file);
-        coverFile = wechatPreview.cover_file;
+        const resolvedCover = path.resolve(previewDir('wechat', matched.id), wechatPreview.cover_file);
+        await stat(resolvedCover);
+        coverFile = resolvedCover;
         aiDeclaration = wechatPreview.resolved_cover_provider === 'mflux';
       }
     }
