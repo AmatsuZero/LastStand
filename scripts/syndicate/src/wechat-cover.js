@@ -41,6 +41,18 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
 const THEME_RULES = [
   {
+    pattern: /球场|网球|tennis/i,
+    visual: 'stylized isometric 3D tennis court diorama floating in dark matte slate space, crisp glowing white court lines, sleek miniature net, translucent emerald and cobalt surface, soft volumetric rim lighting',
+  },
+  {
+    pattern: /3d|cocos|unity|unreal|metal|opengl|shader|mesh|游戏引擎/i,
+    visual: 'stylized isometric 3D architectural geometry floating in dark matte slate space, subtle luminous wireframe grid lines, soft emerald and sky blue volumetric rim lighting',
+  },
+  {
+    pattern: /electron|obs|trtc|rtmp|webrtc|stream|broadcast|直播|推流|开播|音视频|连麦|弹幕/i,
+    visual: 'minimalist modern broadcast control studio atmosphere, sleek dark translucent glass monitor planes, glowing audio wave arcs, sapphire and warm cyan rim lighting',
+  },
+  {
     pattern: /ios|swift|xcode|apple|objective-c|cocoapods|spm|swiftui|uikit|内存|崩溃|app store/i,
     visual: 'sleek frosted glass mobile architecture planes, precision titanium curves, soft cobalt and ice blue rim lighting',
   },
@@ -110,7 +122,7 @@ export function buildCoverPrompt({ title = '', digest = '', tags = [], categorie
   for (const rule of THEME_RULES) {
     if (rule.pattern.test(corpus)) {
       matchedVisuals.push(rule.visual);
-      if (matchedVisuals.length >= 2) break;
+      break;
     }
   }
 
@@ -275,8 +287,8 @@ export function buildCoverOverlayHtml({
   .scrim {
     position: absolute;
     inset: 0;
-    background: linear-gradient(95deg, rgba(7, 11, 23, 0.88) 0%, rgba(11, 17, 32, 0.72) 56%, rgba(11, 17, 32, 0.34) 100%),
-                linear-gradient(180deg, rgba(7, 11, 23, 0.16) 0%, rgba(7, 11, 23, 0.42) 100%);
+    background: linear-gradient(95deg, rgba(7, 11, 23, 0.84) 0%, rgba(11, 17, 32, 0.56) 52%, rgba(11, 17, 32, 0.18) 100%),
+                linear-gradient(180deg, rgba(7, 11, 23, 0.10) 0%, rgba(7, 11, 23, 0.32) 100%);
   }
   .accent-bar {
     position: absolute;
@@ -539,7 +551,7 @@ export async function generateWechatCover({
 
   // 4. mflux 生成背景（auto 或 mflux），带 SHA-256 缓存。
   const model = process.env.SYNDICATE_MFLUX_MODEL || MFLUX_MODEL;
-  const quantize = process.env.SYNDICATE_MFLUX_QUANTIZE || '8';
+  const quantize = process.env.SYNDICATE_MFLUX_QUANTIZE || '4';
   const bgFile = path.join(outDir, BG_FILENAME);
   const metaFile = path.join(outDir, BG_META_FILENAME);
   const cacheKey = sha256(`${prompt}${model}${MFLUX_BG_WIDTH}${MFLUX_BG_HEIGHT}${seed}${quantize}${COVER_RENDER_VERSION}`);

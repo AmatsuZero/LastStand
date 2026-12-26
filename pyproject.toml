@@ -19,6 +19,7 @@ hunyuan3d-research = [
 ]
 wechat-cover = [
     "mflux>=0.13.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "socksio>=1.0.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
 [tool.uv]

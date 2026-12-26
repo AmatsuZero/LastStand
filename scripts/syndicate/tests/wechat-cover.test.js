@@ -310,14 +310,14 @@ test('priority 3: mflux invokes uv-run.sh with expected args, caches metadata, a
         '--height', '448',
         '--steps', '8',
         '--seed', String(expectedSeed),
-        '--quantize', '8',
+        '--quantize', '4',
         '--output', path.join(outDir, 'cover-bg.tmp.png'),
       ]);
       assert.ok(capturedHtml.includes(`data:image/png;base64,${FAKE_BG_PNG.toString('base64')}`));
 
       const meta = JSON.parse(await readFile(path.join(outDir, 'cover-bg.json'), 'utf8'));
       const expectedKey = createHash('sha256')
-        .update(`${expectedPrompt}z-image-turbo1056448${expectedSeed}8${COVER_RENDER_VERSION}`)
+        .update(`${expectedPrompt}z-image-turbo1056448${expectedSeed}4${COVER_RENDER_VERSION}`)
         .digest('hex');
       assert.deepEqual(meta, { key: expectedKey, file: 'cover-bg.png' });
 
