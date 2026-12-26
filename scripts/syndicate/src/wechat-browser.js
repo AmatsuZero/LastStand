@@ -35,6 +35,7 @@ const BLOCK_CODES = new Set(['WECHAT_RATE_LIMIT', 'WECHAT_SECURITY_CHECK']);
 const RATE_LIMIT_RE = /\b429\b|操作(?:过于|太)?频繁|请求(?:过于|太)?频繁|保存(?:过于|太)?频繁|频率(?:过高|限制)|系统繁忙|rate limit/i;
 const SECURITY_CHECK_RE = /安全验证|验证码|身份验证|请完成验证|滑动验证|扫码验证|环境异常|账号.{0,12}(?:异常|受限|封禁)|风险提示|captcha/i;
 const MISSING_DRAFT_RE = /该草稿不存在|内容已删除|参数错误|文章不存在|找不到该内容|draft not found/i;
+const SAVED_CONFIRM_RE = /已保存|保存成功|草稿已保存/;
 const ASSET_MARKER_RE = /SYNDICATE_ASSET_\d+/g;
 const LOGIN_PATHS = new Set(['/', '/cgi-bin/loginpage']);
 
@@ -388,6 +389,7 @@ function buildReadPageExpr() {
     && ${MISSING_DRAFT_RE.toString()}.test(document.title + '\\n' + bodySnippet);
   const saveBtn = document.querySelector(S.saveButton);
   const saving = Boolean(saveBtn && /保存中|提交中/.test((saveBtn.innerText || '').trim()));
+  const saveConfirmed = notices.some((t) => ${SAVED_CONFIRM_RE.toString()}.test(t));
   const saved = !saving && !notices.some((t) => /保存失败/.test(t));
   const drafts = isDraftList
     ? [...document.querySelectorAll(S.draftItem)].map((item) => {
@@ -415,6 +417,7 @@ function buildReadPageExpr() {
     hasCover,
     saved,
     saving,
+    saveConfirmed,
     visible: document.visibilityState === 'visible',
     title: titleEl ? String(titleEl.value ?? '') : '',
     author: authorEl ? String(authorEl.value ?? '') : '',
@@ -737,13 +740,14 @@ export function createWechatClient({
     }
 
     if (assets.length > 0) {
-      await waitFor(
+      let latestPage = await waitFor(
         (page) => page.isEditor && Number(page.shape?.markers ?? 0) >= assets.length,
         '微信公众号正文粘贴后未检测到全部图片占位符',
       );
 
       let uploaded = 0;
       for (const asset of assets) {
+        const beforeCount = (latestPage?.shape?.images ?? []).filter(isLoadedWechatImage).length;
         const selected = await session.evaluate(buildSelectMarkerExpr(asset.marker), tabId);
         if (!selected) {
           throw new CliError(`未能选中微信公众号图片占位符 ${asset.marker}`);
@@ -768,12 +772,13 @@ export function createWechatClient({
         }
 
         const expectedUploaded = uploaded + 1;
+        const expectedCount = beforeCount + 1;
         const expectedRemaining = assets.length - expectedUploaded;
-        await waitFor(
+        latestPage = await waitFor(
           (page) => {
             const imgs = page.shape?.images ?? [];
             const okCount = imgs.filter(isLoadedWechatImage).length;
-            return okCount >= expectedUploaded && Number(page.shape?.markers ?? 0) <= expectedRemaining;
+            return okCount >= expectedCount && Number(page.shape?.markers ?? 0) <= expectedRemaining;
           },
           `微信公众号图片 ${asset.marker} 上传未完成`,
         );
@@ -786,8 +791,23 @@ export function createWechatClient({
       throw new CliError('微信公众号保存按钮未就绪');
     }
 
+    if (interval > 0) await pause(interval);
+    let sawSaving = false;
+    let pollsAfterSave = 0;
     await waitFor(
-      (page) => page.isEditor && page.saved === true && !page.saving,
+      (page) => {
+        pollsAfterSave += 1;
+        if (!page.isEditor) return false;
+        const confirmed = page.saveConfirmed === true
+          || (Array.isArray(page.notices) && page.notices.some((t) => SAVED_CONFIRM_RE.test(String(t ?? ''))));
+        if (page.saving) {
+          sawSaving = true;
+          return false;
+        }
+        if (confirmed && page.saved === true) return true;
+        if (sawSaving && page.saved === true) return true;
+        return pollsAfterSave >= 2 && page.saved === true;
+      },
       '微信公众号草稿尚未完成保存',
     );
 

@@ -654,3 +654,139 @@ test('inspectDraft returns null when draft is missing or deleted', async () => {
   assert.equal(await client.inspectDraft(APPMSGID), null);
   await assert.rejects(() => client.inspectDraft(`https://mp.weixin.qq.com/?token=${TOKEN}`), CliError);
 });
+
+test('writeDraft does not race async saving transition when first poll after save reports !saving', async () => {
+  const html = '<section><h2>小节标题</h2><p>正文内容 429 与验证码说明</p><table><tr><th>列A</th></tr><tr><td>值1</td></tr></table><pre><code>const x = 1;</code></pre></section>';
+  const shapeNoImg = { ...BASE_SHAPE, images: [] };
+  const initialEditor = makePage({ hasCover: true, saved: true, saving: false, shape: shapeNoImg });
+  const poll1NotSavingYet = makePage({ hasCover: true, saved: true, saving: false, saveConfirmed: false, shape: shapeNoImg });
+  const poll2AsyncSaving = makePage({ hasCover: true, saved: false, saving: true, saveConfirmed: false, shape: shapeNoImg });
+  const poll3SaveDone = makePage({ hasCover: true, saved: true, saving: false, saveConfirmed: false, shape: shapeNoImg });
+  const readback = makePage({ hasCover: true, saved: true, saving: false, shape: shapeNoImg });
+
+  const pages = [
+    initialEditor,     // 1: ensureLogin
+    initialEditor,     // 2: wait editor ready
+    poll1NotSavingYet, // 3: save poll 1 (must NOT complete here)
+    poll2AsyncSaving,  // 4: save poll 2 (flips saving=true asynchronously)
+    poll3SaveDone,     // 5: save poll 3 (saving transitioned true -> false)
+    readback,          // 6: reopen edit tab readback
+  ];
+
+  let readsBeforeReopen = null;
+  const session = fakeSession({
+    pages,
+    onOpenTab: (url) => {
+      if (url.includes(`appmsgid=${APPMSGID}`)) {
+        readsBeforeReopen = session.pageReads;
+      }
+    },
+  });
+  const client = createWechatClient({ session, timeout: 500, interval: 0 });
+
+  const snapshot = await client.writeDraft(APPMSGID, {
+    title: '微信文章标题',
+    digest: '文章摘要内容',
+    author: '主线程之外',
+    html,
+    assets: [],
+  });
+
+  assert.equal(snapshot.id, APPMSGID);
+  assert.equal(readsBeforeReopen, 5, 'expected writeDraft to wait past poll 1 and poll 2 (saving=true) before reopening readback tab');
+  assert.equal(session.pageReads, 6);
+});
+
+test('writeDraft waits for pre-existing mmbiz.qpic.cn count + 1 when pasted asset starts as blob:', async () => {
+  await withTempFiles(async ({ assetFile }) => {
+    const existingImg = {
+      url: 'https://mmbiz.qpic.cn/mmbiz_png/existing001/640?wx_fmt=png',
+      loaded: true,
+      width: 600,
+      height: 400,
+    };
+    const blobImg = {
+      url: 'blob:https://mp.weixin.qq.com/pending-upload-1',
+      loaded: true,
+      width: 800,
+      height: 600,
+    };
+    const secondImg = {
+      url: 'https://mmbiz.qpic.cn/mmbiz_png/uploaded002/640?wx_fmt=png',
+      loaded: true,
+      width: 800,
+      height: 600,
+    };
+
+    const htmlWithExisting = '<section><h2>小节标题</h2><p>正文内容 429 与验证码说明</p>'
+      + '<table><tr><th>列A</th></tr><tr><td>值1</td></tr></table>'
+      + '<pre><code>const x = 1;</code></pre>'
+      + `<img src="${existingImg.url}" /><p>SYNDICATE_ASSET_1</p></section>`;
+
+    const initialEditor = makePage({
+      hasCover: true,
+      shape: { text: '', markers: 0, links: [], headings: [], tables: [], code: [], images: [] },
+    });
+    const afterPaste = makePage({
+      hasCover: true,
+      shape: { ...BASE_SHAPE, markers: 1, images: [existingImg] },
+    });
+    const whileBlobUploading = makePage({
+      hasCover: true,
+      shape: { ...BASE_SHAPE, markers: 0, images: [existingImg, blobImg] },
+    });
+    const afterSecondUploaded = makePage({
+      hasCover: true,
+      saved: true,
+      saving: false,
+      saveConfirmed: true,
+      shape: { ...BASE_SHAPE, markers: 0, images: [existingImg, secondImg] },
+    });
+    const readback = makePage({
+      hasCover: true,
+      saved: true,
+      saving: false,
+      shape: { ...BASE_SHAPE, markers: 0, images: [existingImg, secondImg] },
+    });
+
+    const pages = [
+      initialEditor,       // 1: ensureLogin
+      initialEditor,       // 2: wait editor ready
+      afterPaste,          // 3: markers ready (beforeCount = 1)
+      whileBlobUploading,  // 4: asset poll 1 (blob: only, okCount=1 < 2 -> keep waiting)
+      afterSecondUploaded, // 5: asset poll 2 (okCount=2 >= 2 -> complete)
+      afterSecondUploaded, // 6: save confirmed
+      readback,            // 7: readback tab
+    ];
+
+    let readsBeforeSaveClick = null;
+    const session = fakeSession({
+      pages,
+      onEvaluate: (expression, _id, ctx) => {
+        if (expression.includes('btn.click()')) {
+          readsBeforeSaveClick = ctx.pageReads;
+        }
+        return undefined;
+      },
+    });
+    const client = createWechatClient({ session, timeout: 500, interval: 0 });
+
+    const snapshot = await client.writeDraft(APPMSGID, {
+      title: '微信文章标题',
+      digest: '文章摘要内容',
+      author: '主线程之外',
+      html: htmlWithExisting,
+      assets: [
+        {
+          marker: 'SYNDICATE_ASSET_1',
+          filePath: assetFile,
+          filename: 'diagram.png',
+          mime: 'image/png',
+        },
+      ],
+    });
+
+    assert.equal(readsBeforeSaveClick, 5, 'expected writeDraft to wait past blob: placeholder until 2nd mmbiz.qpic.cn image loaded');
+    assert.equal(snapshot.shape.images.length, 2);
+  });
+});
