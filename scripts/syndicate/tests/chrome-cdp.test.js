@@ -539,6 +539,51 @@ test('createChromeSession removes stale DevToolsActivePort on non-OK /json/versi
   assert.equal(child.kills.length, 1);
 });
 
+test('probeVersion passes an AbortSignal timeout and recovers as stale when fetchImpl aborts', async (t) => {
+  const profileDir = await makeTempDir();
+  t.after(() => rm(profileDir, { recursive: true, force: true }));
+  const portFile = path.join(profileDir, 'DevToolsActivePort');
+  await writeFile(portFile, '9557\n/devtools/browser/hanging\n', 'utf8');
+
+  const child = createFakeChildProcess();
+  const seenSignals = [];
+  let staleRemoved = false;
+  const FakeWS = createFakeWebSocketClass(() => ({}));
+
+  const session = await createChromeSession({
+    profileDir,
+    chromePath: '/mock/chrome',
+    timeout: 15_000,
+    spawnProcess() {
+      staleRemoved = !existsSync(portFile);
+      setTimeout(() => {
+        writeFile(portFile, '9668\n/devtools/browser/fresh3\n', 'utf8');
+      }, 15);
+      return child;
+    },
+    async fetchImpl(url, opts) {
+      seenSignals.push({ url, signal: opts?.signal });
+      if (url === 'http://127.0.0.1:9557/json/version') {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      }
+      return {
+        ok: true,
+        async json() { return { webSocketDebuggerUrl: 'ws://127.0.0.1:9668/devtools/browser/fresh3' }; },
+      };
+    },
+    WebSocketImpl: FakeWS,
+  });
+
+  assert.ok(seenSignals.length >= 2);
+  for (const entry of seenSignals) {
+    assert.ok(entry.signal instanceof AbortSignal, `expected AbortSignal for ${entry.url}`);
+  }
+  assert.equal(staleRemoved, true);
+  assert.equal(session.disconnectOnly, false);
+  await session.close();
+  assert.equal(child.kills.length, 1);
+});
+
 test('close rejects pending CDP commands without hanging', async (t) => {
   const profileDir = await makeTempDir();
   t.after(() => rm(profileDir, { recursive: true, force: true }));

@@ -569,7 +569,7 @@ export async function generateWechatCover({
         '--quantize', quantize,
         '--output', tmpBgFile,
       ];
-      await run(uvRunPath, args, { cwd: root });
+      await run(uvRunPath, args, { cwd: root, maxBuffer: 16 * 1024 * 1024 });
       const generated = await readFile(tmpBgFile);
       if (generated.length === 0) {
         throw new Error(`mflux 输出的封面背景为空：${tmpBgFile}`);

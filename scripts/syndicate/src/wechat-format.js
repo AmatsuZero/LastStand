@@ -168,6 +168,32 @@ function findFirstLinkNode(node) {
   return null;
 }
 
+function stripTrailingUrlPunctuation(rawUrl) {
+  let url = rawUrl;
+  while (url) {
+    if (/[.,;:!?，。；：！？、）\]]$/.test(url)) {
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (url.endsWith(')')) {
+      const opens = (url.match(/\(/g) ?? []).length;
+      const closes = (url.match(/\)/g) ?? []).length;
+      if (closes > opens) {
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+  return url;
+}
+
+function extractBareUrl(text) {
+  const match = text.match(/https?:\/\/[^\s>"']+/);
+  if (!match) return null;
+  return stripTrailingUrlPunctuation(match[0]) || null;
+}
+
 function registerReference(rawUrl, rawLabel, context) {
   const href = publicUrl(rawUrl, context.permalink);
   const existing = context.refByUrl.get(href);
@@ -472,14 +498,17 @@ async function renderNode(node, context) {
       if (linkNode) {
         const linkText = nodePlainText(linkNode).trim();
         const defText = nodePlainText(definition).trim();
+        const targetUrl = linkText === linkNode.url
+          ? (stripTrailingUrlPunctuation(linkNode.url) || linkNode.url)
+          : linkNode.url;
         const label = defText && defText !== linkText && defText !== linkNode.url ? defText : linkText;
-        const refIndex = registerReference(linkNode.url, label, context);
+        const refIndex = registerReference(targetUrl, label, context);
         return renderSup(refIndex);
       }
       const rawText = nodePlainText(definition).trim();
-      const urlMatch = rawText.match(/https?:\/\/[^\s)>"']+/);
-      if (urlMatch) {
-        const refIndex = registerReference(urlMatch[0], rawText, context);
+      const bareUrl = extractBareUrl(rawText);
+      if (bareUrl) {
+        const refIndex = registerReference(bareUrl, rawText, context);
         return renderSup(refIndex);
       }
       const refIndex = registerTextOnlyFootnote(node.identifier, rawText || node.label || node.identifier, context);

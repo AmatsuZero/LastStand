@@ -15,9 +15,9 @@ export const SELECTORS = {
   title: '#title, input[name="title"], textarea[name="title"], input[placeholder*="请在这里输入标题"], textarea[placeholder*="请在这里输入标题"]',
   author: '#author, input[name="author"], input[placeholder*="请输入作者"]',
   digest: '#js_description, textarea[name="digest"], textarea[placeholder*="选填"]',
-  coverInput: 'input[type="file"][accept*="image"], .js_cover_btn_area input[type="file"], #js_cover_area input[type="file"]',
+  coverInput: '.js_cover_btn_area input[type="file"], #js_cover_area input[type="file"]',
   coverPreview: '.js_cover_preview_new img, .appmsg_cover_preview img, #js_cover_preview img, .js_cover_preview[style*="background-image"], .appmsg_cover_preview[style*="background-image"]',
-  imageInput: '#js_editor input[type="file"][accept*="image"], .edui-for-insertimage input[type="file"], input[type="file"][name="file"]',
+  imageInput: '#js_editor input[type="file"][accept*="image"], .edui-for-insertimage input[type="file"]',
   saveButton: '#js_submit button, #js_submit, button.js_submit',
   draftItem: '.weui-desktop-card__inner, .appmsg_item, .js_draft_item',
   draftLink: 'a[href*="appmsgid="]',
@@ -490,16 +490,22 @@ function buildSelectMarkerExpr(marker) {
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
-    const idx = (node.textContent || '').indexOf(marker);
-    if (idx >= 0) {
-      editor.focus();
-      const range = document.createRange();
-      range.setStart(node, idx);
-      range.setEnd(node, idx + marker.length);
-      const sel = getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return sel.toString() === marker;
+    const text = node.textContent || '';
+    let from = 0;
+    let idx;
+    while ((idx = text.indexOf(marker, from)) >= 0) {
+      const next = text[idx + marker.length] || '';
+      if (!/^\\d$/.test(next)) {
+        editor.focus();
+        const range = document.createRange();
+        range.setStart(node, idx);
+        range.setEnd(node, idx + marker.length);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return sel.toString() === marker;
+      }
+      from = idx + marker.length;
     }
   }
   return false;
@@ -584,9 +590,19 @@ export function createWechatClient({
   let tabId = null;
   const readPageExpr = buildReadPageExpr();
 
+  async function callTransport(fn) {
+    try {
+      return await fn();
+    } catch (err) {
+      const wrapped = new CliError(redactToken(err?.message ?? String(err)));
+      if (err?.code) wrapped.code = err.code;
+      throw wrapped;
+    }
+  }
+
   async function ensureTab(initialUrl = `${WECHAT_ORIGIN}/`) {
     if (!tabId) {
-      tabId = await session.openTab(initialUrl);
+      tabId = await callTransport(() => session.openTab(initialUrl));
     } else {
       await session.selectTab(tabId);
     }
@@ -594,7 +610,7 @@ export function createWechatClient({
   }
 
   async function readPage(targetTabId = tabId) {
-    const raw = await session.evaluate(readPageExpr, targetTabId);
+    const raw = await callTransport(() => session.evaluate(readPageExpr, targetTabId));
     if (!raw || typeof raw !== 'object') return null;
     assertNoBlock(raw);
     const token = extractToken(raw.href);
@@ -639,7 +655,7 @@ export function createWechatClient({
 
   async function listDrafts() {
     const token = await ensureLogin();
-    await session.navigate(buildDraftListUrl(token), tabId);
+    await callTransport(() => session.navigate(buildDraftListUrl(token), tabId));
     const page = await waitFor(
       (p) => p.isDraftList,
       '微信公众号草稿箱页面未就绪',
@@ -664,12 +680,12 @@ export function createWechatClient({
     let token;
     try {
       token = await ensureLogin();
-      await session.navigate(buildEditUrl(token), tabId);
+      await callTransport(() => session.navigate(buildEditUrl(token), tabId));
       await waitFor(
         (page) => page.isEditor && !page.appmsgid,
         '微信公众号新建编辑页未就绪',
       );
-      const filled = await session.evaluate(buildFillMetadataExpr({ title }), tabId);
+      const filled = await callTransport(() => session.evaluate(buildFillMetadataExpr({ title }), tabId));
       if (!filled) {
         throw new CliError('未能填写微信公众号草稿标题');
       }
@@ -685,7 +701,7 @@ export function createWechatClient({
       throw wrapped;
     }
 
-    const clicked = await session.evaluate(buildClickSaveExpr(), tabId);
+    const clicked = await callTransport(() => session.evaluate(buildClickSaveExpr(), tabId));
     if (!clicked) {
       const err = new CliError('微信公众号保存按钮未就绪');
       err.code = 'WECHAT_BEFORE_CREATE';
@@ -712,7 +728,7 @@ export function createWechatClient({
 
     const token = await ensureLogin();
     const editUrl = buildEditUrl(token, id);
-    await session.navigate(editUrl, tabId);
+    await callTransport(() => session.navigate(editUrl, tabId));
     await waitFor(
       (page) => page.isEditor && page.appmsgid === id,
       `微信公众号编辑页未就绪（appmsgid=${id}）`,
@@ -726,15 +742,15 @@ export function createWechatClient({
       );
     }
 
-    const metadataOk = await session.evaluate(
+    const metadataOk = await callTransport(() => session.evaluate(
       buildFillMetadataExpr({ title, author, digest }),
       tabId,
-    );
+    ));
     if (!metadataOk) {
       throw new CliError('未能填写微信公众号标题/作者/摘要');
     }
 
-    const pasted = await session.evaluate(buildPasteHtmlExpr(html), tabId);
+    const pasted = await callTransport(() => session.evaluate(buildPasteHtmlExpr(html), tabId));
     if (!pasted) {
       throw new CliError('微信公众号编辑器未接收正文粘贴');
     }
@@ -748,7 +764,7 @@ export function createWechatClient({
       let uploaded = 0;
       for (const asset of assets) {
         const beforeCount = (latestPage?.shape?.images ?? []).filter(isLoadedWechatImage).length;
-        const selected = await session.evaluate(buildSelectMarkerExpr(asset.marker), tabId);
+        const selected = await callTransport(() => session.evaluate(buildSelectMarkerExpr(asset.marker), tabId));
         if (!selected) {
           throw new CliError(`未能选中微信公众号图片占位符 ${asset.marker}`);
         }
@@ -759,10 +775,10 @@ export function createWechatClient({
         const filename = asset.filename || `${asset.marker}.png`;
         const mime = asset.mime || 'image/png';
 
-        const imgPasted = await session.evaluate(
+        const imgPasted = await callTransport(() => session.evaluate(
           buildPasteImageExpr({ marker: asset.marker, filename, mime, base64 }),
           tabId,
-        );
+        ));
         if (!imgPasted) {
           if (asset.filePath && typeof session.setFileInputFiles === 'function') {
             await session.setFileInputFiles(SELECTORS.imageInput, [asset.filePath], tabId);
@@ -786,7 +802,7 @@ export function createWechatClient({
       }
     }
 
-    const savedClick = await session.evaluate(buildClickSaveExpr(), tabId);
+    const savedClick = await callTransport(() => session.evaluate(buildClickSaveExpr(), tabId));
     if (!savedClick) {
       throw new CliError('微信公众号保存按钮未就绪');
     }
@@ -812,7 +828,7 @@ export function createWechatClient({
     );
 
     const previousTab = tabId;
-    const readbackTab = await session.openTab(editUrl);
+    const readbackTab = await callTransport(() => session.openTab(editUrl));
     try {
       const restored = await waitFor(
         (page) => page.isEditor && page.appmsgid === id && page.saved === true && !page.saving,
@@ -837,7 +853,7 @@ export function createWechatClient({
   async function inspectDraft(appmsgid) {
     const id = parseWechatAppMsgId(String(appmsgid));
     const token = await ensureLogin();
-    await session.navigate(buildEditUrl(token, id), tabId);
+    await callTransport(() => session.navigate(buildEditUrl(token, id), tabId));
     const page = await waitFor(
       (p) => p.missing === true || (p.isEditor && p.appmsgid === id),
       `微信公众号草稿回读超时（appmsgid=${id}）`,

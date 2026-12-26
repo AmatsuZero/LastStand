@@ -177,6 +177,36 @@ test('omits 参考链接 section when there are no references', async (t) => {
   assert.doesNotMatch(article.html, /参考链接/);
 });
 
+test('strips trailing prose punctuation from bare-URL footnotes while preserving balanced parentheses', async (t) => {
+  const { assetDir } = await fixture(t);
+  const markdown = [
+    '中文[^zh]、英文[^en]、百科[^wiki]和括号[^paren]。',
+    '',
+    '[^zh]: 参见 https://example.com/a。',
+    '[^en]: See https://example.com/b.',
+    '[^wiki]: https://en.wikipedia.org/wiki/Foo_(bar).',
+    '[^paren]: (see https://example.com/c)',
+  ].join('\n');
+
+  const article = await prepareWechatArticle(markdown, {
+    title: 'Bare URL Punctuation',
+    permalink: PERMALINK,
+    baseURL: BASE_URL,
+    assetDir,
+  });
+
+  assert.deepEqual(article.references, [
+    { index: 1, label: '参见 https://example.com/a。', url: 'https://example.com/a' },
+    { index: 2, label: 'See https://example.com/b.', url: 'https://example.com/b' },
+    { index: 3, label: 'https://en.wikipedia.org/wiki/Foo_(bar).', url: 'https://en.wikipedia.org/wiki/Foo_(bar)' },
+    { index: 4, label: '(see https://example.com/c)', url: 'https://example.com/c' },
+  ]);
+  assert.match(article.html, /\[1\] 参见 https:\/\/example\.com\/a。：https:\/\/example\.com\/a/);
+  assert.match(article.html, /\[2\] See https:\/\/example\.com\/b\.：https:\/\/example\.com\/b/);
+  assert.match(article.html, /\[3\] https:\/\/en\.wikipedia\.org\/wiki\/Foo_\(bar\)\.：https:\/\/en\.wikipedia\.org\/wiki\/Foo_\(bar\)/);
+  assert.match(article.html, /\[4\] \(see https:\/\/example\.com\/c\)：https:\/\/example\.com\/c/);
+});
+
 test('extracts local raster images, svg, mermaid fences, and html-block assets', async (t) => {
   const { assetDir } = await fixture(t);
   const markdown = [

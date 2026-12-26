@@ -57,8 +57,10 @@ function assertPngBuffer(buf, label) {
   return buf;
 }
 
-async function probeVersion(port, fetchImpl) {
-  const res = await fetchImpl(`http://127.0.0.1:${port}/json/version`);
+async function probeVersion(port, fetchImpl, timeout = DEFAULT_TIMEOUT) {
+  const res = await fetchImpl(`http://127.0.0.1:${port}/json/version`, {
+    signal: AbortSignal.timeout(Math.min(timeout, 2_000)),
+  });
   if (!res?.ok) {
     throw new Error(`Chrome CDP /json/version 返回异常状态：${res?.status}`);
   }
@@ -132,7 +134,7 @@ export async function createChromeSession({
 
   if (active) {
     try {
-      version = await probeVersion(active.port, fetchImpl);
+      version = await probeVersion(active.port, fetchImpl, timeout);
       reused = true;
     } catch {
       await rm(portFile, { force: true });
@@ -171,7 +173,7 @@ export async function createChromeSession({
         const candidate = await readActivePort(profileDir);
         if (candidate) {
           try {
-            version = await probeVersion(candidate.port, fetchImpl);
+            version = await probeVersion(candidate.port, fetchImpl, timeout);
             active = candidate;
             break;
           } catch {

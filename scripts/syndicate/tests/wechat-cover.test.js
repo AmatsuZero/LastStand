@@ -300,6 +300,7 @@ test('priority 3: mflux invokes uv-run.sh with expected args, caches metadata, a
       assert.equal(first.prompt, expectedPrompt);
       assert.equal(first.seed, expectedSeed);
       assert.equal(calls[0].cmd, path.join(dir, 'scripts/uv-run.sh'));
+      assert.ok(calls[0].opts.maxBuffer >= 16 * 1024 * 1024, 'expected mflux maxBuffer >= 16 MiB');
       assert.deepEqual(calls[0].args, [
         '--group', 'wechat-cover',
         'mflux-generate-z-image-turbo',

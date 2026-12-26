@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { CliError } from '../src/args.js';
 import {
+  SELECTORS,
   WECHAT_ORIGIN,
   buildEditUrl,
   createWechatClient,
@@ -788,5 +789,181 @@ test('writeDraft waits for pre-existing mmbiz.qpic.cn count + 1 when pasted asse
 
     assert.equal(readsBeforeSaveClick, 5, 'expected writeDraft to wait past blob: placeholder until 2nd mmbiz.qpic.cn image loaded');
     assert.equal(snapshot.shape.images.length, 2);
+  });
+});
+
+test('SELECTORS.coverInput and SELECTORS.imageInput contain no unscoped bare file inputs', () => {
+  for (const key of ['coverInput', 'imageInput']) {
+    const parts = SELECTORS[key].split(',').map((s) => s.trim()).filter(Boolean);
+    assert.ok(parts.length > 0, `${key} should have at least one selector`);
+    for (const part of parts) {
+      assert.doesNotMatch(
+        part,
+        /^input\b/i,
+        `${key} contains unscoped selector: ${part}`,
+      );
+      assert.ok(
+        /\s/.test(part),
+        `${key} selector should be scoped to a container: ${part}`,
+      );
+    }
+  }
+});
+
+test('transport errors from openTab, navigate, and evaluate redact token= and preserve error.code', async () => {
+  const secret = 'SECRET123';
+
+  // openTab failure in ensureLogin
+  const openTabFailSession = fakeSession({
+    onOpenTab: () => {
+      const err = new Error(`Failed to open https://mp.weixin.qq.com/cgi-bin/home?token=${secret}&lang=zh_CN`);
+      err.code = 'WECHAT_RATE_LIMIT';
+      throw err;
+    },
+  });
+  const openTabFailClient = createWechatClient({ session: openTabFailSession, timeout: 500, interval: 0 });
+  await assert.rejects(() => openTabFailClient.ensureLogin(), (err) => {
+    assert.ok(err instanceof CliError);
+    assert.equal(err.code, 'WECHAT_RATE_LIMIT');
+    assert.ok(!err.message.includes(secret), `token leaked: ${err.message}`);
+    assert.ok(err.message.includes('token=[REDACTED]'));
+    return true;
+  });
+
+  // navigate failure in inspectDraft
+  const navFailSession = fakeSession({
+    pages: [makePage()],
+    onNavigate: () => {
+      throw new Error(`Navigation failed: https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=${APPMSGID}&token=${secret}&lang=zh_CN`);
+    },
+  });
+  const navFailClient = createWechatClient({ session: navFailSession, timeout: 500, interval: 0 });
+  await assert.rejects(() => navFailClient.inspectDraft(APPMSGID), (err) => {
+    assert.ok(err instanceof CliError);
+    assert.ok(!err.message.includes(secret), `token leaked: ${err.message}`);
+    assert.ok(err.message.includes('token=[REDACTED]'));
+    return true;
+  });
+
+  // navigate failure in writeDraft
+  const writeNavFailSession = fakeSession({
+    pages: [makePage()],
+    onNavigate: () => {
+      throw new Error(`Navigate boom ?token=${secret}`);
+    },
+  });
+  const writeNavFailClient = createWechatClient({ session: writeNavFailSession, timeout: 500, interval: 0 });
+  await assert.rejects(() => writeNavFailClient.writeDraft(APPMSGID, { title: 't', html: '<p>x</p>' }), (err) => {
+    assert.ok(err instanceof CliError);
+    assert.ok(!err.message.includes(secret), `token leaked: ${err.message}`);
+    assert.ok(err.message.includes('token=[REDACTED]'));
+    return true;
+  });
+
+  // post-save evaluate failure in writeDraft
+  const evalFailSession = fakeSession({
+    pages: [makePage({ shape: { ...BASE_SHAPE, images: [] } })],
+    onEvaluate: (expression) => {
+      if (expression.includes('btn.click()')) {
+        const err = new Error(`Evaluate failed at ?token=${secret}&x=1`);
+        err.code = 'WECHAT_SECURITY_CHECK';
+        throw err;
+      }
+      return undefined;
+    },
+  });
+  const evalFailClient = createWechatClient({ session: evalFailSession, timeout: 500, interval: 0 });
+  await assert.rejects(
+    () => evalFailClient.writeDraft(APPMSGID, {
+      title: '微信文章标题',
+      digest: '文章摘要内容',
+      author: '主线程之外',
+      html: '<section><p>x</p></section>',
+      assets: [],
+    }),
+    (err) => {
+      assert.ok(err instanceof CliError);
+      assert.equal(err.code, 'WECHAT_SECURITY_CHECK');
+      assert.ok(!err.message.includes(secret), `token leaked: ${err.message}`);
+      assert.ok(err.message.includes('token=[REDACTED]'));
+      return true;
+    },
+  );
+});
+
+test('writeDraft marker selection skips digit-extended prefix matches like SYNDICATE_ASSET_10', async () => {
+  await withTempFiles(async ({ assetFile }) => {
+    let selectExpr = '';
+    const session = fakeSession({
+      pages: [
+        makePage({ hasCover: true, shape: { text: '', markers: 0, links: [], headings: [], tables: [], code: [], images: [] } }),
+        makePage({ hasCover: true, shape: { text: '', markers: 0, links: [], headings: [], tables: [], code: [], images: [] } }),
+        makePage({ hasCover: true, shape: { ...BASE_SHAPE, markers: 1, images: [] } }),
+        makePage({ hasCover: true, shape: BASE_SHAPE }),
+        makePage({ hasCover: true, shape: BASE_SHAPE }),
+        makePage({ hasCover: true, shape: BASE_SHAPE }),
+      ],
+      onEvaluate: (expression) => {
+        if (expression.includes('createTreeWalker')) {
+          selectExpr = expression;
+        }
+        return undefined;
+      },
+    });
+    const client = createWechatClient({ session, timeout: 500, interval: 0 });
+    await client.writeDraft(APPMSGID, {
+      title: '微信文章标题',
+      digest: '文章摘要内容',
+      author: '主线程之外',
+      html: BASE_HTML,
+      assets: [{ marker: 'SYNDICATE_ASSET_1', filePath: assetFile, filename: 'diagram.png', mime: 'image/png' }],
+    });
+
+    assert.ok(selectExpr, 'expected select marker expression to be evaluated');
+
+    const runSelect = (text) => {
+      let selected = '';
+      let visited = false;
+      const node = { textContent: text };
+      const editor = { focus() {} };
+      const fn = new Function('document', 'NodeFilter', 'getSelection', `return ${selectExpr}`);
+      return {
+        ok: fn(
+          {
+            querySelector: () => editor,
+            createTreeWalker: () => ({
+              nextNode: () => {
+                if (visited) return null;
+                visited = true;
+                return node;
+              },
+            }),
+            createRange: () => ({
+              start: 0,
+              end: 0,
+              setStart(_n, i) { this.start = i; },
+              setEnd(_n, i) { this.end = i; },
+            }),
+          },
+          { SHOW_TEXT: 4 },
+          () => ({
+            removeAllRanges() { selected = ''; },
+            addRange(r) { selected = text.slice(r.start, r.end); },
+            toString() { return selected; },
+          }),
+        ),
+        selected,
+      };
+    };
+
+    assert.equal(runSelect('SYNDICATE_ASSET_10').ok, false);
+    assert.deepEqual(runSelect('SYNDICATE_ASSET_10 and SYNDICATE_ASSET_1'), {
+      ok: true,
+      selected: 'SYNDICATE_ASSET_1',
+    });
+    assert.deepEqual(runSelect('SYNDICATE_ASSET_1。'), {
+      ok: true,
+      selected: 'SYNDICATE_ASSET_1',
+    });
   });
 });
