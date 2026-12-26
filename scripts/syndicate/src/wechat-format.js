@@ -137,7 +137,7 @@ function convertHugoHighlightBlocks(html) {
 // WeChat does not support collapsible <details>/<summary>. Unwrap them (including Hugo's
 // <details class="md-details"><summary>...</summary><div class="md-details-body">...</div></details>)
 // into visible bold headings + inner Markdown while ignoring tags inside code fences.
-function unwrapDetailsTags(markdown, warnings = []) {
+export function unwrapDetailsTags(markdown, warnings = []) {
   const lines = markdown.split(/\r?\n/);
   const out = [];
   let inFence = false;

@@ -596,6 +596,33 @@ async function verifiedPreview(source, item, platform, hit) {
   return { article, hash };
 }
 
+async function resolveCoverForSource(source) {
+  // 1. 优先复用微信预览缓存里的 mflux 封面。
+  try {
+    const wechatItems = await listEntries(stateDirectory('wechat'));
+    const matched = wechatItems.find((item) => item.entry?.source === source);
+    if (matched) {
+      const wechatPreview = await readPreview('wechat', matched.id);
+      if (wechatPreview?.cover_file) {
+        const resolvedCover = path.resolve(previewDir('wechat', matched.id), wechatPreview.cover_file);
+        await stat(resolvedCover);
+        return { coverFile: resolvedCover, aiDeclaration: wechatPreview.resolved_cover_provider === 'mflux' };
+      }
+    }
+  } catch { /* ignore missing wechat cover cache */ }
+  // 2. 次选 ugreen-notes 独立生成缓存（.cache/syndicate/ugreen-covers/<zhihu-id>/cover.png）。
+  try {
+    const zhihuItems = await listEntries(stateDirectory('zhihu'));
+    const matched = zhihuItems.find((item) => item.entry?.source === source);
+    if (matched) {
+      const coverPath = path.join(CACHE_DIR, 'ugreen-covers', matched.id, 'cover.png');
+      await stat(coverPath);
+      return { coverFile: coverPath, aiDeclaration: true };
+    }
+  } catch { /* ignore missing ugreen cover cache */ }
+  return { coverFile: null, aiDeclaration: false };
+}
+
 async function submitJuejin(source, update) {
   const item = await requireSelected(source, 'juejin');
   const hit = await requirePublishedPage(source);
@@ -619,10 +646,11 @@ async function submitJuejin(source, update) {
   }
   const { article: markdown, hash } = await verifiedPreview(source, item, 'juejin', hit);
   if (!update) entry.output_hash = hash;
+  const { coverFile } = await resolveCoverForSource(source);
 
   const client = createJuejinClient({ cwd: ROOT });
   const dir = stateDirectory('juejin');
-  const result = await publishEntry({ dir, entry, client, markdown, update, outputHash: hash });
+  const result = await publishEntry({ dir, entry, client, markdown, update, outputHash: hash, cover: coverFile });
   console.log(`${update ? '已更新' : '已发布'}: ${source}`);
   console.log(`  article_id: ${result.article_id}`);
   if (result.previous_article_id) {
@@ -660,21 +688,7 @@ async function withZhihuClient(job, { publishSettings = null } = {}) {
 }
 
 async function resolveZhihuSettings(source, hit) {
-  let coverFile = null;
-  let aiDeclaration = false;
-  try {
-    const wechatItems = await listEntries(stateDirectory('wechat'));
-    const matched = wechatItems.find((item) => item.entry?.source === source);
-    if (matched) {
-      const wechatPreview = await readPreview('wechat', matched.id);
-      if (wechatPreview?.cover_file) {
-        const resolvedCover = path.resolve(previewDir('wechat', matched.id), wechatPreview.cover_file);
-        await stat(resolvedCover);
-        coverFile = resolvedCover;
-        aiDeclaration = wechatPreview.resolved_cover_provider === 'mflux';
-      }
-    }
-  } catch { /* ignore missing wechat cover cache */ }
+  const { coverFile, aiDeclaration } = await resolveCoverForSource(source);
   let tags = [];
   let categories = [];
   try {

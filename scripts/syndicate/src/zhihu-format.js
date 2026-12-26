@@ -5,6 +5,7 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import { MERMAID_MODULE } from './zhihu-mermaid.js';
 import { isAnglePlaceholder } from './transform.js';
+import { unwrapDetailsTags } from './wechat-format.js';
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 const MIME = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg']]);
@@ -82,8 +83,10 @@ export async function prepareZhihuArticle(markdown, { title, sourceTitle = title
   if (!title?.trim() || !permalink || !baseURL || !assetDir) throw new Error('title、permalink、baseURL 和 assetDir 均为必填项');
   if ([...title.trim()].length > 100) throw new Error('知乎标题最多 100 个字');
   if (/SYNDICATE_ASSET_\d+/.test(markdown)) throw new Error('正文含保留的知乎图片占位符');
-  const tree = parser.parse(stripFootnoteAssets(markdown));
-  const context = { permalink, baseURL, assetDir, assets: [], warnings: [], footnotes: new Map(), footnoteNumbers: new Map(), links: new Map() };
+  const warnings = [];
+  const unwrapped = unwrapDetailsTags(stripFootnoteAssets(markdown), warnings);
+  const tree = parser.parse(unwrapped);
+  const context = { permalink, baseURL, assetDir, assets: [], warnings, footnotes: new Map(), footnoteNumbers: new Map(), links: new Map() };
   context.numberedFootnotes = hasTableFootnote(tree);
   for (const node of tree.children) {
     if (node.type === 'footnoteDefinition') context.footnotes.set(node.identifier, node);

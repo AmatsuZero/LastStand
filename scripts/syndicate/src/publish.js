@@ -44,7 +44,7 @@ export function injectNonce(markdown, nonce) {
  * - published 是终态，显式更新复用原草稿。
  * - publishing 或 republishing 表示公开提交结果待核对。
  */
-export async function publishEntry({ dir, entry, client, markdown = '', force = false, update = false, outputHash } = {}) {
+export async function publishEntry({ dir, entry, client, markdown = '', force = false, update = false, outputHash, cover } = {}) {
   if (['publishing', 'republishing'].includes(entry.phase)) {
     throw new Error(`掘金公开提交结果待核对，请先检查草稿 ${entry.draft_id ?? '-'} 和已发文章`);
   }
@@ -65,7 +65,7 @@ export async function publishEntry({ dir, entry, client, markdown = '', force = 
 
     let result;
     try {
-      await client.updateDraft(entry.draft_id, { ...entry.overrides, markdown });
+      await client.updateDraft(entry.draft_id, { ...entry.overrides, ...(cover && !entry.overrides?.cover ? { cover } : {}), markdown });
       entry.phase = 'republishing';
       await saveEntry(dir, entry);
       result = await client.publish(entry.draft_id);
@@ -122,6 +122,7 @@ export async function publishEntry({ dir, entry, client, markdown = '', force = 
     // entry.overrides 承载 title/brief/category/tags 等元数据（CLI 必填项）。
     const { draft_id } = await client.createDraft({
       ...entry.overrides,
+      ...(cover && !entry.overrides?.cover ? { cover } : {}),
       // 必须放在展开之后：overrides 不能覆盖带 nonce 的正文，否则重跑无法认领草稿。
       markdown: injectNonce(markdown, entry.nonce),
     });

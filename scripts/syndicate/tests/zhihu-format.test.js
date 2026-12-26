@@ -117,3 +117,23 @@ test('preserves HTML and shortcodes in code literals while stripping only exact 
   const placeholder = await prepareZhihuArticle('使用 <Project Access Token>。', opts);
   assert.match(placeholder.html, /&lt;Project Access Token&gt;/);
 });
+
+test('unwraps Hugo md-details and converts Chroma highlight blocks to clean pre tags', async (t) => {
+  const assetDir = await fixture(t);
+  const opts = { title: 'Demo', permalink: 'https://laststand.example/LastStand/posts/demo/', baseURL: 'https://laststand.example/LastStand/', assetDir };
+  const markdown = [
+    '<details class="md-details">',
+    '<summary>展开 / 折叠 PBP 示例 JSON</summary>',
+    '<div class="md-details-body">',
+    '<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span></span></span>',
+    '<span class="line"><span class="cl">  <span class="nt">&quot;match_id&quot;</span><span class="p">:</span> <span class="s2">&quot;atp-2026&quot;</span></span></span>',
+    '<span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div>',
+    '</div>',
+    '</details>',
+  ].join('\n');
+  const article = await prepareZhihuArticle(markdown, opts);
+  assert.match(article.html, /展开 \/ 折叠 PBP 示例 JSON/);
+  assert.match(article.html, /<pre lang="json">\{\n  &quot;match_id&quot;: &quot;atp-2026&quot;\n\}<\/pre>/);
+  assert.doesNotMatch(article.html, /md-details|chroma|class="line"/);
+  assert.ok(article.warnings.some((w) => w.includes('折叠块')));
+});
