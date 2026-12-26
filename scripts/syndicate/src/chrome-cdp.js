@@ -298,8 +298,8 @@ export async function createChromeSession({
     profileDir,
     disconnectOnly,
 
-    async openTab(url = 'about:blank') {
-      const { targetId } = await send('Target.createTarget', { url });
+    async openTab(url = 'about:blank', { background = false } = {}) {
+      const { targetId } = await send('Target.createTarget', background ? { url, background: true } : { url });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
       tabs.set(targetId, { targetId, sessionId, pageEnabled: false });
       currentTargetId = targetId;
@@ -404,6 +404,17 @@ export async function createChromeSession({
         throw new Error('Page.captureScreenshot 未返回图片数据');
       }
       return Buffer.from(data, 'base64');
+    },
+
+    async listTabs() {
+      const res = await fetchImpl(`http://127.0.0.1:${active.port}/json/list`, {
+        signal: AbortSignal.timeout(Math.min(timeout, 2_000)),
+      });
+      if (!res.ok) return [];
+      const list = await res.json();
+      return Array.isArray(list)
+        ? list.filter((t) => t && t.type === 'page' && t.id && t.webSocketDebuggerUrl)
+        : [];
     },
 
     async bringToFront(targetId) {

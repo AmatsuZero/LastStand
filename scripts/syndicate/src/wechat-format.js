@@ -62,7 +62,7 @@ const STYLE = {
   th: 'border:1px solid #cbd5e1;padding:8px 10px;background:#f1f5f9;color:#0f172a;font-weight:700;',
   td: 'border:1px solid #cbd5e1;padding:8px 10px;color:#334155;vertical-align:top;',
   hr: 'border:none;border-top:1px solid #e2e8f0;margin:24px 0;',
-  sup: 'font-size:11px;color:#2563eb;line-height:0;vertical-align:super;margin-left:2px;',
+  sup: 'font-size:11px;color:#2563eb;vertical-align:super;margin-left:2px;',
   asset: 'margin:16px 0;text-align:center;color:#64748b;font-size:13px;',
   refHeading: 'font-size:17px;font-weight:700;color:#0f172a;margin:32px 0 12px;padding-left:10px;border-left:4px solid #2563eb;line-height:1.4;',
   refItem: 'margin:0 0 8px;font-size:13px;line-height:1.6;color:#475569;word-break:break-all;',

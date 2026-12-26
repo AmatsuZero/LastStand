@@ -925,8 +925,11 @@ test('writeDraft marker selection skips digit-extended prefix matches like SYNDI
       let selected = '';
       let visited = false;
       const node = { textContent: text };
-      const editor = { focus() {} };
-      const fn = new Function('document', 'NodeFilter', 'getSelection', `return ${selectExpr}`);
+      const editor = { focus() {}, dispatchEvent: () => true };
+      const fn = new Function(
+        'document', 'NodeFilter', 'getSelection', 'DataTransfer', 'File', 'ClipboardEvent', 'atob', 'Uint8Array',
+        `return ${selectExpr}`,
+      );
       return {
         ok: fn(
           {
@@ -944,6 +947,7 @@ test('writeDraft marker selection skips digit-extended prefix matches like SYNDI
               setStart(_n, i) { this.start = i; },
               setEnd(_n, i) { this.end = i; },
             }),
+            execCommand: () => true,
           },
           { SHOW_TEXT: 4 },
           () => ({
@@ -951,6 +955,11 @@ test('writeDraft marker selection skips digit-extended prefix matches like SYNDI
             addRange(r) { selected = text.slice(r.start, r.end); },
             toString() { return selected; },
           }),
+          class { constructor() { this.items = { add() {} }; } },
+          class { constructor() {} },
+          class { constructor() { this.defaultPrevented = true; } },
+          () => 'a',
+          Uint8Array,
         ),
         selected,
       };
@@ -966,4 +975,43 @@ test('writeDraft marker selection skips digit-extended prefix matches like SYNDI
       selected: 'SYNDICATE_ASSET_1',
     });
   });
+});
+
+test('SELECTORS.editor excludes #js_editor ProseMirror fallback and buildEditUrl uses type=77', () => {
+  assert.doesNotMatch(SELECTORS.editor, /#js_editor\s+\.ProseMirror/);
+  assert.doesNotMatch(SELECTORS.editor, /#js_editor\s+\[contenteditable="true"\]/);
+  assert.equal(new URL(buildEditUrl(TOKEN, APPMSGID)).searchParams.get('type'), '77');
+  assert.equal(new URL(buildEditUrl(TOKEN)).searchParams.get('type'), '77');
+});
+
+test('ensureLogin reuses existing mp.weixin.qq.com tab via listTabs without opening a new tab', async () => {
+  const session = fakeSession({
+    pages: [makePage({ isHome: true, isEditor: false })],
+  });
+  session.tabs.set('existing-wx', { url: `${WECHAT_ORIGIN}/cgi-bin/home?t=home/index` });
+  session.listTabs = async () => [{ id: 'existing-wx', url: `${WECHAT_ORIGIN}/cgi-bin/home?t=home/index` }];
+
+  const client = createWechatClient({ session, timeout: 1_000, interval: 0 });
+  const token = await client.ensureLogin();
+
+  assert.equal(token, TOKEN);
+  assert.equal(session.calls.some((c) => c.method === 'openTab'), false);
+  assert.equal(session.calls.some((c) => c.method === 'selectTab' && c.id === 'existing-wx'), true);
+});
+
+test('writeDraft fails fast when WeChat shows 内容结构检测 modal', async () => {
+  const session = fakeSession({
+    pages: [
+      makePage({ isHome: true, isEditor: false }),
+      makePage({
+        isEditor: true,
+        notices: ['内容结构检测\n第 2 段 行高异常'],
+      }),
+    ],
+  });
+  const client = createWechatClient({ session, timeout: 1_000, interval: 0 });
+  await assert.rejects(
+    () => client.writeDraft(APPMSGID, { title: 't', html: '<p>hi</p>' }),
+    (err) => err instanceof CliError && err.code === 'WECHAT_CONTENT_STRUCTURE_WARNING',
+  );
 });

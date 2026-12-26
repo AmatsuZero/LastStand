@@ -11,13 +11,17 @@ export const WECHAT_ORIGIN = 'https://mp.weixin.qq.com';
 
 // 单点集中维护 mp.weixin.qq.com 全部 DOM 选择器。
 export const SELECTORS = {
-  editor: '#js_editor .ProseMirror, .ProseMirror[contenteditable="true"], [contenteditable="true"].edui-body-container, #js_editor [contenteditable="true"]',
+  // 禁止在逗号列表里回退到 #js_editor .ProseMirror：querySelector 按 DOM 顺序返回，会误命中标题输入框。
+  editor: '.rich_media_content .ProseMirror[contenteditable="true"], .rich_media_content .ProseMirror, [contenteditable="true"].edui-body-container',
   title: '#title, input[name="title"], textarea[name="title"], input[placeholder*="请在这里输入标题"], textarea[placeholder*="请在这里输入标题"]',
   author: '#author, input[name="author"], input[placeholder*="请输入作者"]',
   digest: '#js_description, textarea[name="digest"], textarea[placeholder*="选填"]',
   coverInput: '.js_cover_btn_area input[type="file"], #js_cover_area input[type="file"]',
-  coverPreview: '.js_cover_preview_new img, .appmsg_cover_preview img, #js_cover_preview img, .js_cover_preview[style*="background-image"], .appmsg_cover_preview[style*="background-image"]',
-  imageInput: '#js_editor input[type="file"][accept*="image"], .edui-for-insertimage input[type="file"]',
+  coverDialogInput: '.weui-desktop-dialog__bd .js_upload_btn_container input[type="file"], .weui-desktop-dialog input[type="file"]',
+  coverTrigger: '#js_cover_area .js_cover_btn_area',
+  coverLibraryOption: '#js_cover_null a.js_imagedialog, #js_cover_area a.js_imagedialog',
+  coverPreview: '.js_cover_preview_new[style*="background-image"], .js_cover_preview_new img, .appmsg_cover_preview img, #js_cover_preview img, .js_cover_preview[style*="background-image"], .appmsg_cover_preview[style*="background-image"]',
+  imageInput: '.js_img_dropdown_menu input[type="file"], #js_editor input[type="file"][accept*="image"], .edui-for-insertimage input[type="file"]',
   saveButton: '#js_submit button, #js_submit, button.js_submit',
   draftItem: '.weui-desktop-card__inner, .appmsg_item, .js_draft_item',
   draftLink: 'a[href*="appmsgid="]',
@@ -156,7 +160,11 @@ function projectDomShape(root) {
     }
   };
   const clone = typeof root.cloneNode === 'function' ? root.cloneNode(true) : root;
-  const findImages = (node) => [...node.querySelectorAll('img')];
+  const findImages = (node) => [...node.querySelectorAll('img')].filter((img) => {
+    const src = img.currentSrc || img.getAttribute?.('src') || img.getAttribute?.('data-src') || '';
+    const nw = Number(img.naturalWidth || 0);
+    return Boolean(src) || nw > 0;
+  });
   const images = findImages(root).map((node) => {
     if (node.loading === 'lazy') node.loading = 'eager';
     const src = node.currentSrc || node.getAttribute?.('src') || '';
@@ -221,7 +229,7 @@ export function buildEditUrl(token, appmsgid) {
     t: 'media/appmsg_edit_v2',
     action: 'edit',
     isNew: appmsgid !== undefined && appmsgid !== null && appmsgid !== '' ? '0' : '1',
-    type: '10',
+    type: DRAFT_LIST_TYPE,
     createType: '0',
   });
   if (appmsgid !== undefined && appmsgid !== null && appmsgid !== '') {
@@ -328,6 +336,11 @@ function assertNoBlock(page) {
       err.code = 'WECHAT_SECURITY_CHECK';
       throw err;
     }
+    if (/内容结构检测/.test(text)) {
+      const err = new CliError(`微信公众号内容结构检测拦截粘贴：${redactToken(text).slice(0, 260)}`);
+      err.code = 'WECHAT_CONTENT_STRUCTURE_WARNING';
+      throw err;
+    }
   }
   if (page.securityCheck === true) {
     const err = new CliError('微信公众号触发安全验证或验证码弹窗');
@@ -366,11 +379,14 @@ function buildReadPageExpr() {
   const authorEl = document.querySelector(S.author);
   const digestEl = document.querySelector(S.digest);
   const params = new URLSearchParams(location.search);
-  const appmsgid = params.get('appmsgid') || null;
+  const cgiAppId = window.wx?.cgiData?.app_id ?? window.wx?.cgiData?.appmsgid ?? null;
+  const rawAppMsgId = params.get('appmsgid') || (cgiAppId && String(cgiAppId) !== '0' ? String(cgiAppId) : null);
+  const appmsgid = rawAppMsgId || null;
   const pathname = location.pathname;
   const isLogin = location.origin === ${JSON.stringify(WECHAT_ORIGIN)} && (pathname === '/' || pathname === '/cgi-bin/loginpage');
   const isHome = pathname === '/cgi-bin/home';
-  const isDraftList = pathname === ${JSON.stringify(EDIT_PATH)} && params.get('type') === ${JSON.stringify(DRAFT_LIST_TYPE)};
+  const action = params.get('action') || '';
+  const isDraftList = pathname === ${JSON.stringify(EDIT_PATH)} && (action === 'list_card' || action === 'list_ex' || (params.get('type') === ${JSON.stringify(DRAFT_LIST_TYPE)} && action !== 'edit'));
   const isEditor = location.origin === ${JSON.stringify(WECHAT_ORIGIN)} && pathname === ${JSON.stringify(EDIT_PATH)} && !isDraftList && Boolean(editor);
   const coverNode = document.querySelector(S.coverPreview);
   const hasCover = Boolean(
@@ -387,7 +403,8 @@ function buildReadPageExpr() {
   const bodySnippet = (document.body?.innerText || '').slice(0, 600);
   const missing = location.origin === ${JSON.stringify(WECHAT_ORIGIN)} && !isLogin && !isEditor && !isDraftList
     && ${MISSING_DRAFT_RE.toString()}.test(document.title + '\\n' + bodySnippet);
-  const saveBtn = document.querySelector(S.saveButton);
+  const saveBtn = document.querySelector(S.saveButton)
+    || [...document.querySelectorAll('button')].find((b) => /保存为草稿/.test((b.innerText || '').trim()));
   const saving = Boolean(saveBtn && /保存中|提交中/.test((saveBtn.innerText || '').trim()));
   const saveConfirmed = notices.some((t) => ${SAVED_CONFIRM_RE.toString()}.test(t));
   const saved = !saving && !notices.some((t) => /保存失败/.test(t));
@@ -460,16 +477,9 @@ function buildPasteHtmlExpr(html) {
   const editor = document.querySelector(S.editor);
   if (!editor) return false;
   editor.focus();
-  const range = document.createRange();
-  range.selectNodeContents(editor);
-  const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
   const html = ${JSON.stringify(html)};
-  const plain = new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
   const transfer = new DataTransfer();
   transfer.setData('text/html', html);
-  transfer.setData('text/plain', plain);
   const event = new ClipboardEvent('paste', {
     clipboardData: transfer,
     bubbles: true,
@@ -512,12 +522,22 @@ function buildSelectMarkerExpr(marker) {
 })()`;
 }
 
-function buildPasteImageExpr({ marker, filename, mime, base64 }) {
+function buildDeleteSelectionExpr(marker) {
   return `(() => {
   const S = ${JSON.stringify(SELECTORS)};
   const editor = document.querySelector(S.editor);
   if (!editor) return false;
   if (getSelection().toString() !== ${JSON.stringify(marker)}) return false;
+  return document.execCommand('delete', false);
+})()`;
+}
+
+function buildPasteImageExpr({ marker, filename, mime, base64, requireSelection = true }) {
+  return `(() => {
+  const S = ${JSON.stringify(SELECTORS)};
+  const editor = document.querySelector(S.editor);
+  if (!editor) return false;
+  if (${JSON.stringify(requireSelection)} && getSelection().toString() !== ${JSON.stringify(marker)}) return false;
   const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
   const file = new File([bytes], ${JSON.stringify(filename)}, { type: ${JSON.stringify(mime)} });
   const transfer = new DataTransfer();
@@ -536,7 +556,8 @@ function buildPasteImageExpr({ marker, filename, mime, base64 }) {
 function buildClickSaveExpr() {
   return `(() => {
   const S = ${JSON.stringify(SELECTORS)};
-  const btn = document.querySelector(S.saveButton);
+  const btn = document.querySelector(S.saveButton)
+    || [...document.querySelectorAll('button')].find((b) => /保存为草稿/.test((b.innerText || '').trim()));
   if (!btn || btn.disabled) return false;
   btn.click();
   return true;
@@ -601,6 +622,20 @@ export function createWechatClient({
   }
 
   async function ensureTab(initialUrl = `${WECHAT_ORIGIN}/`) {
+    if (!tabId && typeof session.listTabs === 'function') {
+      try {
+        const tabs = await session.listTabs();
+        const reuse = tabs.find((t) => typeof t.url === 'string' && t.url.startsWith(WECHAT_ORIGIN))
+          || tabs.find((t) => t.url === 'about:blank' || String(t.url || '').startsWith('chrome://newtab'))
+          || tabs[0];
+        if (reuse?.id) {
+          tabId = reuse.id;
+          await session.selectTab(tabId);
+          await callTransport(() => session.navigate(initialUrl, tabId));
+          return tabId;
+        }
+      } catch { /* fall through to openTab */ }
+    }
     if (!tabId) {
       tabId = await callTransport(() => session.openTab(initialUrl));
     } else {
@@ -635,10 +670,16 @@ export function createWechatClient({
   async function ensureLogin() {
     if (activeToken) return activeToken;
     await ensureTab(`${WECHAT_ORIGIN}/`);
-    const first = await readPage();
-    if (first && !first.isLogin && first._token) {
-      activeToken = first._token;
-      return activeToken;
+    // 给已保存登录态的首页留最多 3 秒自动跳转，避免免扫码场景误打印提示。
+    const graceDeadline = Date.now() + Math.min(timeout, 3_000);
+    while (true) {
+      const page = await readPage();
+      if (page && !page.isLogin && page._token) {
+        activeToken = page._token;
+        return activeToken;
+      }
+      if (Date.now() >= graceDeadline || page?.isLogin) break;
+      await pause(Math.min(interval, 400));
     }
 
     await session.bringToFront(tabId);
@@ -655,14 +696,33 @@ export function createWechatClient({
 
   async function listDrafts() {
     const token = await ensureLogin();
-    await callTransport(() => session.navigate(buildDraftListUrl(token), tabId));
-    const page = await waitFor(
-      (p) => p.isDraftList,
-      '微信公众号草稿箱页面未就绪',
-    );
+    const apiItems = await callTransport(() => session.evaluate(`(async () => {
+      try {
+        const res = await fetch('/cgi-bin/appmsg?begin=0&count=20&type=77&action=list_card&f=json&ajax=1&token=${token}');
+        if (!res.ok) return null;
+        const data = await res.json();
+        const items = data?.app_msg_info?.item;
+        if (!Array.isArray(items)) return null;
+        return items.map((it) => ({
+          id: String(it?.app_id ?? ''),
+          title: String(it?.multi_item?.[0]?.title ?? it?.title ?? '').trim(),
+        }));
+      } catch {
+        return null;
+      }
+    })()`, tabId));
+    let rawItems = Array.isArray(apiItems) ? apiItems : null;
+    if (!rawItems) {
+      await callTransport(() => session.navigate(buildDraftListUrl(token), tabId));
+      const page = await waitFor(
+        (p) => p.isDraftList,
+        '微信公众号草稿箱页面未就绪',
+      );
+      rawItems = page.drafts ?? [];
+    }
     const seen = new Set();
     const drafts = [];
-    for (const item of page.drafts ?? []) {
+    for (const item of rawItems) {
       let cleanId;
       try {
         cleanId = parseWechatAppMsgId(String(item?.id ?? ''));
@@ -726,7 +786,76 @@ export function createWechatClient({
       assets = [],
     } = bundle;
 
+    // 不调 bringToFront，避免后台同步时抢占用户焦点；仅扫码登录时前置窗口。
     const token = await ensureLogin();
+    let finalHtml = html;
+    let directUploadedCount = 0;
+    if (assets.length > 0) {
+      const uploadedBySha = new Map();
+      const markerToUrl = new Map();
+      let allDirect = true;
+      for (const asset of assets) {
+        const key = asset.sha256 || asset.sha || null;
+        if (key && uploadedBySha.has(key)) {
+          markerToUrl.set(asset.marker, uploadedBySha.get(key));
+          directUploadedCount += 1;
+          continue;
+        }
+        const bytes = asset.base64 ? null : await readFile(asset.filePath);
+        const base64 = asset.base64 ?? bytes.toString('base64');
+        const filename = asset.filename || `${asset.marker}.png`;
+        const mime = asset.mime || 'image/png';
+        const uploadRes = await callTransport(() => session.evaluate(`(async () => {
+          try {
+            if (typeof FormData !== 'function' || typeof fetch !== 'function') return null;
+            const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+            const fd = new FormData();
+            fd.append('file', new Blob([bytes], { type: ${JSON.stringify(mime)} }), ${JSON.stringify(filename)});
+            fd.append('id', 'WU_FILE_0');
+            fd.append('name', ${JSON.stringify(filename)});
+            fd.append('type', ${JSON.stringify(mime)});
+            fd.append('size', String(bytes.length));
+            const res = await fetch('/cgi-bin/filetransfer?action=upload_material&f=json&scene=8&writetype=doublewrite&groupid=1&token=${token}&lang=zh_CN', {
+              method: 'POST',
+              body: fd,
+            });
+            if (!res.ok) return { error: 'http_' + res.status };
+            const data = await res.json();
+            return {
+              ret: data?.base_resp?.ret ?? -1,
+              err: data?.base_resp?.err_msg ?? '',
+              cdn_url: data?.cdn_url ?? '',
+            };
+          } catch (e) {
+            return null;
+          }
+        })()`, tabId));
+        const cdnUrl = uploadRes?.ret === 0 && typeof uploadRes?.cdn_url === 'string' && isWechatImageUrl(uploadRes.cdn_url)
+          ? uploadRes.cdn_url
+          : null;
+        if (!cdnUrl) {
+          allDirect = false;
+          break;
+        }
+        if (key) uploadedBySha.set(key, cdnUrl);
+        markerToUrl.set(asset.marker, cdnUrl);
+        directUploadedCount += 1;
+        console.log(`  已上传图片 ${directUploadedCount}/${assets.length}: ${asset.marker}`);
+      }
+      if (allDirect && markerToUrl.size === assets.length) {
+        for (const [marker, cdnUrl] of markerToUrl) {
+          const safeUrl = cdnUrl.replace(/"/g, '&quot;');
+          const imgTag = `<img src="${safeUrl}" style="max-width:100%;height:auto;display:block;margin:12px auto;" />`;
+          const re = new RegExp(`(<p\\b[^>]*>\\s*)${marker}(\\s*</p>)`, 'g');
+          const next = finalHtml.replace(re, `<p style="text-align:center;margin:16px 0;">${imgTag}</p>`);
+          finalHtml = next !== finalHtml ? next : finalHtml.replaceAll(marker, imgTag);
+        }
+      } else {
+        directUploadedCount = 0;
+        finalHtml = html;
+      }
+    }
+
     const editUrl = buildEditUrl(token, id);
     await callTransport(() => session.navigate(editUrl, tabId));
     await waitFor(
@@ -734,28 +863,45 @@ export function createWechatClient({
       `微信公众号编辑页未就绪（appmsgid=${id}）`,
     );
 
-    if (coverFile) {
-      await session.setFileInputFiles(SELECTORS.coverInput, [coverFile], tabId);
-      await waitFor(
-        (page) => page.hasCover === true,
-        '微信公众号封面图上传后未检测到预览',
-      );
-    }
-
-    const metadataOk = await callTransport(() => session.evaluate(
-      buildFillMetadataExpr({ title, author, digest }),
-      tabId,
-    ));
-    if (!metadataOk) {
-      throw new CliError('未能填写微信公众号标题/作者/摘要');
-    }
-
-    const pasted = await callTransport(() => session.evaluate(buildPasteHtmlExpr(html), tabId));
+    // 若编辑页已有旧正文，先在独立 tick 里清空，避免与 paste 同一事务冲突。
+    if (interval > 0) await pause(Math.max(interval, 2_500));
+    const hasExistingBody = await callTransport(() => session.evaluate(`(() => {
+      const ed = document.querySelector(${JSON.stringify(SELECTORS.editor)});
+      if (!ed) return false;
+      const text = (ed.innerText || '').replace(/[\\s\\u200b\\u200c\\u200d\\ufeff]/g, '');
+      const hasContent = (text.length > 0 && text !== '从这里开始写正文') || ed.querySelectorAll('img').length > 0;
+      if (!hasContent) return false;
+      ed.focus();
+      if (typeof document.execCommand === 'function') {
+        document.execCommand('selectAll', false);
+        document.execCommand('delete', false);
+      }
+      return true;
+    })()`, tabId));
+    if (hasExistingBody) await pause(Math.min(interval, 500));
+    const pasted = await callTransport(() => session.evaluate(buildPasteHtmlExpr(finalHtml), tabId));
     if (!pasted) {
       throw new CliError('微信公众号编辑器未接收正文粘贴');
     }
+    await pause(Math.min(interval, 1_500));
 
-    if (assets.length > 0) {
+    if (assets.length > 0 && directUploadedCount === assets.length) {
+      let lastDirectState = null;
+      await waitFor(
+        (page) => {
+          const allImgs = page.shape?.images ?? [];
+          const imgs = allImgs.filter(isLoadedWechatImage);
+          const curMarkers = Number(page.shape?.markers ?? 0);
+          lastDirectState = { loadedCount: imgs.length, expected: assets.length, totalImgs: allImgs.length, curMarkers, textLen: (page.shape?.text || '').length };
+          return page.isEditor && imgs.length >= assets.length && curMarkers === 0;
+        },
+        '微信公众号正文粘贴后图片未全部加载',
+        { duration: Math.min(timeout, 45_000) },
+      ).catch((err) => {
+        err.message = `${err.message} (${JSON.stringify(lastDirectState)})`;
+        throw err;
+      });
+    } else if (assets.length > 0) {
       let latestPage = await waitFor(
         (page) => page.isEditor && Number(page.shape?.markers ?? 0) >= assets.length,
         '微信公众号正文粘贴后未检测到全部图片占位符',
@@ -764,10 +910,6 @@ export function createWechatClient({
       let uploaded = 0;
       for (const asset of assets) {
         const beforeCount = (latestPage?.shape?.images ?? []).filter(isLoadedWechatImage).length;
-        const selected = await callTransport(() => session.evaluate(buildSelectMarkerExpr(asset.marker), tabId));
-        if (!selected) {
-          throw new CliError(`未能选中微信公众号图片占位符 ${asset.marker}`);
-        }
         const bytes = asset.base64
           ? null
           : await readFile(asset.filePath);
@@ -775,10 +917,48 @@ export function createWechatClient({
         const filename = asset.filename || `${asset.marker}.png`;
         const mime = asset.mime || 'image/png';
 
-        const imgPasted = await callTransport(() => session.evaluate(
-          buildPasteImageExpr({ marker: asset.marker, filename, mime, base64 }),
-          tabId,
-        ));
+        // 确保在同步事件内完成：focus -> 选区 -> delete -> paste（不二次 click/focus，与实机验证的 ProseMirror 行为一致）。
+        const replaced = await callTransport(() => session.evaluate(`(() => {
+          const S = ${JSON.stringify(SELECTORS)};
+          const editor = document.querySelector(S.editor);
+          if (!editor) return false;
+          const marker = ${JSON.stringify(asset.marker)};
+          const w = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+          let n, found = false;
+          while ((n = w.nextNode())) {
+            const text = n.textContent || '';
+            let from = 0, idx;
+            while ((idx = text.indexOf(marker, from)) >= 0) {
+              if (!/^\\d$/.test(text[idx + marker.length] || '')) {
+                editor.focus();
+                const r = document.createRange();
+                r.setStart(n, idx);
+                r.setEnd(n, idx + marker.length);
+                getSelection().removeAllRanges();
+                getSelection().addRange(r);
+                found = true;
+                break;
+              }
+              from = idx + marker.length;
+            }
+            if (found) break;
+          }
+          if (!found) return false;
+          document.execCommand?.('delete', false);
+          const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+          const file = new File([bytes], ${JSON.stringify(filename)}, { type: ${JSON.stringify(mime)} });
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          const event = new ClipboardEvent('paste', {
+            clipboardData: transfer,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          });
+          editor.dispatchEvent(event);
+          return event.defaultPrevented;
+        })()`, tabId));
+        const imgPasted = replaced === true;
         if (!imgPasted) {
           if (asset.filePath && typeof session.setFileInputFiles === 'function') {
             await session.setFileInputFiles(SELECTORS.imageInput, [asset.filePath], tabId);
@@ -790,16 +970,86 @@ export function createWechatClient({
         const expectedUploaded = uploaded + 1;
         const expectedCount = beforeCount + 1;
         const expectedRemaining = assets.length - expectedUploaded;
+        let lastUploadState = null;
         latestPage = await waitFor(
           (page) => {
             const imgs = page.shape?.images ?? [];
             const okCount = imgs.filter(isLoadedWechatImage).length;
-            return okCount >= expectedCount && Number(page.shape?.markers ?? 0) <= expectedRemaining;
+            const curMarkers = Number(page.shape?.markers ?? 0);
+            lastUploadState = { okCount, expectedCount, curMarkers, expectedRemaining, imgCount: imgs.length, sample: imgs.slice(-2) };
+            return okCount >= expectedCount && curMarkers <= expectedRemaining;
           },
           `微信公众号图片 ${asset.marker} 上传未完成`,
-        );
+          { duration: Math.min(timeout, 30_000) },
+        ).catch((err) => {
+          err.message = `${err.message} (${JSON.stringify(lastUploadState)})`;
+          throw err;
+        });
         uploaded = expectedUploaded;
+        console.log(`  已上传图片 ${uploaded}/${assets.length}: ${asset.marker}`);
       }
+    }
+
+    const metadataOk = await callTransport(() => session.evaluate(
+      buildFillMetadataExpr({ title, author, digest }),
+      tabId,
+    ));
+    if (!metadataOk) {
+      throw new CliError('未能填写微信公众号标题/作者/摘要');
+    }
+    await pause(Math.min(interval, 500));
+
+    if (coverFile) {
+      let directCover = false;
+      try {
+        await session.setFileInputFiles(SELECTORS.coverInput, [coverFile], tabId);
+        directCover = true;
+      } catch {
+        directCover = false;
+      }
+      if (!directCover) {
+        await callTransport(() => session.evaluate(`(() => {
+          const trigger = document.querySelector(${JSON.stringify(SELECTORS.coverTrigger)});
+          if (trigger) trigger.click();
+          const btn = document.querySelector(${JSON.stringify(SELECTORS.coverLibraryOption)});
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`, tabId));
+        await pause(Math.min(interval, 1500));
+        await session.setFileInputFiles(SELECTORS.coverDialogInput, [coverFile], tabId);
+        // 等待图片上传完成，依次点击「下一步」→「确认」（裁剪弹窗异步渲染，必须等）。
+        for (const stepText of ['下一步', '确认']) {
+          const deadline = Date.now() + 30_000;
+          let clicked = false;
+          while (Date.now() < deadline) {
+            const clickedStep = await callTransport(() => session.evaluate(`(() => {
+              const btns = [...document.querySelectorAll('.weui-desktop-dialog button, .weui-desktop-dialog a.weui-desktop-btn')];
+              const match = btns.find((b) => {
+                if (!b.getClientRects || !b.getClientRects().length) return false;
+                if (b.disabled || /_disabled/.test(String(b.className || ''))) return false;
+                return (b.innerText || '').trim() === ${JSON.stringify(stepText)};
+              });
+              if (!match) return false;
+              match.click();
+              return true;
+            })()`, tabId));
+            if (clickedStep) {
+              clicked = true;
+              await pause(Math.min(interval, 1000));
+              break;
+            }
+            await pause(500);
+          }
+          if (!clicked && stepText === '下一步') {
+            throw new CliError('微信公众号封面上传弹窗未出现「下一步」按钮');
+          }
+        }
+      }
+      await waitFor(
+        (page) => page.hasCover === true,
+        '微信公众号封面图上传后未检测到预览',
+      );
     }
 
     const savedClick = await callTransport(() => session.evaluate(buildClickSaveExpr(), tabId));
@@ -828,7 +1078,7 @@ export function createWechatClient({
     );
 
     const previousTab = tabId;
-    const readbackTab = await callTransport(() => session.openTab(editUrl));
+    const readbackTab = await callTransport(() => session.openTab(editUrl, { background: true }));
     try {
       const restored = await waitFor(
         (page) => page.isEditor && page.appmsgid === id && page.saved === true && !page.saving,
