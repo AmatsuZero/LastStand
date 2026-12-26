@@ -52,7 +52,7 @@ flowchart LR
 公众号编辑器不支持外部 CSS、不支持 `<details>` 折叠、不支持站内相对路径跳转，也不支持 Mermaid 源码和自定义 HTML 架构图。转换层按以下规则做确定性降级：
 
 - **样式全内联**：标题（H1 降级为 H2）、段落、表格（包裹横向滚动容器）、代码块、引用块、列表统一写入 inline `style`。
-- **可渲染视觉块转 Retina PNG**：`mermaid` 围栏、内联 SVG 以及白名单 class 的 HTML 架构块（如 `arch-diagram`、`flow-timeline`、`pc-helper-diagram`）由无头 Chrome 渲染为 2× PNG，并以 `SYNDICATE_ASSET_N` 占位符暂存。
+- **可渲染视觉块转 Retina PNG**：`mermaid` 围栏、内联 SVG 以及白名单 class 的 HTML 架构块（如 `arch-diagram`、`flow-timeline`、`pc-helper-diagram`）由无头 Chrome 渲染为 2× PNG，并以内部唯一占位符暂存。
 - **折叠块展开**：原始 `<details>` 与 Hugo 短代码展开为「加粗摘要标题 + 展开内容」，Chroma `<div class="highlight">` 还原为带样式的 `<pre><code>`。
 - **脚注与链接转文末参考**：GFM 脚注、外链与站内互链统一收集为文末「参考链接」编号条目，正文保留 `<sup>[n]</sup>` 角标；顶部插入纯文本「原文首发于 LastStand」回链框。
 - **兼容微信校验规则**：
@@ -133,7 +133,7 @@ sequenceDiagram
 3. **封面弹窗抢点 + 假保存 + 提前关 Tab**：已有封面的草稿打开图库弹窗后，旧封面本身处于选中态且「下一步」可点，异步上传还没完成就会误选旧图；保存时按钮文字会短暂变空（不是「保存中」）且无 toast，旧逻辑轮询 2 次就以为完成并关闭了原 Tab，中止了保存请求。修复：等弹窗首图变化且 loading 消失后再点「下一步」，并校验 `coverUrl !== beforeCoverUrl`；保存改为轮询接口确认 `update_time > beforeUpdateTime`。
 4. **ProseMirror 在开头 `<blockquote>` 删除后光标仍留在引用块内**：重复写入已有草稿时，全文被粘贴进空 `<blockquote>`，触发「引用字数：7079/300」拦截保存。修复：清空后若仍有残余 `blockquote`，循环退格跳出。
 5. **微信强校验单次 `<blockquote>` 不超过 300 字**：428 字、631 字的长提示框都会被拦。修复：超过 220 字的引用块改用同样式 `<section>` 渲染。
-6. **先压平空白再剥离占位符导致贪婪吞数字**：`SYNDICATE_ASSET_2\n2.2 GameController` 压平后变成 `SYNDICATE_ASSET_22.2GameController`，`\d+` 把小节号 `2` 吞掉，造成回读差 3 个字符。修复：在 `extractHtmlShape`、`projectDomShape`、`wechatContentShape` 中全部改为先剥离占位符再压平空白。
+6. **先压平空白再剥离占位符导致贪婪吞数字**：如 `PLACEHOLDER_2\n2.2 GameController` 压平后变成 `PLACEHOLDER_22.2GameController`，`\d+` 把小节号 `2` 吞掉，造成回读差 3 个字符。修复：在 `extractHtmlShape`、`projectDomShape`、`wechatContentShape` 中全部改为先剥离占位符再压平空白。
 7. **文章设置弹层的三个隐藏细节**：
    - 原文链接需点击 `.popover_inner .btn_primary.jsPopoverBt`「确定」才会提交；
    - 原创声明完成后隐藏 span `.js_unset_original_title` 仍保留文字「未声明」，必须按可见性判断；

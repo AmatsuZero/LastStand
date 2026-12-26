@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-c95d3682",
+  "source": "content/posts/wechat-mp-cdp-syndicate/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "给 Hugo 博客接上微信公众号同步：独立 Chrome CDP、内联排版与本地 mflux 封面"
+  }
+}
