@@ -341,6 +341,11 @@ function assertNoBlock(page) {
       err.code = 'WECHAT_CONTENT_STRUCTURE_WARNING';
       throw err;
     }
+    if (/引用字数/.test(text)) {
+      const err = new CliError(`微信公众号引用字数超限：${redactToken(text).slice(0, 260)}`);
+      err.code = 'WECHAT_QUOTE_LIMIT';
+      throw err;
+    }
   }
   if (page.securityCheck === true) {
     const err = new CliError('微信公众号触发安全验证或验证码弹窗');
@@ -389,10 +394,19 @@ function buildReadPageExpr() {
   const isDraftList = pathname === ${JSON.stringify(EDIT_PATH)} && (action === 'list_card' || action === 'list_ex' || (params.get('type') === ${JSON.stringify(DRAFT_LIST_TYPE)} && action !== 'edit'));
   const isEditor = location.origin === ${JSON.stringify(WECHAT_ORIGIN)} && pathname === ${JSON.stringify(EDIT_PATH)} && !isDraftList && Boolean(editor);
   const coverNode = document.querySelector(S.coverPreview);
+  const extractCoverUrl = (node) => {
+    if (!node) return '';
+    if (node.tagName === 'IMG') return node.currentSrc || node.getAttribute('src') || '';
+    const style = node.getAttribute('style') || '';
+    const match = style.match(/url\\(\\s*["']?([^"')]+)["']?\\s*\\)/i);
+    return match ? match[1] : '';
+  };
+  const rawCoverUrl = extractCoverUrl(coverNode);
+  const coverUrl = rawCoverUrl ? rawCoverUrl.split(/[?#]/)[0] : '';
   const hasCover = Boolean(
     coverNode && (
-      (coverNode.tagName === 'IMG' && (coverNode.currentSrc || coverNode.getAttribute('src')) && coverNode.naturalWidth !== 0) ||
-      /url\\(/i.test(coverNode.getAttribute('style') || '')
+      (coverNode.tagName === 'IMG' && rawCoverUrl && coverNode.naturalWidth !== 0) ||
+      Boolean(rawCoverUrl)
     )
   );
   const notices = [...document.querySelectorAll(S.notices)]
@@ -432,6 +446,7 @@ function buildReadPageExpr() {
     isDraftList,
     missing,
     hasCover,
+    coverUrl,
     saved,
     saving,
     saveConfirmed,
@@ -858,10 +873,34 @@ export function createWechatClient({
 
     const editUrl = buildEditUrl(token, id);
     await callTransport(() => session.navigate(editUrl, tabId));
-    await waitFor(
+    const initialEditorPage = await waitFor(
       (page) => page.isEditor && page.appmsgid === id,
       `微信公众号编辑页未就绪（appmsgid=${id}）`,
     );
+    const beforeCoverUrl = initialEditorPage.coverUrl || '';
+    const readDraftMeta = async () => {
+      const res = await callTransport(() => session.evaluate(`(async () => {
+        try {
+          if (typeof fetch !== 'function') return null;
+          const r = await fetch('/cgi-bin/appmsg?begin=0&count=20&type=77&action=list_card&f=json&ajax=1&token=${token}');
+          if (!r.ok) return null;
+          const d = await r.json();
+          const items = d?.app_msg_info?.item;
+          if (!Array.isArray(items)) return null;
+          const hit = items.find((it) => String(it?.app_id ?? '') === ${JSON.stringify(id)});
+          if (!hit) return null;
+          const rawCover = String(hit?.multi_item?.[0]?.cover ?? '');
+          return {
+            updateTime: Number(hit?.update_time ?? 0) || 0,
+            coverUrl: rawCover ? rawCover.split(/[?#]/)[0] : '',
+          };
+        } catch {
+          return null;
+        }
+      })()`, tabId));
+      return res && typeof res === 'object' && typeof res.updateTime === 'number' ? res : null;
+    };
+    const beforeMeta = await readDraftMeta();
 
     // 若编辑页已有旧正文，先在独立 tick 里清空，避免与 paste 同一事务冲突。
     if (interval > 0) await pause(Math.max(interval, 2_500));
@@ -875,6 +914,10 @@ export function createWechatClient({
       if (typeof document.execCommand === 'function') {
         document.execCommand('selectAll', false);
         document.execCommand('delete', false);
+        // 若原正文以 blockquote 开头，ProseMirror 第一次 delete 后光标仍停留在空 blockquote 内，再删一次跳出块级引用。
+        for (let i = 0; i < 4 && ed.querySelector('blockquote'); i += 1) {
+          document.execCommand('delete', false);
+        }
       }
       return true;
     })()`, tabId));
@@ -1017,7 +1060,35 @@ export function createWechatClient({
           return true;
         })()`, tabId));
         await pause(Math.min(interval, 1500));
+        const beforeDialogFirstImg = await callTransport(() => session.evaluate(`(() => {
+          const dlg = document.querySelector('.weui-desktop-dialog');
+          if (!dlg) return '';
+          const first = dlg.querySelector('.weui-desktop-img-picker__img-thumb, .img_item .pic, .js_img_item img');
+          if (!first) return '';
+          if (first.tagName === 'IMG') return first.currentSrc || first.getAttribute('src') || '';
+          return first.getAttribute('style') || '';
+        })()`, tabId));
         await session.setFileInputFiles(SELECTORS.coverDialogInput, [coverFile], tabId);
+        // 等待新上传的封面图落入图片库并完成选中，避免误点「下一步」复用了旧封面。
+        if (beforeDialogFirstImg) {
+          const uploadDeadline = Date.now() + 30_000;
+          while (Date.now() < uploadDeadline) {
+            const state = await callTransport(() => session.evaluate(`(() => {
+              const dlg = document.querySelector('.weui-desktop-dialog');
+              if (!dlg) return { ready: false };
+              const loading = [...dlg.querySelectorAll('.weui-desktop-loading')].some((el) => el.getClientRects?.().length > 0);
+              const first = dlg.querySelector('.weui-desktop-img-picker__img-thumb, .img_item .pic, .js_img_item img');
+              const cur = first
+                ? (first.tagName === 'IMG' ? (first.currentSrc || first.getAttribute('src') || '') : (first.getAttribute('style') || ''))
+                : '';
+              return { loading, cur };
+            })()`, tabId));
+            if (state && !state.loading && state.cur && state.cur !== beforeDialogFirstImg) break;
+            await pause(500);
+          }
+        } else {
+          await pause(Math.min(interval, 2_000));
+        }
         // 等待图片上传完成，依次点击「下一步」→「确认」（裁剪弹窗异步渲染，必须等）。
         for (const stepText of ['下一步', '确认']) {
           const deadline = Date.now() + 30_000;
@@ -1047,8 +1118,8 @@ export function createWechatClient({
         }
       }
       await waitFor(
-        (page) => page.hasCover === true,
-        '微信公众号封面图上传后未检测到预览',
+        (page) => page.hasCover === true && (!beforeCoverUrl || !page.coverUrl || page.coverUrl !== beforeCoverUrl),
+        '微信公众号封面图上传后未检测到预览更新',
       );
     }
 
@@ -1058,24 +1129,40 @@ export function createWechatClient({
     }
 
     if (interval > 0) await pause(interval);
-    let sawSaving = false;
-    let pollsAfterSave = 0;
-    await waitFor(
-      (page) => {
-        pollsAfterSave += 1;
-        if (!page.isEditor) return false;
-        const confirmed = page.saveConfirmed === true
-          || (Array.isArray(page.notices) && page.notices.some((t) => SAVED_CONFIRM_RE.test(String(t ?? ''))));
-        if (page.saving) {
-          sawSaving = true;
-          return false;
+    if (beforeMeta && beforeMeta.updateTime > 0) {
+      const saveDeadline = Date.now() + timeout;
+      let persisted = false;
+      while (Date.now() < saveDeadline) {
+        const afterMeta = await readDraftMeta();
+        if (afterMeta && afterMeta.updateTime > beforeMeta.updateTime) {
+          persisted = true;
+          break;
         }
-        if (confirmed && page.saved === true) return true;
-        if (sawSaving && page.saved === true) return true;
-        return pollsAfterSave >= 2 && page.saved === true;
-      },
-      '微信公众号草稿尚未完成保存',
-    );
+        if (interval > 0) await pause(Math.min(interval, 1000));
+      }
+      if (!persisted) {
+        throw new CliError('微信公众号草稿保存后 update_time 未更新');
+      }
+    } else {
+      let sawSaving = false;
+      let pollsAfterSave = 0;
+      await waitFor(
+        (page) => {
+          pollsAfterSave += 1;
+          if (!page.isEditor) return false;
+          const confirmed = page.saveConfirmed === true
+            || (Array.isArray(page.notices) && page.notices.some((t) => SAVED_CONFIRM_RE.test(String(t ?? ''))));
+          if (page.saving) {
+            sawSaving = true;
+            return false;
+          }
+          if (confirmed && page.saved === true) return true;
+          if (sawSaving && page.saved === true) return true;
+          return pollsAfterSave >= 2 && page.saved === true;
+        },
+        '微信公众号草稿尚未完成保存',
+      );
+    }
 
     const previousTab = tabId;
     const readbackTab = await callTransport(() => session.openTab(editUrl, { background: true }));
@@ -1085,6 +1172,9 @@ export function createWechatClient({
         `微信公众号草稿重新打开后未完成回读（appmsgid=${id}）`,
         { targetTabId: readbackTab },
       );
+      if (coverFile && beforeCoverUrl && restored.coverUrl && restored.coverUrl === beforeCoverUrl) {
+        throw new CliError('微信公众号草稿回读校验失败，封面图未更新');
+      }
       const snapshot = toSnapshot(restored, id);
       if (!matchesExpected(snapshot, { title, digest, author, html, assetCount: assets.length })) {
         throw new CliError('微信公众号草稿回读校验失败，内容或封面与预期不一致');
