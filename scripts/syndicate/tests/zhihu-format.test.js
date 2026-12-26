@@ -126,7 +126,7 @@ test('unwraps Hugo md-details and converts Chroma highlight blocks to clean pre 
     '<summary>展开 / 折叠 PBP 示例 JSON</summary>',
     '<div class="md-details-body">',
     '<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span></span></span>',
-    '<span class="line"><span class="cl">  <span class="nt">&quot;match_id&quot;</span><span class="p">:</span> <span class="s2">&quot;atp-2026&quot;</span></span></span>',
+    '<span class="line"><span class="cl">  <span class="nt">&#34;match_id&#34;</span><span class="p">:</span> <span class="s2">&quot;atp-2026&quot;</span></span></span>',
     '<span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div>',
     '</div>',
     '</details>',
