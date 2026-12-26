@@ -1,9 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isPublishedArticle, parseCsvLine, normalizePath, validateSchema } from '../src/cli.js';
+import {
+  isPublishedArticle,
+  parseCsvLine,
+  normalizePath,
+  validateSchema,
+  previewDir,
+  chromeProfileDir,
+  statusCheck,
+} from '../src/cli.js';
 import { createEntry } from '../src/manifest.js';
+import { verifyWechatPreviewCache } from '../src/wechat-publish.js';
 
 test('shared page eligibility accepts the published Ugreen bundle and rejects its section', () => {
   const root = 'content/posts/ugreen-notes/';
@@ -58,4 +70,146 @@ test('validateSchema：hash 字段接受 null 与 64 位 hex 字符串', () => {
     remote_content_hash: null,
   };
   assert.deepEqual(validateSchema(hashed), []);
+});
+
+test('validateSchema(wechat)：接受合法 selected / creating / drafted 条目', () => {
+  const selected = createEntry({ id: 'synd-11112222', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' });
+  assert.deepEqual(validateSchema(selected, 'wechat'), []);
+
+  const creating = { ...selected, phase: 'creating', draft_id: null };
+  assert.deepEqual(validateSchema(creating, 'wechat'), []);
+
+  const drafted = {
+    ...selected,
+    phase: 'drafted',
+    draft_id: '10000123',
+    article_id: null,
+    url: null,
+  };
+  assert.deepEqual(validateSchema(drafted, 'wechat'), []);
+});
+
+test('validateSchema(wechat)：拒绝 token= URL、非纯数字 draft_id、非 null article_id 与 published phase', () => {
+  const base = createEntry({ id: 'synd-11112222', source: 'content/posts/a/index.md' });
+
+  const tokenUrl = { ...base, phase: 'drafted', draft_id: '10000123', url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=10000123&token=secret123' };
+  assert.match(validateSchema(tokenUrl, 'wechat').join(';'), /token/);
+
+  const nonNullUrl = { ...base, phase: 'drafted', draft_id: '10000123', url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=10000123' };
+  assert.match(validateSchema(nonNullUrl, 'wechat').join(';'), /url/);
+
+  const badDraftId = { ...base, phase: 'drafted', draft_id: '0123abc' };
+  assert.match(validateSchema(badDraftId, 'wechat').join(';'), /草稿 ID|draft_id/);
+
+  const withArticleId = { ...base, phase: 'drafted', draft_id: '10000123', article_id: '10000123' };
+  assert.match(validateSchema(withArticleId, 'wechat').join(';'), /article_id/);
+
+  const published = { ...base, phase: 'published', draft_id: '10000123' };
+  assert.match(validateSchema(published, 'wechat').join(';'), /phase/);
+});
+
+test('previewDir 与 chromeProfileDir：wechat 使用独立缓存子目录', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  assert.equal(previewDir('juejin', 'synd-11112222'), path.join(root, '.cache/syndicate/synd-11112222'));
+  assert.equal(previewDir('zhihu', 'synd-11112222'), path.join(root, '.cache/syndicate/zhihu/synd-11112222'));
+  assert.equal(previewDir('wechat', 'synd-11112222'), path.join(root, '.cache/syndicate/wechat/synd-11112222'));
+  assert.equal(chromeProfileDir, path.join(root, '.cache/syndicate/wechat/chrome-profile'));
+});
+
+test('statusCheck(wechat)：空目录通过，且检测到重复 draft_id 与 token= 泄漏', async () => {
+  const tmpEmpty = await mkdtemp(path.join(os.tmpdir(), 'synd-wechat-empty-'));
+  const tmpDup = await mkdtemp(path.join(os.tmpdir(), 'synd-wechat-dup-'));
+  const errors = [];
+  const origError = console.error;
+  const origLog = console.log;
+  console.error = (...args) => errors.push(args.join(' '));
+  console.log = () => {};
+  const listPages = async (kind) => (
+    kind === 'published'
+      ? [{
+        path: 'content/posts/ios-app-traffic-capture-postmortem/index.md',
+        permalink: 'https://example.com/posts/ios-app-traffic-capture-postmortem/',
+        kind: 'page',
+        title: 'iOS 抓包复盘',
+      }]
+      : []
+  );
+  try {
+    const emptyCode = await statusCheck('wechat', { dir: tmpEmpty, checkGit: false, listPages });
+    assert.equal(emptyCode, 0);
+
+    const a = {
+      ...createEntry({ id: 'synd-aaaa1111', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' }),
+      phase: 'drafted',
+      draft_id: '10000999',
+    };
+    const b = {
+      ...createEntry({ id: 'synd-bbbb2222', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' }),
+      phase: 'drafted',
+      draft_id: '10000999',
+      url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?token=leak',
+    };
+    await writeFile(path.join(tmpDup, `${a.id}.json`), JSON.stringify(a, null, 2), 'utf8');
+    await writeFile(path.join(tmpDup, `${b.id}.json`), JSON.stringify(b, null, 2), 'utf8');
+
+    const dupCode = await statusCheck('wechat', { dir: tmpDup, checkGit: false, listPages });
+    assert.equal(dupCode, 1);
+    const joined = errors.join('\n');
+    assert.match(joined, /10000999/);
+    assert.match(joined, /token/);
+  } finally {
+    console.error = origError;
+    console.log = origLog;
+    await rm(tmpEmpty, { recursive: true, force: true });
+    await rm(tmpDup, { recursive: true, force: true });
+  }
+});
+
+test('verifyWechatPreviewCache：篡改 cover.png 或缺少 article_sha256 时在打开浏览器前拒绝', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'synd-wechat-preview-'));
+  const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+  try {
+    const html = '<section><p>hello</p></section>';
+    const cover = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    await writeFile(path.join(dir, 'article.html'), html, 'utf8');
+    await writeFile(path.join(dir, 'cover.png'), cover);
+
+    const validPreview = {
+      version: 1,
+      id: 'synd-11112222',
+      source: 'content/posts/a/index.md',
+      source_hash: 'src-hash',
+      previewed_output_hash: 'out-hash',
+      article_sha256: sha(Buffer.from(html, 'utf8')),
+      cover_file: 'cover.png',
+      cover_sha256: sha(cover),
+      assets: [],
+      title: '测试标题',
+      digest: '',
+      author: '主线程之外',
+      previewed_at: new Date().toISOString(),
+    };
+
+    const ok = await verifyWechatPreviewCache({
+      preview: validPreview,
+      previewDir: dir,
+      expectedSourceHash: 'src-hash',
+    });
+    assert.equal(ok.html, html);
+
+    const missingArticleSha = { ...validPreview };
+    delete missingArticleSha.article_sha256;
+    await assert.rejects(
+      () => verifyWechatPreviewCache({ preview: missingArticleSha, previewDir: dir, expectedSourceHash: 'src-hash' }),
+      /重新 preview/,
+    );
+
+    await writeFile(path.join(dir, 'cover.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9]));
+    await assert.rejects(
+      () => verifyWechatPreviewCache({ preview: validPreview, previewDir: dir, expectedSourceHash: 'src-hash' }),
+      /重新 preview/,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -11,7 +12,17 @@ import { renderAndReplace, DEFAULT_HTML_BLOCK_CLASSES } from './htmlBlockToImage
 import { createGithubCdnUploader } from './githubCdnUploader.js';
 import { createEntry, listEntries, makeId, saveEntry } from './manifest.js';
 import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
-import { CliError, overridesFromFlags, parseCommandArgs, resolvePublishMode, validateOverrides } from './args.js';
+import {
+  CliError,
+  WECHAT_DEFAULT_AUTHOR,
+  overridesFromFlags,
+  parseCommandArgs,
+  parseWechatAppMsgId,
+  resolvePublishMode,
+  validateOverrides,
+  validateWechatOverrides,
+  wechatOverridesFromFlags,
+} from './args.js';
 import { parseZhihuId, runZhihuOperation, zhihuUrl } from './zhihu-publish.js';
 import { MERMAID_MODULE, MERMAID_RENDER_VERSION } from './zhihu-mermaid.js';
 
@@ -28,11 +39,13 @@ const SANITIZE_PREFIX = 'content/posts/ugreen-notes/';
 const ID_RE = /^synd-[0-9a-f]{8}$/;
 const NONCE_RE = /^[0-9a-f]{16}$/;
 const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'published', 'updating', 'republishing']);
+const WECHAT_PHASES = new Set(['selected', 'creating', 'drafted']);
 const ENTRY_KEYS = [
   'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
   'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash', 'previous_article_id',
   'images', 'overrides',
 ];
+const chromeProfileDir = path.join(CACHE_DIR, 'wechat', 'chrome-profile');
 
 function normalizePath(arg) {
   if (!arg) return '';
@@ -43,8 +56,13 @@ function normalizePath(arg) {
 
 const rel = (full) => path.relative(ROOT, full);
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+const sha256Bytes = (buf) => createHash('sha256').update(buf).digest('hex');
 const stateDirectory = (platform) => path.join(TOOL_DIR, 'state', platform);
-const previewDir = (platform, id) => path.join(platform === 'zhihu' ? path.join(CACHE_DIR, 'zhihu') : CACHE_DIR, id);
+const previewDir = (platform, id) => {
+  if (platform === 'zhihu') return path.join(CACHE_DIR, 'zhihu', id);
+  if (platform === 'wechat') return path.join(CACHE_DIR, 'wechat', id);
+  return path.join(CACHE_DIR, id);
+};
 const previewPath = (platform, id) => path.join(previewDir(platform, id), 'preview.json');
 
 async function withLock(name, job) {
@@ -187,17 +205,72 @@ async function renderArticle(source, hit, platform, title) {
       const uploader = createGithubCdnUploader({ token: token.trim(), cwd: CACHE_DIR });
       // 注入博客的扩展 CSS，让靠 CSS 类着色的图（arch-diagram 等）渲染出正确颜色。
       // 这些 CSS 是博客主题的一部分，不写死在渲染器里；新样式加进 extended 目录即自动生效。
-      let css = '';
-      const cssDir = path.join(ROOT, 'assets/css/extended');
-      try {
-        const names = (await readdir(cssDir)).filter((n) => n.endsWith('.css')).sort();
-        for (const n of names) css += await readFile(path.join(cssDir, n), 'utf8') + '\n';
-      } catch { /* 无扩展 CSS 时用默认样式 */ }
+      const css = await readExtendedCss();
       return await renderAndReplace(body, htmlBlocks, (p, sha) => uploader.upload(p, sha), {
         rendererOptions: { css },
       });
     } finally {
       if (platform === 'zhihu') await rm(out, { recursive: true, force: true });
+    }
+  });
+}
+
+async function readExtendedCss() {
+  let css = '';
+  const cssDir = path.join(ROOT, 'assets/css/extended');
+  try {
+    const names = (await readdir(cssDir)).filter((n) => n.endsWith('.css')).sort();
+    for (const n of names) css += await readFile(path.join(cssDir, n), 'utf8') + '\n';
+  } catch { /* 无扩展 CSS 时用默认样式 */ }
+  return css;
+}
+
+function wechatSourceHash(article, overrides = {}, localImageShas = [], { formatVersion = '', coverRenderVersion = '' } = {}) {
+  return sha256(JSON.stringify({
+    rendered: article.rendered,
+    permalink: article.permalink,
+    title: article.title,
+    description: article.description ?? '',
+    tags: article.tags ?? [],
+    categories: article.categories ?? [],
+    overrides: overrides ?? {},
+    formatVersion,
+    coverRenderVersion,
+    localImageShas,
+  }));
+}
+
+async function exportWechatArticle(source, hit, overrides = {}) {
+  return withLock('hugo-export', async () => {
+    const out = await mkdtemp(path.join(CACHE_DIR, 'hugo-wechat-'));
+    try {
+      const articles = await exportArticles({ root: ROOT, out });
+      const article = articles.find((a) => a.permalink === hit.permalink);
+      if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit.permalink}）`);
+      const { WECHAT_FORMAT_VERSION, prepareWechatArticle } = await import('./wechat-format.js');
+      const { COVER_RENDER_VERSION } = await import('./wechat-cover.js');
+      const prepared = await prepareWechatArticle(article.rendered, {
+        title: overrides?.title || article.title,
+        sourceTitle: article.title,
+        digest: overrides?.digest ?? (article.description || undefined),
+        author: overrides?.author || WECHAT_DEFAULT_AUTHOR,
+        tags: article.tags ?? [],
+        categories: article.categories ?? [],
+        permalink: article.permalink,
+        baseURL: article.baseURL,
+        assetDir: out,
+        sanitizeCorporateFlag: source.startsWith(SANITIZE_PREFIX),
+      });
+      const localImageShas = prepared.assets
+        .filter((asset) => asset.kind === 'image' || asset.kind === 'svg')
+        .map((asset) => ({ filename: asset.filename, sha: asset.sha }));
+      const sourceHash = wechatSourceHash(article, overrides, localImageShas, {
+        formatVersion: WECHAT_FORMAT_VERSION,
+        coverRenderVersion: COVER_RENDER_VERSION,
+      });
+      return { article, prepared, sourceHash };
+    } finally {
+      await rm(out, { recursive: true, force: true });
     }
   });
 }
@@ -251,18 +324,30 @@ async function selectArticle(source, values, platform) {
   // 设计 v4 §4.2：显式 overrides。Hugo title 作为默认值——导出模板只有正文，
   // 没有 H1 可供掘金 CLI 的 inferredTitle 推断，必须显式给出 --title。
   const defaults = hit.title ? { title: hit.title } : {};
-  const provided = overridesFromFlags(values ?? {});
-  if (platform === 'juejin' && source.startsWith(SANITIZE_PREFIX)) {
+  const provided = platform === 'wechat'
+    ? wechatOverridesFromFlags(values ?? {})
+    : overridesFromFlags(values ?? {});
+  if ((platform === 'juejin' || platform === 'wechat') && source.startsWith(SANITIZE_PREFIX)) {
     for (const overrides of [defaults, provided]) {
       if (typeof overrides.title === 'string') overrides.title = sanitizeCorporate(overrides.title);
       if (typeof overrides.brief === 'string') overrides.brief = sanitizeCorporate(overrides.brief);
+      if (typeof overrides.digest === 'string') overrides.digest = sanitizeCorporate(overrides.digest);
     }
   }
 
   const existing = await findEntry(source, platform);
   if (existing) {
     // 重复 select 允许补/改 overrides（例如先选入、后查到分类与标签 ID 再补），沿用原 ID。
-    const merged = { ...defaults, ...existing.entry.overrides, ...provided };
+    // 微信再次 select 未显式传 --author 时保留既有 author，避免被默认值覆盖。
+    const patch = { ...provided };
+    if (platform === 'wechat' && values?.author === undefined && existing.entry.overrides?.author) {
+      delete patch.author;
+    }
+    const merged = { ...defaults, ...existing.entry.overrides, ...patch };
+    if (platform === 'wechat') {
+      const issues = validateWechatOverrides(merged);
+      if (issues.length) throw new CliError(`微信公众号 override 校验失败: ${issues.join('；')}`);
+    }
     if (JSON.stringify(merged) !== JSON.stringify(existing.entry.overrides)) {
       existing.entry.overrides = merged;
       await saveEntry(dir, existing.entry);
@@ -275,20 +360,167 @@ async function selectArticle(source, values, platform) {
 
   const id = makeId();
   const overrides = { ...defaults, ...provided };
+  if (platform === 'wechat') {
+    const issues = validateWechatOverrides(overrides);
+    if (issues.length) throw new CliError(`微信公众号 override 校验失败: ${issues.join('；')}`);
+  }
   await saveEntry(dir, createEntry({ id, source: hit.path, overrides }));
   console.log(`已选入: ${source}`);
   console.log(`  ID: ${id}`);
   console.log(`  状态: ${rel(path.join(dir, `${id}.json`))}`);
   console.log(`  overrides: ${JSON.stringify(overrides)}`);
   if (platform === 'juejin') console.log('  提示: brief 需 50–100 字，category/tags 用 juejin category list / tag search 查询后再补。');
+  if (platform === 'wechat') console.log('  提示: 可通过 --digest（≤120 字）与 --author 自定义摘要与作者；运行 preview --platform wechat 生成预览与封面。');
   return 0;
 }
 
 // ---------------------------------------------------------------- preview
 
-async function previewCommand({ positionals, platform }) {
+async function previewWechat(source, flags, values) {
+  const item = await requireSelected(source, 'wechat');
+  const hit = await requirePublishedPage(source);
+  const overrides = item.entry.overrides ?? {};
+  const { prepared, sourceHash } = await exportWechatArticle(source, hit, overrides);
+
+  const {
+    createChromeSession,
+    renderMermaidWithChrome,
+    renderSvgToPng,
+    renderHtmlBlockToPng,
+    renderCoverOverlayToPng,
+  } = await import('./chrome-cdp.js');
+  const { generateWechatCover } = await import('./wechat-cover.js');
+  const { buildWechatPreviewHtml } = await import('./wechat-format.js');
+
+  const outDir = previewDir('wechat', item.id);
+  const assetsDir = path.join(outDir, 'assets');
+  await rm(assetsDir, { recursive: true, force: true });
+  await mkdir(assetsDir, { recursive: true });
+
+  const extendedCss = prepared.assets.some((asset) => asset.kind === 'html-block')
+    ? await readExtendedCss()
+    : '';
+
+  const tmpProfile = await mkdtemp(path.join(os.tmpdir(), 'syndicate-wechat-preview-'));
+  const session = await createChromeSession({ profileDir: tmpProfile, headless: true });
+  const renderedAssets = [];
+  const previewAssets = [];
+  let coverResult;
+  try {
+    for (const asset of prepared.assets) {
+      let bytes;
+      let filename;
+      let mime;
+      if (asset.kind === 'image') {
+        bytes = Buffer.from(asset.base64, 'base64');
+        filename = `${asset.marker}-${asset.filename}`;
+        mime = asset.mime;
+      } else if (asset.kind === 'svg') {
+        bytes = await renderSvgToPng(asset.source, session);
+        filename = `${asset.marker}-${path.basename(asset.filename, '.svg')}.png`;
+        mime = 'image/png';
+      } else if (asset.kind === 'mermaid') {
+        bytes = await renderMermaidWithChrome(asset.source, session);
+        filename = `${asset.marker}-${asset.filename}`;
+        mime = 'image/png';
+      } else if (asset.kind === 'html-block') {
+        bytes = await renderHtmlBlockToPng(asset.html, session, { css: extendedCss });
+        filename = `${asset.marker}-${asset.filename}`;
+        mime = 'image/png';
+      } else {
+        throw new CliError(`不支持的微信资产类型: ${asset.kind}`);
+      }
+      const assetFile = path.join(assetsDir, filename);
+      await writeFile(assetFile, bytes);
+      const assetSha = sha256Bytes(bytes);
+      renderedAssets.push({
+        marker: asset.marker,
+        filePath: path.relative(outDir, assetFile).split(path.sep).join('/'),
+        filename,
+        mime,
+        sha256: assetSha,
+      });
+      previewAssets.push({
+        marker: asset.marker,
+        kind: 'image',
+        filename,
+        mime,
+        base64: bytes.toString('base64'),
+      });
+    }
+
+    coverResult = await generateWechatCover({
+      outDir,
+      source,
+      title: prepared.title,
+      digest: prepared.digest,
+      tags: prepared.tags,
+      categories: prepared.categories,
+      coverPath: overrides.cover ? path.resolve(ROOT, overrides.cover) : undefined,
+      coverBgPath: overrides.cover_bg ? path.resolve(ROOT, overrides.cover_bg) : undefined,
+      coverPrompt: overrides.cover_prompt,
+      provider: values?.['cover-provider'] ?? 'auto',
+      regenCover: flags.includes('--regen-cover'),
+      root: ROOT,
+      renderOverlay: (html, _unused, opts) => renderCoverOverlayToPng(html, session, opts),
+    });
+  } finally {
+    try { await session.close(); } catch { /* ignore */ }
+    await rm(tmpProfile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+  }
+
+  const articleBytes = Buffer.from(prepared.html, 'utf8');
+  const articleSha = sha256Bytes(articleBytes);
+  const coverSha = sha256Bytes(coverResult.coverPng);
+  const coverFile = path.basename(coverResult.coverFile);
+  const outFile = path.join(outDir, 'article.html');
+  const previewHtmlFile = path.join(outDir, 'preview.html');
+  const coverDataUrl = `data:image/png;base64,${coverResult.coverPng.toString('base64')}`;
+  const previewHtml = buildWechatPreviewHtml({ ...prepared, assets: previewAssets }, { coverDataUrl });
+  const digest = prepared.digest ?? '';
+  const previewedOutputHash = sha256(JSON.stringify({
+    version: 1,
+    source_hash: sourceHash,
+    article_sha256: articleSha,
+    cover_sha256: coverSha,
+    assets: renderedAssets.map(({ marker, filename, mime, sha256: s }) => ({ marker, filename, mime, sha256: s })),
+    title: prepared.title,
+    digest,
+    author: prepared.author,
+  }));
+
+  await writeFile(outFile, articleBytes);
+  await writeFile(previewHtmlFile, previewHtml, 'utf8');
+  await writeFile(previewPath('wechat', item.id), JSON.stringify({
+    version: 1,
+    id: item.id,
+    source,
+    source_hash: sourceHash,
+    previewed_output_hash: previewedOutputHash,
+    article_sha256: articleSha,
+    resolved_cover_provider: coverResult.resolvedProvider,
+    cover_file: coverFile,
+    cover_sha256: coverSha,
+    title: prepared.title,
+    digest,
+    author: prepared.author,
+    assets: renderedAssets,
+    previewed_at: new Date().toISOString(),
+  }, null, 2) + '\n', 'utf8');
+
+  console.log(`预览产物: ${rel(previewHtmlFile)}（正文: ${rel(outFile)}）`);
+  console.log(`封面图: ${rel(coverResult.coverFile)}（provider=${coverResult.resolvedProvider}）`);
+  console.log(`previewed_output_hash: ${previewedOutputHash}`);
+  for (const warning of prepared.warnings) console.log(`  ${warning}`);
+  if (coverResult.warning) console.log(`  ${coverResult.warning}`);
+  console.log('preview 不改 Git 跟踪的状态文件，也不写远端。');
+  return 0;
+}
+
+async function previewCommand({ positionals, flags = [], values = {}, platform }) {
   const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate preview <path>');
+  if (platform === 'wechat') return previewWechat(source, flags, values);
   const item = await requireSelected(source, platform);
   const hit = await requirePublishedPage(source);
 
@@ -333,6 +565,15 @@ async function publishCommand({ flags, positionals, platform }) {
     if (platform === 'juejin') {
       const issues = validateOverrides(entry);
       console.log(`  摘要校验: ${issues.length ? issues.join('；') : '通过（brief 50–100 字）'}`);
+    }
+    if (platform === 'wechat') {
+      const issues = validateWechatOverrides(entry.overrides);
+      console.log(`  字段校验: ${issues.length ? issues.join('；') : '通过'}`);
+      if (preview?.resolved_cover_provider) {
+        console.log(`  封面 provider: ${preview.resolved_cover_provider}`);
+      }
+      console.log('  微信公众号 v1 仅支持推送到草稿箱，确认预览后请使用 draft --platform wechat。');
+      return 0;
     }
     console.log('  确认预览后，首次发布用 --yes，更新用 --update。');
     return 0;
@@ -419,14 +660,86 @@ async function submitZhihu(source, action, remoteId) {
   return 0;
 }
 
-async function draftCommand({ positionals }) {
+async function withWechatClient(job) {
+  const { createChromeSession } = await import('./chrome-cdp.js');
+  const { createWechatClient } = await import('./wechat-browser.js');
+  const session = await createChromeSession({ profileDir: chromeProfileDir, headless: false });
+  const client = createWechatClient({
+    session,
+    onWaitLogin: () => console.log('请在独立 Chrome 窗口中扫码登录微信公众号后台…'),
+  });
+  try {
+    return await job(client);
+  } finally {
+    await client.close();
+  }
+}
+
+async function submitWechat(source, action, remoteId) {
+  const item = await requireSelected(source, 'wechat');
+  const hit = await requirePublishedPage(source);
+  const dir = stateDirectory('wechat');
+  const { runWechatOperation, verifyWechatPreviewCache } = await import('./wechat-publish.js');
+
+  let bundle;
+  let previewHash;
+  if (action === 'draft') {
+    const preview = await readPreview('wechat', item.id);
+    if (!preview?.previewed_output_hash || preview.id !== item.id || preview.source !== source) {
+      throw new CliError(`请先 preview 再提交: ${source}（npm run syndicate -- preview ${source} --platform wechat）`);
+    }
+    // 仅通过 Hugo 重导计算 source_hash，绝不在 draft 阶段重跑 mflux 或 Chrome 渲染。
+    const { sourceHash } = await exportWechatArticle(source, hit, item.entry.overrides);
+    const verified = await verifyWechatPreviewCache({
+      preview,
+      previewDir: previewDir('wechat', item.id),
+      expectedSourceHash: sourceHash,
+    });
+    bundle = {
+      title: preview.title,
+      digest: preview.digest ?? '',
+      author: preview.author,
+      html: verified.html,
+      coverFile: verified.coverFile,
+      assets: verified.assets,
+    };
+    previewHash = verified.previewedOutputHash;
+  }
+
+  const result = await withWechatClient(async (client) => {
+    await client.ensureLogin();
+    return runWechatOperation({
+      dir,
+      entry: item.entry,
+      client,
+      action,
+      bundle,
+      previewHash,
+      remoteId,
+    });
+  });
+  console.log(`微信公众号草稿已保存（appmsgid=${result.draft_id}）`);
+  console.log(`  状态: ${rel(path.join(dir, `${result.id}.json`))}`);
+  return 0;
+}
+
+async function draftCommand({ positionals, platform }) {
   const source = normalizePath(positionals[0]);
+  if (platform === 'wechat') {
+    if (!source) throw new CliError('用法: syndicate draft <path> --platform wechat');
+    return withLock('wechat-publish', () => withSource('wechat', source, () => submitWechat(source, 'draft')));
+  }
   if (!source) throw new CliError('用法: syndicate draft <path> --platform zhihu');
   return withSource('zhihu', source, () => submitZhihu(source, 'draft'));
 }
 
-async function adoptCommand({ positionals }) {
+async function adoptCommand({ positionals, platform }) {
   const source = normalizePath(positionals[0]);
+  if (platform === 'wechat') {
+    if (!source || !positionals[1]) throw new CliError('用法: syndicate adopt <path> <appmsgid> --platform wechat');
+    const id = parseWechatAppMsgId(positionals[1]);
+    return withLock('wechat-publish', () => withSource('wechat', source, () => submitWechat(source, 'adopt', id)));
+  }
   if (!source || !positionals[1]) throw new CliError('用法: syndicate adopt <path> <zhihu-url> --platform zhihu');
   const id = parseZhihuId(positionals[1]);
   return withLock('zhihu-publish', () => withSource('zhihu', source, () => submitZhihu(source, 'adopt', id)));
@@ -462,6 +775,23 @@ function validateSchema(e, platform = 'juejin') {
       } catch (err) {
         errs.push(err.message);
       }
+    }
+  }
+  if (platform === 'wechat') {
+    if (e.article_id !== null) errs.push('微信公众号 v1 条目 article_id 应为 null');
+    if (!WECHAT_PHASES.has(e.phase)) errs.push(`微信公众号 v1 phase 非法: ${e.phase}（仅允许 selected/creating/drafted）`);
+    if (e.draft_id !== null) {
+      try {
+        parseWechatAppMsgId(e.draft_id);
+      } catch (err) {
+        errs.push(err.message);
+      }
+    }
+    if (e.url !== null) {
+      if (typeof e.url === 'string' && /[?&]token=/i.test(e.url)) {
+        errs.push('微信公众号 url 禁止包含会话 token=');
+      }
+      errs.push('微信公众号 v1 条目 url 应为 null');
     }
   }
   return errs;
@@ -505,6 +835,32 @@ async function statusOnline(platform) {
     });
   }
 
+  if (platform === 'wechat') {
+    const known = items.filter(({ entry }) => entry?.draft_id);
+    if (!known.length) return items.some(({ entry }) => !entry) ? 1 : 0;
+    return withWechatClient(async (client) => {
+      await client.ensureLogin();
+      let failures = items.filter(({ entry }) => !entry).length;
+      for (const { entry } of known) {
+        try {
+          const id = parseWechatAppMsgId(entry.draft_id);
+          const current = await client.inspectDraft(id);
+          if (!current) {
+            failures++;
+            console.error(`  ${entry.id}: 远端草稿 ${id} 不存在（可能已删除或已发布）`);
+            continue;
+          }
+          const drift = entry.remote_content_hash && current.fingerprint !== entry.remote_content_hash;
+          console.log(`  ${entry.id}: 草稿 ${id}${drift ? '，与已记录的远端版本不同' : '，内容一致'}`);
+        } catch (err) {
+          failures++;
+          console.error(`  ${entry.id}: 远端核对失败 ${err.message}`);
+        }
+      }
+      return failures ? 1 : 0;
+    });
+  }
+
   const wanted = new Map();
   for (const item of items) {
     if (item.entry?.nonce) wanted.set(item.entry.nonce, item.entry.id);
@@ -539,15 +895,14 @@ async function statusOnline(platform) {
 }
 
 // 离线：CI 用。只读 Git / Hugo / 状态文件，不调任何网络。
-async function statusCheck(platform) {
+async function statusCheck(platform, { dir = stateDirectory(platform), checkGit = true, listPages = hugoList } = {}) {
   const problems = [];
-  const dir = stateDirectory(platform);
   const items = await listEntries(dir);
   let published;
   let drafts;
   try {
-    published = new Map((await hugoList('published')).map((p) => [p.path, p]));
-    drafts = new Set((await hugoList('drafts')).map((d) => d.path));
+    published = new Map((await listPages('published')).map((p) => [p.path, p]));
+    drafts = new Set((await listPages('drafts')).map((d) => d.path));
   } catch (err) {
     throw new CliError(`status --check 无法读取 Hugo 列表: ${err.message}（确认已安装 Hugo 且在仓库根目录可执行 hugo list published/drafts）`);
   }
@@ -596,10 +951,14 @@ async function statusCheck(platform) {
     }
     if (!sourceOwners.has(e.source)) sourceOwners.set(e.source, []);
     sourceOwners.get(e.source).push(label);
-    const remoteId = e.article_id ?? e.draft_id;
-    if (platform === 'zhihu' && remoteId) {
-      if (articleOwners.has(remoteId)) problems.push(`${label}: 知乎文章 ${remoteId} 已绑定至 ${articleOwners.get(remoteId)}`);
-      else articleOwners.set(remoteId, label);
+    const remoteId = platform === 'wechat' ? e.draft_id : (e.article_id ?? e.draft_id);
+    if ((platform === 'zhihu' || platform === 'wechat') && remoteId) {
+      if (articleOwners.has(remoteId)) {
+        const name = platform === 'wechat' ? '微信公众号草稿' : '知乎文章';
+        problems.push(`${label}: ${name} ${remoteId} 已绑定至 ${articleOwners.get(remoteId)}`);
+      } else {
+        articleOwners.set(remoteId, label);
+      }
     }
   }
 
@@ -607,11 +966,13 @@ async function statusCheck(platform) {
     if (owners.length > 1) problems.push(`重复 source: ${source}（${owners.join(', ')}）`);
   }
 
-  try {
-    const { stdout } = await run('git', ['status', '--porcelain', '--', rel(dir)], { cwd: ROOT });
-    if (stdout.trim()) problems.push(`state/${platform} 有未提交改动（防多机重复创建）:\n${stdout.trim()}`);
-  } catch (err) {
-    problems.push(`git status 检查失败: ${err.message}`);
+  if (checkGit) {
+    try {
+      const { stdout } = await run('git', ['status', '--porcelain', '--', rel(dir)], { cwd: ROOT });
+      if (stdout.trim()) problems.push(`state/${platform} 有未提交改动（防多机重复创建）:\n${stdout.trim()}`);
+    } catch (err) {
+      problems.push(`git status 检查失败: ${err.message}`);
+    }
   }
 
   console.log(`status --check: ${platform} 检查 ${items.length} 个状态文件`);
@@ -628,7 +989,7 @@ async function statusCheck(platform) {
 
 // 纯函数导出供单测：parseCsvLine 防 CSV 引号挤列、normalizePath 归一化路径、
 // validateSchema 校验状态文件字段（含 hash 字段可为 string/null）。
-export { parseCsvLine, normalizePath, validateSchema };
+export { parseCsvLine, normalizePath, validateSchema, previewDir, chromeProfileDir, wechatSourceHash, statusCheck };
 
 async function main(argv) {
   const [cmd, ...args] = argv;
@@ -642,7 +1003,7 @@ async function main(argv) {
     case 'adopt': return adoptCommand(options);
     case 'status': return options.flags.includes('--check') ? statusCheck(options.platform) : statusOnline(options.platform);
     default:
-      throw new CliError('用法: syndicate <select|preview|draft|publish|adopt|status> [path] [--platform juejin|zhihu]');
+      throw new CliError('用法: syndicate <select|preview|draft|publish|adopt|status> [path] [--platform juejin|zhihu|wechat]');
   }
 }
 
