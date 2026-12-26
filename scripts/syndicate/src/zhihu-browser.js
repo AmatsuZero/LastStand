@@ -564,6 +564,9 @@ label.click();
 await sleep(300);
 const radio = label.parentElement?.querySelector('input[type="radio"]');
 if (radio && !radio.checked) { radio.click(); await sleep(300); }
+const modal = [...document.querySelectorAll('[role=dialog], .Modal')].find((m) => m.innerText.includes('开启送礼物'));
+const confirmBtn = [...(modal?.querySelectorAll('button') || [])].find((b) => b.innerText.trim() === '确定');
+if (confirmBtn) { confirmBtn.click(); await sleep(400); }
 return true;`);
         const deadline = Date.now() + Math.min(timeout, 10_000);
         while (Date.now() < deadline) {
