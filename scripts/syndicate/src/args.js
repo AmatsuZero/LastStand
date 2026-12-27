@@ -15,8 +15,9 @@ export const WECHAT_DEFAULT_AUTHOR = '主线程之外';
 export const WECHAT_TITLE_MAX = 64;
 export const WECHAT_DIGEST_MAX = 120;
 export const WECHAT_COVER_PROVIDERS = ['auto', 'mflux', 'gradient'];
+export const X_SELECT_FLAGS = ['--title', '--cover'];
 
-const PLATFORMS = ['juejin', 'zhihu', 'wechat'];
+const PLATFORMS = ['juejin', 'zhihu', 'wechat', 'x'];
 
 // 每个命令允许的标志。空数组表示该命令不接受任何标志。
 const ALLOWED_FLAGS = {
@@ -37,7 +38,7 @@ const VALUE_FLAGS = {
 };
 
 const ALL_VALUE_FLAGS = {
-  select: [...new Set([...SELECT_OVERRIDE_FLAGS, ...WECHAT_SELECT_FLAGS])],
+  select: [...new Set([...SELECT_OVERRIDE_FLAGS, ...WECHAT_SELECT_FLAGS, ...X_SELECT_FLAGS])],
   preview: ['--cover-provider'],
 };
 
@@ -50,6 +51,10 @@ function allowedFlagsFor(cmd, platform) {
   if (platform === 'zhihu' && cmd === 'select') {
     return ['--title'];
   }
+  if (platform === 'x') {
+    if (cmd === 'select') return X_SELECT_FLAGS;
+    if (cmd === 'publish') return [];
+  }
   return ALLOWED_FLAGS[cmd] ?? [];
 }
 
@@ -60,6 +65,9 @@ function valueFlagsFor(cmd, platform) {
   }
   if (platform === 'zhihu' && cmd === 'select') {
     return ['--title'];
+  }
+  if (platform === 'x' && cmd === 'select') {
+    return X_SELECT_FLAGS;
   }
   return VALUE_FLAGS[cmd] ?? [];
 }
@@ -80,7 +88,7 @@ export function parseCommandArgs(cmd, args = []) {
       if (platform) throw new CliError('重复指定 --platform');
       platform = args[++i];
       if (!PLATFORMS.includes(platform)) {
-        throw new CliError('平台必须是 juejin、zhihu 或 wechat');
+        throw new CliError('平台必须是 juejin、zhihu、wechat 或 x');
       }
       continue;
     }
@@ -102,6 +110,9 @@ export function parseCommandArgs(cmd, args = []) {
     if (typeof a === 'string' && a.startsWith('--')) {
       if (effectivePlatform === 'wechat' && cmd === 'publish' && (a === '--yes' || a === '--update')) {
         throw new CliError(`微信公众号 v1 仅支持推送到草稿箱，不支持 ${a}（请改用 draft）`);
+      }
+      if (effectivePlatform === 'x' && cmd === 'publish' && (a === '--yes' || a === '--update')) {
+        throw new CliError(`X Articles v1 仅支持推送到草稿箱，不支持 ${a}（请改用 draft，预览后人工点发布）`);
       }
       if (!allowed.includes(a)) {
         if (effectivePlatform === 'zhihu' && cmd === 'select') {
@@ -126,8 +137,8 @@ export function parseCommandArgs(cmd, args = []) {
     }
   }
 
-  if ((cmd === 'draft' || cmd === 'adopt') && platform !== 'zhihu' && platform !== 'wechat') {
-    throw new CliError(`${cmd} 用于知乎或微信公众号，请指定 --platform zhihu 或 --platform wechat`);
+  if ((cmd === 'draft' || cmd === 'adopt') && !['zhihu', 'wechat', 'x'].includes(platform)) {
+    throw new CliError(`${cmd} 用于知乎、微信公众号或 X Articles，请指定 --platform zhihu、wechat 或 x`);
   }
   if (effectivePlatform === 'wechat' && cmd === 'preview' && values['cover-provider'] !== undefined) {
     if (!WECHAT_COVER_PROVIDERS.includes(values['cover-provider'])) {
@@ -206,6 +217,17 @@ export function parseWechatAppMsgId(value) {
   }
   return id;
 }
+
+/** 解析 X Articles ID 或 URL（edit/article/status 链接），返回纯数字 ID 字符串。 */
+export function parseXArticleId(value) {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (/^[1-9]\d{9,24}$/.test(raw)) return raw;
+  const m = /^https:\/\/(?:x|twitter)\.com\/(?:compose\/articles\/edit\/|[^/]+\/(?:article|status)\/)([1-9]\d{9,24})(?:[/?#]|$)/i.exec(raw);
+  if (m) return m[1];
+  throw new CliError(`无效的 X Articles ID 或链接: ${value}`);
+}
+
+export const xEditUrl = (id) => `https://x.com/compose/articles/edit/${parseXArticleId(id)}`;
 
 /** 把微信 select 的标志取值规范化为 entry.overrides，缺省 author 默认「主线程之外」。 */
 export function wechatOverridesFromFlags(values = {}) {
