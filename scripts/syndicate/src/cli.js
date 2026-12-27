@@ -553,6 +553,8 @@ async function previewX(source) {
   const {
     createChromeSession,
     renderMermaidWithChrome,
+    renderSvgToPng,
+    renderHtmlBlockToPng,
     renderCoverOverlayToPng,
   } = await import('./chrome-cdp.js');
   const { X_COVER_HEIGHT, X_COVER_WIDTH, buildXCoverHtml, buildXPreviewHtml } = await import('./x-format.js');
@@ -561,6 +563,10 @@ async function previewX(source) {
   const assetsDir = path.join(outDir, 'assets');
   await rm(assetsDir, { recursive: true, force: true });
   await mkdir(assetsDir, { recursive: true });
+
+  const extendedCss = prepared.assets.some((asset) => asset.kind === 'html-block')
+    ? await readExtendedCss()
+    : '';
 
   const tmpProfile = await mkdtemp(path.join(os.tmpdir(), 'syndicate-x-preview-'));
   const session = await createChromeSession({ profileDir: tmpProfile, headless: true });
@@ -576,8 +582,16 @@ async function previewX(source) {
         bytes = Buffer.from(asset.base64, 'base64');
         filename = `${asset.marker}-${asset.filename}`;
         mime = asset.mime;
+      } else if (asset.kind === 'svg') {
+        bytes = await renderSvgToPng(Buffer.from(asset.base64, 'base64').toString('utf8'), session);
+        filename = `${asset.marker}-${path.basename(asset.filename, '.svg')}.png`;
+        mime = 'image/png';
       } else if (asset.kind === 'mermaid') {
         bytes = await renderMermaidWithChrome(asset.source, session);
+        filename = `${asset.marker}-${asset.filename}`;
+        mime = 'image/png';
+      } else if (asset.kind === 'html-block') {
+        bytes = await renderHtmlBlockToPng(asset.html, session, { css: extendedCss });
         filename = `${asset.marker}-${asset.filename}`;
         mime = 'image/png';
       } else {

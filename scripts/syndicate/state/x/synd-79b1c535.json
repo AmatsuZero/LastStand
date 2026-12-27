@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-79b1c535",
+  "source": "content/posts/ElectronSwiftTRTCAddon/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Electron 中使用 SwiftPM 构建跨平台 TRTC Native Addon"
+  }
+}

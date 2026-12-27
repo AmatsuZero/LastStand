@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-a232b4da",
+  "source": "content/posts/OnDeviceAIKit/face/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "人脸检测、身份核验与活体：端侧 SDK 的能力边界"
+  }
+}

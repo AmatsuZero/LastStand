@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-45589319",
+  "source": "content/posts/KMM/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMM 跨平台落地：从基础认知到 ovCompose iOS/鸿蒙实践"
+  }
+}

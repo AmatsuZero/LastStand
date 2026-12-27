@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-f153139b",
+  "source": "content/posts/ugreen-notes/ugreenhome-shared-ci-sca/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "mainapp 共享库 CI：依赖安全扫描与内网构建复盘"
+  }
+}

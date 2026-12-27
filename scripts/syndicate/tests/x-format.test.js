@@ -118,6 +118,23 @@ test('prepareXArticle 拆解 Mermaid 资产并警告超 4000 字符代码块', a
   assert.match(buildXPreviewHtml(out), /X Articles 预览/);
 });
 
+test('prepareXArticle 将 arch-diagram 等标记 HTML 块抽成 html-block 资产', async () => {
+  const md = [
+    '前面文字',
+    '',
+    '<div class="arch-diagram">',
+    '  <div class="node">A</div>',
+    '</div>',
+    '',
+    '后面文字',
+  ].join('\n');
+
+  const out = await prepareXArticle(md, { title: '图表测试', permalink: PERMA, baseURL: BASE });
+  assert.equal(out.assets.length, 1);
+  assert.equal(out.assets[0].kind, 'html-block');
+  assert.deepEqual(out.chunks.map((c) => c.type), ['html', 'asset', 'html']);
+});
+
 test('prepareXArticle sanitize=true 脱敏公司词但保留原文 URL', async () => {
   const md = '测试 ugreenhome 与 npm.ugreeniot.com 场景。';
   const out = await prepareXArticle(md, {

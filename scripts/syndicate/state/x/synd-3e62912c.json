@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-3e62912c",
+  "source": "content/posts/ugreen-notes/kmp-framework-kotlin-runtime-linkmap-attribution/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "iOS KMP framework 的 Kotlin runtime 重复吗：判据、符号归因与版本风险"
+  }
+}

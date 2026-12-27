@@ -2,18 +2,18 @@
   "version": 1,
   "id": "synd-0a3159cf",
   "source": "content/posts/OnDeviceAIKit/overview/index.md",
-  "phase": "drafted",
+  "phase": "published",
   "nonce": null,
   "draft_id": "2120412972094964127",
-  "article_id": null,
-  "url": "https://zhuanlan.zhihu.com/p/2120412972094964127/edit",
+  "article_id": "2120412972094964127",
+  "url": "https://zhuanlan.zhihu.com/p/2120412972094964127",
   "output_hash": "a2fc6997a6219dc12a2e9d4609077b33597d82933dfb3a8ea24b65337446a9fc",
   "meta_hash": null,
   "pending_output_hash": null,
-  "remote_content_hash": "4b842db2060b7ebc22a58cf6dc70508b04fc5e9beec02c981e403abcfd53b6ca",
+  "remote_content_hash": "44f4cf7dc4a0de41188eff74d7b790d9f80a6eaa9aa7b63087765a97a1a21c27",
   "previous_article_id": null,
   "images": {
-    "0": "v2-431c9304bb764ee5cfebcbab721abf02",
+    "0": "v2-84dfb616aece49633b917b4b3767f409",
     "1": "v2-ff7484af54a0131749996dab6efa76e8"
   },
   "overrides": {

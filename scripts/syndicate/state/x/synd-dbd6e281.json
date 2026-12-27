@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-dbd6e281",
+  "source": "content/posts/ugreen-notes/gitlab-sast-arm64-runner/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "GitLab SAST 在 ARM64 Runner 上的故障复盘"
+  }
+}

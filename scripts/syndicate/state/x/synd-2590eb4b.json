@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-2590eb4b",
+  "source": "content/posts/ugreen-notes/crash-collection-governance/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "2137172682693345280",
+  "article_id": "2137172784124195200",
+  "url": "https://x.com/DaubertJzh16s/status/2137172784124195200",
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Crash 收集治理：从吞异常到 iOS 27 CrashReportExtension"
+  }
+}

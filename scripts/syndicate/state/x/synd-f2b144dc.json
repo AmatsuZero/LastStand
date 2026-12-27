@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-f2b144dc",
+  "source": "content/posts/OnDeviceAIKit/speech/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧语音的三条链路：文件转写、朗读与变声"
+  }
+}

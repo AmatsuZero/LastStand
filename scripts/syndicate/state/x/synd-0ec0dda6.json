@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-0ec0dda6",
+  "source": "content/posts/KMMAIReadPractice/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "AIRead 实战拆解：KMM 语音播报 SDK 从 start 到双端播放链路"
+  }
+}

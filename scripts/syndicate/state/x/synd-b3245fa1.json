@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-b3245fa1",
+  "source": "content/posts/swift-android-subtitle-sdk/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "用 Swift 写 Android 字幕 SDK：从旧包到可交付 AAR"
+  }
+}

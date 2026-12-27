@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-b440d95e",
+  "source": "content/posts/ugreen-notes/network-proxy-gradle-troubleshooting/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "网络 / 代理 / Gradle 问题修复记录"
+  }
+}

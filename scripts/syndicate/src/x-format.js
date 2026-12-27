@@ -8,6 +8,7 @@
 //   - 行内 <code> 会被 Lexical 粘贴剥离为纯文本，这里直接输出纯文本；
 //   - 不支持原生脚注 / Mermaid / <details> / <video>，分别做文末列表 / 图片占位符 / 展开 / 链接降级。
 
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { readFile, realpath } from 'node:fs/promises';
 import { unified } from 'unified';
@@ -15,7 +16,8 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import { sanitizeCorporate, isAnglePlaceholder } from './transform.js';
 import { sanitizeSensitiveTopics } from './sanitizeSensitive.js';
-import { unwrapDetailsTags } from './wechat-format.js';
+import { unwrapDetailsTags, WECHAT_HTML_BLOCK_CLASSES } from './wechat-format.js';
+import { extractHtmlBlocks, RENDER_VERSION } from './htmlBlockToImage.js';
 
 export const X_FORMAT_VERSION = '1';
 export const X_COVER_WIDTH = 1200;
@@ -30,6 +32,7 @@ const MIME = new Map([
   ['.jpeg', 'image/jpeg'],
   ['.webp', 'image/webp'],
   ['.gif', 'image/gif'],
+  ['.svg', 'image/svg+xml'],
 ]);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ESCAPE = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -40,6 +43,10 @@ const VIDEO_TAG_RE = /^<video\b[^>]*\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>\s*<\/vide
 const YOUTUBE_WRAPPED_RE = /<div\b[^>]*style\s*=\s*["'][^"']*padding-bottom[^"']*["'][^>]*>\s*<iframe\b[^>]*\bsrc\s*=\s*["']https:\/\/www\.youtube\.com\/embed\/([\w-]+)[^"']*["'][^>]*>\s*<\/iframe>\s*<\/div>/i;
 const YOUTUBE_IFRAME_RE = /<iframe\b[^>]*\bsrc\s*=\s*["']https:\/\/www\.youtube\.com\/embed\/([\w-]+)[^"']*["'][^>]*>\s*<\/iframe>/i;
 const ASSET_MARKER_RE = /SYNDICATE_ASSET_(\d+)/;
+const HTMLBLOCK_PLACEHOLDER_RE = /\u0000HTMLBLOCK(\d+)\u0000/g;
+const HTMLBLOCK_TOKEN_PREFIX = 'SYNDICATE_HTMLBLOCK_TOKEN_';
+const HTMLBLOCK_TOKEN_RE = /SYNDICATE_HTMLBLOCK_TOKEN_(\d+)/g;
+const sha256 = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
 
 function parseUrl(value, base) {
   try {
@@ -139,10 +146,29 @@ export async function prepareXArticle(markdown, {
   }
 
   const warnings = [];
+  const htmlBlocks = [];
   let prepared = stripFootnoteAssets(String(markdown ?? ''));
   prepared = unwrapDetailsTags(prepared, warnings);
-  if (sanitize) prepared = sanitizeCorporate(prepared);
+  prepared = extractHtmlBlocks(prepared, WECHAT_HTML_BLOCK_CLASSES, htmlBlocks)
+    .replace(HTMLBLOCK_PLACEHOLDER_RE, (_, idx) => `\n\n${HTMLBLOCK_TOKEN_PREFIX}${idx}\n\n`);
+  if (sanitize) {
+    prepared = sanitizeCorporate(prepared);
+    for (const block of htmlBlocks) {
+      const nextHtml = sanitizeCorporate(block.html);
+      if (nextHtml !== block.html) {
+        block.html = nextHtml;
+        block.sha = sha256(`${block.html}|render-v${RENDER_VERSION}`);
+      }
+    }
+  }
   prepared = sanitizeSensitiveTopics(prepared, permalink);
+  for (const block of htmlBlocks) {
+    const nextHtml = sanitizeSensitiveTopics(block.html, permalink);
+    if (nextHtml !== block.html) {
+      block.html = nextHtml;
+      block.sha = sha256(`${block.html}|render-v${RENDER_VERSION}`);
+    }
+  }
 
   const tree = parser.parse(prepared);
   const ctx = {
@@ -198,7 +224,23 @@ export async function prepareXArticle(markdown, {
     }
     const img = await resolveLocalImage(rawUrl, ctx);
     const marker = `SYNDICATE_ASSET_${ctx.assets.length + 1}`;
-    ctx.assets.push({ marker, kind: 'image', ...img });
+    const kind = img.mime === 'image/svg+xml' ? 'svg' : 'image';
+    ctx.assets.push({ marker, kind, ...img });
+    return marker;
+  };
+
+  const renderHtmlBlockAsset = (index) => {
+    const block = htmlBlocks[index];
+    if (!block) throw new Error(`找不到 HTML 图表块 #${index}`);
+    const marker = `SYNDICATE_ASSET_${ctx.assets.length + 1}`;
+    ctx.assets.push({
+      marker,
+      kind: 'html-block',
+      filename: `html-block-${block.sha.slice(0, 12)}.png`,
+      mime: 'image/png',
+      html: block.html,
+      sha: block.sha,
+    });
     return marker;
   };
 
@@ -206,7 +248,9 @@ export async function prepareXArticle(markdown, {
     switch (node.type) {
       case 'text':
         if (/\{\{[<%]/.test(node.value)) throw new Error(`未展开短代码: ${node.value}`);
-        return escapeHtml(node.value);
+        return node.value.includes(HTMLBLOCK_TOKEN_PREFIX)
+          ? node.value.replace(HTMLBLOCK_TOKEN_RE, (_, idx) => renderHtmlBlockAsset(Number(idx)))
+          : escapeHtml(node.value);
       case 'paragraph': {
         const inner = await renderInline(node.children);
         return `<p>${inner}</p>\n`;

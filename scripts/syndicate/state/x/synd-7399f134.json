@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-7399f134",
+  "source": "content/posts/swift-on-android/index.md",
+  "phase": "selected",
+  "nonce": null,
+  "draft_id": null,
+  "article_id": null,
+  "url": null,
+  "output_hash": null,
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Swift 在 Android 上的演进：从社区试探到正式 SDK"
+  }
+}
