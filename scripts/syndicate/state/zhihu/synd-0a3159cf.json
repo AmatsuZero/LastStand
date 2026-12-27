@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-0a3159cf",
+  "source": "content/posts/OnDeviceAIKit/overview/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120412972094964127",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120412972094964127/edit",
+  "output_hash": "a2fc6997a6219dc12a2e9d4609077b33597d82933dfb3a8ea24b65337446a9fc",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "4b842db2060b7ebc22a58cf6dc70508b04fc5e9beec02c981e403abcfd53b6ca",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-431c9304bb764ee5cfebcbab721abf02",
+    "1": "v2-ff7484af54a0131749996dab6efa76e8"
+  },
+  "overrides": {
+    "title": "端侧 AI SDK 设计：分层架构、后端选择与资源租约"
+  }
+}

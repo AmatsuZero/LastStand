@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-af7c8862",
+  "source": "content/posts/OnDeviceAIKit/lessons/index.md",
+  "phase": "drafted",
+  "nonce": "bb4c64598117614c",
+  "draft_id": "7723429937798119451",
+  "article_id": null,
+  "url": null,
+  "output_hash": "e33be61ede62843f6023c823f01e5715dd8dbe1a6786ee1a8a78d6851a353e7b",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧 AI SDK 的八个验收教训",
+    "brief": "端侧 AI 工程中，构建通过、输出存在和单次真机成功都可能给出错误安全感。本文复盘八个实际问题，说明如何让结论与证据保持一致。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

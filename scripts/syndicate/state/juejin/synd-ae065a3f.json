@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-ae065a3f",
+  "source": "content/posts/ugreen-notes/kmp-framework-kotlin-runtime-linkmap-attribution/index.md",
+  "phase": "drafted",
+  "nonce": "d9bb6274614b004f",
+  "draft_id": "7723473633913356326",
+  "article_id": null,
+  "url": null,
+  "output_hash": "89dad13f501dcaa7664b6a45232574ce547e63e55d7cdb5d750073e14e6f562d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "iOS KMP framework 的 Kotlin runtime 重复吗：判据、符号归因与版本风险",
+    "brief": "5 个 KMP framework 各带一份 Kotlin runtime。用本地最小工程与 LinkMap 交叉验证：重复是真的，体积账只是参考，真正要治理的是依赖重复导致的状态不连通与版本矩阵。",
+    "category": "iOS",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

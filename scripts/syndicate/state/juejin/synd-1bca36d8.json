@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-1bca36d8",
+  "source": "content/posts/wechat-mp-cdp-syndicate/index.md",
+  "phase": "published",
+  "nonce": "187537d626c60f2f",
+  "draft_id": "7723431735725604914",
+  "article_id": "7723431735725621298",
+  "url": "https://juejin.cn/post/7723431735725621298",
+  "output_hash": "e5bd94c9922c4a447ae989ea9b4ce75cb67e540720fd47e8103f67f2d4d66a27",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "给 Hugo 博客接上微信公众号同步：独立 Chrome CDP、内联排版与本地 mflux 封面",
+    "brief": "个人未认证公众号无法调官方草稿接口。本文拆解基于独立 Chrome CDP 与本地 mflux 的零依赖同步管线：架构分层、内联排版转换、封面生成、状态机设计及十余个真机踩坑修复。",
+    "category": "开发工具",
+    "tags": [
+      "Chrome",
+      "架构"
+    ]
+  }
+}

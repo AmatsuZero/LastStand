@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-201a755d",
+  "source": "content/posts/OnDeviceAIKit/video-sr/index.md",
+  "phase": "drafted",
+  "nonce": "30a74b34f26ca5f6",
+  "draft_id": "7723482686169808905",
+  "article_id": null,
+  "url": null,
+  "output_hash": "790f5c2c7b7b55af033a7d2a8ebed7862a37f871b788771ce3aa267bfc6916f0",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧视频超分：画质指标与实时上屏时延",
+    "brief": "把低分辨率视频放大后，静态画面确实能更清楚，但播放时每帧都有截止时间。我用 Android 真机和 iOS 接入记录拆开画质、GPU 耗时、上屏结果与文件导出，说明实时超分目前的能力边界。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

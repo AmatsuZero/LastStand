@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-13152514",
+  "source": "content/posts/ugreen-notes/kmp-ios-rc-publish-retro/index.md",
+  "phase": "drafted",
+  "nonce": "b98e7ed0e1c49af4",
+  "draft_id": "7723482686169792521",
+  "article_id": null,
+  "url": null,
+  "output_hash": "2ffe81f28a8c919153b888c3f31c69c395738659d3f05d6c7788bb660de5766a",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMP iOS 发布 tag 的一波三折：从误判网络到 Nexus 额度用尽",
+    "brief": "KMP 共享库 iOS 二进制 pod 从 rc13 连续失败到 rc14 卡在上传：模拟器 slice、链接 OOM、MR 验证方式、Nexus 额度与 404 空查，逐个复盘误判依据与可复用判据。",
+    "category": "Android",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

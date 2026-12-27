@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "synd-86fb3ab9",
+  "source": "content/posts/ugreen-notes/mr-review-toolcall-agentic-retro/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120419221972727768",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120419221972727768/edit",
+  "output_hash": "11f25ace196c5fb11ca835d8e416acf3b5c41c05634e16a040f4d3b1b825a94d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "0e249a159be4bfd2f0ca25f57e9c008dee00fad97b3dff41f683031ac943f6c5",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-ea7380f4d45206c7580f3559807d270f",
+    "1": "v2-17ab255cba513a31ae3c72f7fab6da07",
+    "2": "v2-71e674710a29909ca817c12ba09e6ea8"
+  },
+  "overrides": {
+    "title": "AI Review 从单轮到 agentic 多轮：一次 toolcall 改造的完整复盘"
+  }
+}

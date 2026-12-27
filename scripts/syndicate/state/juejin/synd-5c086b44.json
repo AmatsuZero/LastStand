@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-5c086b44",
+  "source": "content/posts/OnDeviceAIKit/speech/index.md",
+  "phase": "drafted",
+  "nonce": "4bf8cbdba0735755",
+  "draft_id": "7723405205787164710",
+  "article_id": null,
+  "url": null,
+  "output_hash": "dade1f0c81432181132f9ffeb157a68b6a0668c6c8d74f9cf6c48e93af95ed8d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧语音的三条链路：文件转写、朗读与变声",
+    "brief": "端侧语音的文件转写、语音合成和变声使用不同的输入与计时窗口。结合双端真机和资源记录，梳理已经验证的链路、数据边界和仍待补齐的真实环境问题。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

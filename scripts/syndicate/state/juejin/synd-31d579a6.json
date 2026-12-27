@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-31d579a6",
+  "source": "content/posts/ugreen-notes/gradle-daemon-jvm-criteria-probe/index.md",
+  "phase": "drafted",
+  "nonce": "3467c35432d33dbb",
+  "draft_id": "7723431735725522994",
+  "article_id": null,
+  "url": null,
+  "output_hash": "882941418571872296088e7c9578d2f5a05f2b763de6c1dcaf9888c2a15fd0d6",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "JAVA_HOME 设为 17，任务里还是 21：分清 Gradle 的三个 JVM 与缓存目录",
+    "brief": "设了 JAVA_HOME=17 任务里仍是 21：执行 JVM 由 daemon criteria 决定。用最小探针任务核对 Launcher、Daemon、任务内 JVM 与缓存目录。",
+    "category": "Android",
+    "tags": [
+      "Gradle",
+      "架构"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-45a8cf69",
+  "source": "content/posts/hunyuan3d-macos-mlx/index.md",
+  "phase": "published",
+  "nonce": "c8af2f4b37d566ee",
+  "draft_id": "7723472864703856666",
+  "article_id": "7723418021415632946",
+  "url": "https://juejin.cn/post/7723418021415632946",
+  "output_hash": "a93dec715cd05acd0a5ecb3531c7d352ac222cfa33981807ad966b1754538c33",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "在 Apple Silicon 上重写混元 3D：完整生成从 319 秒到 175 秒",
+    "brief": "混元 3D 把 macOS 列入支持平台，安装说明却在 A100 上。补齐 MPS 推理、把 15 步去噪搬进 MLX 后，完整生成从 319 秒降到 154–178 秒；更快的抠图被杯壁浅斑否决。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "性能优化"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-cc0bc763",
+  "source": "content/posts/OnDeviceAIKit/video-understanding/index.md",
+  "phase": "drafted",
+  "nonce": "c3aa73dd015994e5",
+  "draft_id": "7723431735725572146",
+  "article_id": null,
+  "url": null,
+  "output_hash": "da67a81d30009202d058a00c1317f5cb8ff8abbd724618ee233bc3c16898ec31",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "视频理解与抽帧：五分钟长片里的五秒事件",
+    "brief": "视频问答通常只从长片中抽取少量画面。用五分钟视频的钓鱼镜头对照实验说明采样如何决定答案，并记录 Mac 与 iPhone 上的响应时间、内存和文件限制。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

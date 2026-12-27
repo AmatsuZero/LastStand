@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-c3e9aef3",
+  "source": "content/posts/OnDeviceAIKit/face/index.md",
+  "phase": "drafted",
+  "nonce": "9c5a33b21f01155f",
+  "draft_id": "7723431735725555762",
+  "article_id": null,
+  "url": null,
+  "output_hash": "090d30f589788c7769af98bf28f8557f9d5d874bf0000ef9022aa3b528893077",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "人脸检测、身份核验与活体：端侧 SDK 的能力边界",
+    "brief": "从人脸检测、身份核验到活体检测梳理端侧 AI SDK 的实现边界，说明已完成的跨端能力与生产上线前仍需补齐的模型、数据和校准验证。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

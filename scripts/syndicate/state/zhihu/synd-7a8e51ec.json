@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "synd-7a8e51ec",
+  "source": "content/posts/OnDeviceAIKit/video-sr/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120418684980163467",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120418684980163467/edit",
+  "output_hash": "0208142e7602675ca4359cbac53a9ad3d20563cf0a9b707449a93318b1879031",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "5617a33b73781982c8fec187d126e0e374af2fcb33d453ea2d816ecb1af3d6cb",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-06422aad842cfd3f265451df8478c1d5"
+  },
+  "overrides": {
+    "title": "端侧视频超分：画质指标与实时上屏时延"
+  }
+}

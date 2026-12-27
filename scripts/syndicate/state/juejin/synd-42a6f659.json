@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-42a6f659",
+  "source": "content/posts/OnDeviceAIKit/overview/index.md",
+  "phase": "drafted",
+  "nonce": "d66be58c410283e6",
+  "draft_id": "7723472864703840282",
+  "article_id": null,
+  "url": null,
+  "output_hash": "6f537ffb86432108061622bb760c752aab92c5d439abf0be306af6be78033dda",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧 AI SDK 设计：分层架构、后端选择与资源租约",
+    "brief": "一个 AI 功能能在演示程序里运行，离多个 App 稳定调用还有多远？我把视频、语音、人脸和多模态实验收束为跨端 SDK，记录架构、能力边界与真机验证方法，说明现阶段哪些结果可以复用。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

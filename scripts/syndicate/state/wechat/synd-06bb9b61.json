@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-06bb9b61",
+  "source": "content/posts/ugreen-notes/gitlab-macos-runner-hang/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000739",
+  "article_id": null,
+  "url": null,
+  "output_hash": "be2f8ebbf7c2d1a286bf964eed051480a33db3a7d43e400dbccf6b3494131906",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "2fadceae2ac92db8dad9a091f2f49ce0d6f19a9ac5a82694af34fe1c7fcd524a",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtalicO5Jsu3RCRUiaNDg9iau1P98XYbib4PLRn9Uub2wyXMcpRiaFFEMJBnWkPyfgEjb95avHM2XZ5cWQ3qEgen60oxC52QichjgNM6lI/640"
+  },
+  "overrides": {
+    "title": "GitLab macOS Runner 构建成功后卡死 27 分钟排查",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-15318dd4/cover.png",
+    "claim_source": "1"
+  }
+}

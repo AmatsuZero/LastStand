@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-2ad5f4a8",
+  "source": "content/posts/OnDeviceAIKit/multimodal/index.md",
+  "phase": "drafted",
+  "nonce": "91d7ba52fdc191de",
+  "draft_id": "7723482686169825289",
+  "article_id": null,
+  "url": null,
+  "output_hash": "55dd85eae535a63453292687f2216781f033d9f3c1aaf1d9c987b8f8584ac776",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧视觉问答：从图片输入到流式输出的链路验证",
+    "brief": "梳理端侧视觉问答从图片输入到流式文字输出的真实设备验证，说明 iPhone 生命周期链路已跑通，以及性能、自然图片质量和 Android 后端仍待证明的边界。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

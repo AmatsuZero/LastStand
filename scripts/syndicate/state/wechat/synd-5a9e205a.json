@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-5a9e205a",
+  "source": "content/posts/ugreen-notes/uhplayersdk-tag-build-failure/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000761",
+  "article_id": null,
+  "url": null,
+  "output_hash": "4fa689332f8aa9ca79db2862076806d611f3901df93bea59b3b96d19f665b2c6",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "3d090a2a2c84c30f8bed02682660b45c6293e57ad04e610ff72153cae4ed6265",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtalUllpvPGG5aj1tqhqBNevLdGXHuck8qsYwH8sHfnXhAp1bwrHKdmVTU4JcfwA2zYWZ0ibwJLtiauzDMSl1TCKNELPBn7TMgOpow/640"
+  },
+  "overrides": {
+    "title": "UHPlayerSDK 打 tag 打包失败复盘",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-c399e643/cover.png",
+    "claim_source": "1"
+  }
+}

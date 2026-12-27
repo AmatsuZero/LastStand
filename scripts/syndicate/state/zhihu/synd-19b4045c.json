@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-19b4045c",
+  "source": "content/posts/ugreen-notes/kmp-linkcache-content-address-key/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120414612357174614",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120414612357174614/edit",
+  "output_hash": "d5913e5183a56183f2ac10fba43bbfb40b99c078b3ad7fc0a61a7cef93ef4fe7",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "d9c2fb16a3b9f2d34bb336ced2e8e9d166ccbece6739853354a7296fbaf2052b",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMP iOS link cache 跨提交不命中：key 里写了 commit"
+  }
+}

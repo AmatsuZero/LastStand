@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "synd-5a15351a",
+  "source": "content/posts/swift-on-android/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120416105550320270",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120416105550320270/edit",
+  "output_hash": "bbe6922037f1dd425e7ec12da09d27a688c155915c4030463a1e5fa19da1fdf6",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "f8f270af97952037831e44a4c7e0437fbbd1391f8e994d391661a7c1ebbfc65a",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Swift 在 Android 上的演进：从社区试探到正式 SDK"
+  }
+}

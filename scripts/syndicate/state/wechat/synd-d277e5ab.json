@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-d277e5ab",
+  "source": "content/posts/ugreen-notes/ugreenhome-rn-ios-modularization/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000784",
+  "article_id": null,
+  "url": null,
+  "output_hash": "ed2eb9d35118d80cc4a79acf397e421411e6c65671d0bebf120a97248b634339",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "8bc9c18b59ce2121b17b34cbb1b2e90be3b5b2bd8a0a413a0d79556fb6ae5a46",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "mainapp RN iOS 组件化与调试能力重建（阶段总结）",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-f106ef4a/cover.png",
+    "claim_source": "1"
+  }
+}

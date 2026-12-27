@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-2ece57a1",
+  "source": "content/posts/ugreen-notes/ios-mr-app-size-analysis/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000752",
+  "article_id": null,
+  "url": null,
+  "output_hash": "f7d764049434606988d75d30eac8d16015c2a280f7ccb0f34d0014a0c0f18a5e",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "b2b4928275decc804725355a62ae91d4e73d466a696cfa7110da52ebcc0e3ee7",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtalcxBaWDlKldDtlNNYetGcqvOzesvnQJmiaEC9FjmaO4vN0T9KdcqicFbs4GhMOy8RnHa9HE8WiasibS5icmzV7TWLfXQcFFJylZic4c/640"
+  },
+  "overrides": {
+    "title": "iOS MR 包体积分析实践：APPAnalyze、Link Map 与跨项目接入",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-50cba1c4/cover.png",
+    "claim_source": "1"
+  }
+}

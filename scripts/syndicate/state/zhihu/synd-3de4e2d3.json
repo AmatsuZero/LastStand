@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-3de4e2d3",
+  "source": "content/posts/OnDeviceAIKit/video-understanding/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120415425691505867",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120415425691505867/edit",
+  "output_hash": "70d4f844fa1aa8d0c5dc7f3a4f550a7997b922a2400085a23352ac1ed7e6cacc",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "3faead45da0c81418c90cb03e230b059ce500a4aae480e40dc675e340134bdbc",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-53be5126a53225a6d3baa1b172ff0547",
+    "1": "v2-904463d4eecdc0440d099c7d55f5a5f6"
+  },
+  "overrides": {
+    "title": "视频理解与抽帧：五分钟长片里的五秒事件"
+  }
+}

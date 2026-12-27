@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-c367fa81",
+  "source": "content/posts/ugreen-notes/kmp-linkcache-content-address-key/index.md",
+  "phase": "drafted",
+  "nonce": "67c544c416cd6a4a",
+  "draft_id": "7723431735725539378",
+  "article_id": null,
+  "url": null,
+  "output_hash": "b92a5c1bbf0d02591a9a9065b9ef8201341e11aebdbc80ac6e77cf74971d4276",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMP iOS link cache 跨提交不命中：key 里写了 commit",
+    "brief": "KMP iOS 发布包耗时在 4–17 分钟波动，因三层 Link Cache key 均含 commit。改为全量内容寻址并保留隔离后，同内容跨提交可命中。",
+    "category": "Android",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

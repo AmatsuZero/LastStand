@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "synd-c5eb0743",
+  "source": "content/posts/OnDeviceAIKit/face/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120421046658651655",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120421046658651655/edit",
+  "output_hash": "bf2358363ee799a517186f3e5f9b5aa3337469457515b2f1c1de56a35ea2dd00",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "0fa39bc974b18dd2652ca0c3b6cae40aa1f3402e42b48cbb78b026ba9b679a92",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-5ae66c6d9db426b50e93b53316c5aef8"
+  },
+  "overrides": {
+    "title": "人脸检测、身份核验与活体：端侧 SDK 的能力边界"
+  }
+}

@@ -453,7 +453,7 @@ export function createZhihuClient({ transport = createSafariMcpTransport(), rend
 
   async function waitForDraftSavedViaApi(id, article, uploaded, { allowNudge = false } = {}) {
     const start = Date.now();
-    const end = start + Math.min(timeout, 45_000);
+    const end = start + Math.min(timeout, 90_000);
     let nudged = false;
     let last = null;
     while (true) {
@@ -761,6 +761,10 @@ return true;`)) throw new CliError(`知乎${label}按钮未就绪`);
     },
     matches,
     async close() {
+      if (isChromeCdp) {
+        if (reader) { try { await closeTab(reader); } catch { /* ignore */ } reader = undefined; }
+        if (writer) { try { await closeTab(writer); } catch { /* ignore */ } writer = undefined; }
+      }
       await transport.close?.();
     },
   };

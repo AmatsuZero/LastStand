@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-fa088882",
+  "source": "content/posts/ugreen-notes/gitlab-sast-arm64-runner/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000788",
+  "article_id": null,
+  "url": null,
+  "output_hash": "e5c14334b1a2e563f45d496b30c6b51a139e54834d70af3bdad95d9d4562fe1d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "c9c81a99f1b3403b6982ad1775714fb9d2cd98d544cf09b33b24aeaef76bda3a",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtanY3ibxvH5nQwDibx4II6qtVtd67RBADqIjmMpxvdzpUC27Vh9DY2tHtJia6Czoa8ibksGvdEUqJc6NpKhO4WQmG7A59G59IjicJWRw/640"
+  },
+  "overrides": {
+    "title": "GitLab SAST 在 ARM64 Runner 上的故障复盘",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-957e6e7f/cover.png",
+    "claim_source": "1"
+  }
+}

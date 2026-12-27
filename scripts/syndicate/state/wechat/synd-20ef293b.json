@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-20ef293b",
+  "source": "content/posts/ugreen-notes/ug-bin-resend-blfd/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000744",
+  "article_id": null,
+  "url": null,
+  "output_hash": "eccb1d736871c710b3c57e10acaf42962238b6c84bc2e964077abcfec0c98b29",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "5b0a1b4083cf28f2a54d3aae7f279a0d87e26be637dde67174a48ca46f114745",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "UG *-bin 重发与 BLFD 踩坑总结",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-714b213e/cover.png",
+    "claim_source": "1"
+  }
+}

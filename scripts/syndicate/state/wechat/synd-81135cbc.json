@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-81135cbc",
+  "source": "content/posts/ugreen-notes/ugreenhome-shared-ci-sca/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000771",
+  "article_id": null,
+  "url": null,
+  "output_hash": "786f58e64df20a72dd7c670910df321a2e20fd85090223a332b5436dec2d314d",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "9fad483e886a24e96d8bca27ec78ec7f057a2bce44848d91b4295d1ad7db7c4f",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtakKH0qEtjAkaZHuEpZaYwahhZEkB0RA1BscfHYYOmpviaJiaEBDUz2fuibOIgXiaQ8acIDJTq6CvsUGGicvgSNeWhgV0z2fp1SzJI8o/640"
+  },
+  "overrides": {
+    "title": "mainapp 共享库 CI：依赖安全扫描与内网构建复盘",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-21d068b2/cover.png",
+    "claim_source": "1"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-a06a3446",
+  "source": "content/posts/OnDeviceAIKit/gaps/index.md",
+  "phase": "drafted",
+  "nonce": "6ee8224ea76b0316",
+  "draft_id": "7723429937798103067",
+  "article_id": null,
+  "url": null,
+  "output_hash": "b60eaedc9dc0a4b9efe94d5922e4bcd6052a5fdb95587bde09968ffefee4d930",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧 AI SDK 的交付缺口：四类卡点与证据阶梯",
+    "brief": "端侧 AI SDK 已完成部分真机链路和分发验证，但自然质量、长期资源、身份校准与发布证据仍有缺口。本文按能力、实验和交付条件说明当前边界。",
+    "category": "人工智能",
+    "tags": [
+      "人工智能",
+      "架构"
+    ]
+  }
+}

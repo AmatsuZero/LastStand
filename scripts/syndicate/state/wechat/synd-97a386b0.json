@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-97a386b0",
+  "source": "content/posts/ugreen-notes/rn-runtime-ios-publish/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000776",
+  "article_id": null,
+  "url": null,
+  "output_hash": "767db3a21f09ab6c6bb05b5fefada93ac39f95432bf7899cf21c77920a91ac01",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "3f7012daffdd069d97347f49be3a49672d5c6d9745481c47d716572deeabcd0e",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "rn-runtime-ios Runtime 发布与接入踩坑复盘",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-242c63a6/cover.png",
+    "claim_source": "1"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-5663af98",
+  "source": "content/posts/ugreen-notes/crash-collection-governance/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000757",
+  "article_id": null,
+  "url": null,
+  "output_hash": "fdc201155ed44e68a5f915dd628a519f1fbd693890f24d60d0622c74db7022b4",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "c8627fdb02aac6ee3afdfba75d627d28a7f0b92bf42dd419dd9141764f241cdb",
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Crash 收集治理：从吞异常到 iOS 27 CrashReportExtension",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-9468e9f2/cover.png",
+    "claim_source": "1"
+  }
+}

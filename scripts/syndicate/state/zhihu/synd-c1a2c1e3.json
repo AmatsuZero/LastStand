@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "synd-c1a2c1e3",
+  "source": "content/posts/OnDeviceAIKit/gaps/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "2120420803619582441",
+  "article_id": null,
+  "url": "https://zhuanlan.zhihu.com/p/2120420803619582441/edit",
+  "output_hash": "187c03b9129da741d637ce10b6848241ecde011098931f7876503b7cf464b957",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "2c3041ab8d5581daf3985ab9acb52a4c519c3dbdb6c82bb9524f7b361085da73",
+  "previous_article_id": null,
+  "images": {
+    "0": "v2-72dc3e8cddd8d1dd69c18d340b165d87"
+  },
+  "overrides": {
+    "title": "端侧 AI SDK 的交付缺口：四类卡点与证据阶梯"
+  }
+}

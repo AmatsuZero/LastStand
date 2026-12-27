@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "synd-0580118a",
+  "source": "content/posts/ugreen-notes/kmp-ios-ci-speedup-split-kotlin25-build-cache/index.md",
+  "phase": "drafted",
+  "nonce": "1fdaa54a875f351d",
+  "draft_id": "7723418021415616562",
+  "article_id": null,
+  "url": null,
+  "output_hash": "69b9f223adadace9c765df478969906cd86554238367cb19851b655365245175",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "KMP iOS CI 提速复盘：双机拆 Slice、Kotlin 2.5 升级与自建 Gradle 远端缓存",
+    "brief": "KMP iOS 发布均值 24.5 分钟且长尾达 36 分钟。修复脏工作区缓存失效、双机拆 Slice 并自建 NAS 远端缓存后，低配机单次链接从 18 分钟降至 8.4 分钟。",
+    "category": "Android",
+    "tags": [
+      "iOS",
+      "架构"
+    ]
+  }
+}

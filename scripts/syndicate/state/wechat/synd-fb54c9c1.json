@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "synd-fb54c9c1",
+  "source": "content/posts/ugreen-notes/ugreenhome-ios-jenkins-lfs/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000793",
+  "article_id": null,
+  "url": null,
+  "output_hash": "172467e438e30983d4a2eaf918a2021b2bf883039313996272215fdf3bae2ffd",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "00ac53594e1e3f821ce71735f692dfebd858f9b20bcc7922b417346c1f6a5904",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_png/FjeicGEnUtamxcCthERqFIPkRlQChSkVpBhANyONf4yhtuCwllHUxDsCzKBXtoeg6UM2qd5x6cu8gslfLjUqOhsHc720bLCMNbuaDRomwS68/640"
+  },
+  "overrides": {
+    "title": "Jenkins iOS Agent 的 Git LFS Checkout 失败排查",
+    "author": "主线程之外",
+    "cover": ".cache/syndicate/ugreen-covers/synd-2a313a00/cover.png",
+    "claim_source": "1"
+  }
+}
