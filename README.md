@@ -393,6 +393,35 @@ JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin category list --json   # 分类�
 JUEJIN_AUTO_UPDATE=0 ./node_modules/.bin/juejin tag search "iOS" --json # 标签及 ID
 ```
 
+### 掘金专栏对齐（与公众号合集一致）
+
+掘金已创建 5 个个人专栏，归类规则与 [scripts/syndicate/src/cli.js](scripts/syndicate/src/cli.js) 中的 `defaultWechatCollection` 保持一致：
+
+| 专栏名称 | `column_id` | 适用范围 |
+|---|---|---|
+| `3D 球场项目` | `7723616472900091942` | `content/posts/CocosTennis/**` |
+| `PC 开播与音视频` | `7723804410740031514` | `PCHelper/**`、`ElectronSwiftTRTCAddon/**` |
+| `KMP 与跨平台` | `7723798138158514185` | `KMM/**`、`KMMAIReadPractice/**`、`swift-on-android/**`、`swift-android-subtitle-sdk/**`、`ugreen-notes/*kmp*` |
+| `端侧 AI SDK` | `7723714947998122022` | `content/posts/OnDeviceAIKit/**` |
+| `工程化与排障手记` | `7723582310915014706` | 其余原创工程与排障文章 |
+
+> **注意**：当前 `npm run syndicate -- publish` **尚未**自动传递 `--columns`。发布已有掘金草稿时，请直接调用 `juejin` CLI 并显式带上 `--columns <column_id>`（否则文章不会进入专栏），同时记得在发布完成后回写对应的 `scripts/syndicate/state/juejin/synd-*.json`：
+>
+> ```bash
+> JUEJIN_AUTO_UPDATE=0 JUEJIN_AUTO_INSTALL_SKILL=0 ./node_modules/.bin/juejin article publish \
+>   --draft <draft_id> --columns <column_id> --json
+> ```
+>
+> 截至 2026-12-28，剩余 12 篇待发草稿归属为：`KMP 与跨平台`（`7723798138158514185`，4 篇 `ugreen-notes/*kmp*`）和 `端侧 AI SDK`（`7723714947998122022`，8 篇 `OnDeviceAIKit`）。
+>
+> **已有文章补收录**：`juejin-cli` v0.2.8 没有独立的「将已发布文章收录进专栏」命令；请勿用重发草稿替代（会占每日发文额度）。直接在掘金网页端「创作者中心 → 内容管理 → 专栏管理 → 管理内容 → 添加文章」勾选收录即可。
+>
+> **查询与维护专栏**：
+> ```bash
+> JUEJIN_AUTO_UPDATE=0 JUEJIN_AUTO_INSTALL_SKILL=0 ./node_modules/.bin/juejin column list --json
+> JUEJIN_AUTO_UPDATE=0 JUEJIN_AUTO_INSTALL_SKILL=0 ./node_modules/.bin/juejin column update <column_id> --cover <path> --json
+> ```
+
 ### 更新已发文章
 
 原文改动后，先重新 `preview`，再用 `--update` 更新（复用已记录的 `draft_id`，不会重复发文）：
