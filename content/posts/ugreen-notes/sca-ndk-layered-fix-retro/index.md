@@ -61,6 +61,8 @@ flowchart TB
 
 共享库的 develop 直到 12 月 26 日才推进到包含这批改动的提交，12 月 27 日与 28 日的定时扫描成为首次真正组装 sample 的两次运行。而 SCA 使用的 Android SDK 镜像虽然已内网化到 Nexus（10 月 29 日 `6bd0d6a0` 从外部镜像仓转入），镜像里既没有 NDK，也没有设置 `ANDROID_NDK_HOME`。12 月 26 日及之前的定时流水线全绿，是因为当时还没有这个 native 任务。
 
+**为什么 iOS 主工程只用 `app-shared`，SCA 却会组装 sample？** 主工程确实只消费 `app-shared`（`iot/Podfile.lock` 固定二进制 Shared pod），主工程的构建和五条定时任务都不会组装 sample；把 sample 拖进来的是共享库仓自己的定时 SCA。export Job 命令行里的 `SCA_GRADLE_ASSEMBLE_TASKS` 只写了 `:app-shared:assembleAndroidMain`，但 `-I` 注入的 `export-sca-dependencies.gradle.kts` 在 `projectsEvaluated` 里遍历 `root.subprojects`，对每个定义了 `assembleAndroidMain` 的子模块都给 `exportScaDependencyGraph` 加 `dependsOn`，于是 `:sample:assembleAndroidMain` 被隐式拉入；再经 `sample/build.gradle.kts` 的 `JniLib` 任务匹配触发 `buildSampleEglTimingNative`。这样设计是因为 SCA 的合规口径是导出「整个共享库仓库」的依赖清单，不只是主工程实际引用的那部分，而读取解析后的 Maven 坐标必须先完成 Android 组装。
+
 ## 上次修复为什么没能一次修好
 
 12 月 27 日的失败（流水线 14899）并不是 NDK，而是 `:ondevice-sr-adapter:checkAndroidMainAarMetadata` 报 `Could not find io.ondeviceai:kmp-core` / `kmp-video`。根因是接入适配器的 MR 给私有依赖组配置了 Nexus Snapshot 独占仓库（`exclusiveContent`），而 CI 初始化脚本在 `settingsEvaluated` 中调用 `repositories.clear()` 重建仓库列表，把独占规则绑定的原仓库对象移除了；规则仍排除其他仓库，于是 Gradle 根本没向该 Snapshot 仓发请求。
@@ -132,6 +134,7 @@ flowchart LR
 - 静态链接的 x86_64 ELF 可能在 arm64 容器内直接可执行，不能用它推断动态链接的 clang 也能跑；必须用真实工具链完成一次编译。
 - 完整 `linux-x86_64` NDK zip 的端到端验证（真实内网下载、sha256、补 amd64 运行时、解压、编译两个 ABI）已在本地容器跑通，并在真实定时流水线 14970 上复现成功。
 - release/1.11.0 分支仍使用旧模板 pin，用户明确暂不同步；该分支不在本次修复范围。
+- **为什么不收窄 SCA 的组装范围**：因为全仓库依赖导出是合规口径，本次没有把 `exportScaDependencyGraph` 的 `dependsOn` 收窄到 `:app-shared`，也没有排除 sample 的 native 任务，而是补齐 NDK 让全链路跑通。日后把超分能力正式导出、不再由 `sample` 的 EGL timing native 编译承载时，这套 `install-ndk.sh`、NDK 制品与 arm64 容器补 amd64 运行时的兼容处理就没有存在必要，可以一并撤掉，无需继续维护。
 
 ## 经验教训
 
