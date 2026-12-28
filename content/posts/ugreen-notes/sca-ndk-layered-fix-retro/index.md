@@ -17,6 +17,44 @@ KMP 共享库有一条每日定时流水线，链路为 Gradle 全模块导出�
 
 > **结论**：判断这类定时流水线是否成功，必须逐一看 export → scan → publish 的 Job 终态与 trace，不能只看 pipeline 总状态。
 
+## 一图看懂：四个阶段分别卡在哪一步
+
+沿着同一条定时链路，把四个阶段的五个步骤对齐排开，`✗` 就是该阶段真正失败的那一步：
+
+```mermaid
+flowchart TB
+  subgraph P0["① 引入问题前｜12-26 及之前 · 定时全绿"]
+    direction LR
+    P0A["1 依赖解析<br/>✓ 常规仓库"] --> P0B["2 全模块组装<br/>✓ 无 sample native"] --> P0C["3 NDK 工具链<br/>✓ 不需要"] --> P0D["4 SBOM + Grype<br/>✓ 正常产出"] --> P0E["5 Wiki + 通知<br/>✓ 正常发布"]
+  end
+  subgraph P1["② 引入问题后｜12-27 流水线 14899 · 第一次红灯"]
+    direction LR
+    P1A["1 依赖解析<br/>✗ 找不到 kmp-core / kmp-video<br/>:ondevice-sr-adapter:checkAndroidMainAarMetadata"] --> P1B["2 全模块组装<br/>未到达"] --> P1C["3 NDK 工具链<br/>未到达"] --> P1D["4 SBOM + Grype<br/>✗ scan: missing SBOM"] --> P1E["5 Wiki + 通知<br/>△ 空跑：跳过 Wiki，只发通知"]
+  end
+  subgraph P2["③ 第一次修复 !217 后｜12-28 流水线 14962 · 换一步失败"]
+    direction LR
+    P2A["1 依赖解析<br/>✓ checkAndroidMainAarMetadata 通过"] --> P2B["2 全模块组装<br/>✓ 进入 :sample:buildSampleEglTimingNative"] --> P2C["3 NDK 工具链<br/>✗ ERROR: Android NDK not found"] --> P2D["4 SBOM + Grype<br/>✗ scan: missing SBOM"] --> P2E["5 Wiki + 通知<br/>△ 空跑：跳过 Wiki，只发通知"]
+  end
+  subgraph P3["④ 第二次修复 ci !180 + shared !218 后｜12-28 流水线 14970 · 全绿"]
+    direction LR
+    P3A["1 依赖解析<br/>✓"] --> P3B["2 全模块组装<br/>✓"] --> P3C["3 NDK 工具链<br/>✓ install-ndk.sh 补 amd64 运行时<br/>两个 ABI 的 .so 编出"] --> P3D["4 SBOM + Grype<br/>✓ 665 components"] --> P3E["5 Wiki + 通知<br/>✓ Wiki 更新 + 钉钉 200"]
+  end
+  P0 --> P1 --> P2 --> P3
+  classDef fail fill:#ffe4e4,stroke:#c0392b,stroke-width:2px,color:#7b1d1d
+  classDef pass fill:#e6f7ea,stroke:#1e8449,color:#145a32
+  classDef skip fill:#f4f4f4,stroke:#999,color:#666
+  classDef warn fill:#fff4d6,stroke:#b7950b,color:#7d6608
+  class P1A,P1D,P2C,P2D fail
+  class P0A,P0B,P0C,P0D,P0E,P2A,P2B,P3A,P3B,P3C,P3D,P3E pass
+  class P1B,P1C skip
+  class P1E,P2E warn
+```
+
+读图要点：
+
+- **两次 `✗` 不在同一步**：12-27 的 14899 卡在步骤 1（私有 Snapshot 依赖解析），`:sample` 的 native 任务根本没被调度到；12-28 的 14962 已经越过步骤 1（`checkAndroidMainAarMetadata` 在 trace 里通过），才在步骤 3 撞上 `ERROR: Android NDK not found`。不是第一次修坏了，而是第一层修通后，Gradle 才继续往前走到第二层。
+- **步骤 4、5 是连锁结果，不是新根因**：export 没产出 `kmp-sbom.cdx.json`，所以 `kmp_dependency_scan` 报 `missing SBOM from export job`；`kmp_dependency_publish` 因无报告跳过 Wiki 更新、只发了钉钉通知，Job 终态仍是 `success`。再叠加 `allow_failure: true`，于是三次运行（`success` / `failed` / `success`）在失败当天的流水线总状态都显示为 `success`。
+
 ## 问题是怎么引入的
 
 12 月 24 日的提交 `42449b27` 引入 AndroidFrameSRAdapter 与独立双端 sample，其中 `sample/build.gradle.kts` 注册了 `buildSampleEglTimingNative`，并通过任务匹配把它挂到所有 `JniLib` 任务上；`sample/native/egl-timing/build.sh` 直接调用 Android NDK 的 `aarch64-linux-android26-clang` 与 `x86_64-linux-android26-clang` 编译一个 EGL timing 的 JNI 库。
