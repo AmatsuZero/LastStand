@@ -11,9 +11,9 @@ tags: ["踩坑", "构建", "CI/CD", "依赖", "SCA", "Gradle", "原创"]
 
 ## 背景
 
-KMP 共享库有一条每日定时流水线，链路为 Gradle 全模块导出依赖图 → CycloneDX SBOM → Grype 漏洞比对 → 项目 Wiki 发布与通知。导出脚本会对每个定义了 `assembleAndroidMain` 的子模块建立 `dependsOn`，因此它组装的模块比普通 MR 的 Android 构建更广，后者只组装 `:app-shared`。
+KMP 共享库有一条每日定时流水线，链路为 Gradle 全模块导出依赖图 → [CycloneDX](https://cyclonedx.org/) [SBOM（软件物料清单）](https://en.wikipedia.org/wiki/Software_bill_of_materials) → [Grype](https://github.com/anchore/grype) 漏洞扫描 → 项目 Wiki 发布与通知。导出脚本会对每个定义了 `assembleAndroidMain` 的子模块建立 `dependsOn`，因此它组装的模块比普通 MR 的 Android 构建更广，后者只组装 `:app-shared`。这套链路最初在内网搭建时的背景与验收过程见 [UgreenHome 共享库 CI：依赖安全扫描与内网构建复盘](../ugreenhome-shared-ci-sca/)。
 
-三个 SCA Job 都配了 `allow_failure: true`。所以流水线总状态显示 `success`（passed with warnings）时，SBOM 导出、扫描和 Wiki 更新可能全都没做成，只有通知消息发出。
+三个 [SCA（软件成分分析）](https://en.wikipedia.org/wiki/Software_composition_analysis) Job 都配了 `allow_failure: true`。所以流水线总状态显示 `success`（passed with warnings）时，SBOM 导出、扫描和 Wiki 更新可能全都没做成，只有通知消息发出。
 
 > **结论**：判断这类定时流水线是否成功，必须逐一看 export → scan → publish 的 Job 终态与 trace，不能只看 pipeline 总状态。
 
