@@ -503,6 +503,20 @@ npm run syndicate -- status --platform zhihu --check
 
 知乎状态保存在 `scripts/syndicate/state/zhihu/`，按篇提交到 Git。遇到风控提示，CLI 保留草稿和已有文章 ID。出现提交结果未知时，先回读远端，同一预览哈希回读匹配后补记发布结果。也可检查远端后使用 `adopt` 更新映射。确认远端手工改动再认领，可以把该版本作为下一次更新的基线。平台提示重试时间时按提示恢复。
 
+### 知乎专栏对齐（与公众号 / 掘金一致）
+
+知乎已创建 5 个个人专栏（与 `defaultWechatCollection` 规则一致，已配齐定制封面）。当前 [scripts/syndicate/src/zhihu-browser.js](scripts/syndicate/src/zhihu-browser.js) 尚未自动选择专栏，新发文章后需在知乎专栏页「收录内容」或文章发布设置中手动归类：
+
+| 专栏名称 | 专栏 ID | 链接 |
+|---|---|---|
+| `3D 球场项目` | `c_2120798309061222434` | https://www.zhihu.com/column/c_2120798309061222434 |
+| `PC 开播与音视频` | `c_2120798385833763160` | https://www.zhihu.com/column/c_2120798385833763160 |
+| `KMP 与跨平台` | `c_2120798521498649733` | https://www.zhihu.com/column/c_2120798521498649733 |
+| `端侧 AI SDK` | `c_2120798425243506226` | https://www.zhihu.com/column/c_2120798425243506226 |
+| `工程化与排障手记` | `c_2120798464644748946` | https://www.zhihu.com/column/c_2120798464644748946 |
+
+> 注：截至 2026-12-28 已收录 49/50 篇；`synd-a16e3a5d`（《网络 / 代理 / Gradle 问题修复记录》）线上已 404（疑因代理相关内容被删除），暂不处理。
+
 ---
 
 ## 📦 部署
