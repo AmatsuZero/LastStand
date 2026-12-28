@@ -1,13 +1,13 @@
 ---
 title: "定时依赖扫描连续失败复盘：从仓库路由到 Android NDK 的分层闭环"
-description: "定时依赖扫描连续两天失败，先修仓库路由再补 Android NDK，两层缺口逐层暴露；复盘引入路径、前次修复为何未闭环、跨仓执行拓扑核对与带版本路径内网化的完整修法。"
+description: "定时依赖扫描连续两天两次红灯、两轮修复：先修仓库路由再补 Android NDK，两层缺口逐层暴露；复盘引入路径、第一轮为何未闭环、跨仓执行拓扑核对与带版本路径内网化的完整修法。"
 date: 2026-12-28T09:52:52+08:00
 draft: true
 categories: ["绿联工作笔记"]
 tags: ["踩坑", "构建", "CI/CD", "依赖", "SCA", "Gradle", "原创"]
 ---
 
-定时依赖扫描连续两天红灯，每次修复合入后下一次定时任务仍失败。问题不在同一个组件上，而是全模块组装范围扩大后，仓库路由与原生构建工具链两层缺口依次暴露。
+定时依赖扫描连续两天两次红灯、经过两轮修复才闭环：第一轮修仓库路由后，下一次定时任务换了个地方失败，第二轮补 Android NDK 后才全绿。两层缺口不是同一个组件，而是全模块组装范围扩大后依次暴露出来的。
 
 ## 背景
 
@@ -63,9 +63,9 @@ flowchart TB
 
 **为什么 iOS 主工程只用 `app-shared`，SCA 却会组装 sample？** 主工程确实只消费 `app-shared`（`iot/Podfile.lock` 固定二进制 Shared pod），主工程的构建和五条定时任务都不会组装 sample；把 sample 拖进来的是共享库仓自己的定时 SCA。export Job 命令行里的 `SCA_GRADLE_ASSEMBLE_TASKS` 只写了 `:app-shared:assembleAndroidMain`，但 `-I` 注入的 `export-sca-dependencies.gradle.kts` 在 `projectsEvaluated` 里遍历 `root.subprojects`，对每个定义了 `assembleAndroidMain` 的子模块都给 `exportScaDependencyGraph` 加 `dependsOn`，于是 `:sample:assembleAndroidMain` 被隐式拉入；再经 `sample/build.gradle.kts` 的 `JniLib` 任务匹配触发 `buildSampleEglTimingNative`。这样设计是因为 SCA 的合规口径是导出「整个共享库仓库」的依赖清单，不只是主工程实际引用的那部分，而读取解析后的 Maven 坐标必须先完成 Android 组装。
 
-## 上次修复为什么没能一次修好
+## 第一轮修复（!217）：为什么 12-28 的定时任务又失败了
 
-12 月 27 日的失败（流水线 14899）并不是 NDK，而是 `:ondevice-sr-adapter:checkAndroidMainAarMetadata` 报 `Could not find io.ondeviceai:kmp-core` / `kmp-video`。根因是接入适配器的 MR 给私有依赖组配置了 Nexus Snapshot 独占仓库（`exclusiveContent`），而 CI 初始化脚本在 `settingsEvaluated` 中调用 `repositories.clear()` 重建仓库列表，把独占规则绑定的原仓库对象移除了；规则仍排除其他仓库，于是 Gradle 根本没向该 Snapshot 仓发请求。
+对应上图的 ②→③，这是两轮修复中的第一轮。12 月 27 日的失败（流水线 14899）并不是 NDK，而是 `:ondevice-sr-adapter:checkAndroidMainAarMetadata` 报 `Could not find io.ondeviceai:kmp-core` / `kmp-video`。根因是接入适配器的 MR 给私有依赖组配置了 Nexus Snapshot 独占仓库（`exclusiveContent`），而 CI 初始化脚本在 `settingsEvaluated` 中调用 `repositories.clear()` 重建仓库列表，把独占规则绑定的原仓库对象移除了；规则仍排除其他仓库，于是 Gradle 根本没向该 Snapshot 仓发请求。
 
 当天的修复 MR !217 在清空前保存原仓库对象、清空后先加回再注册镜像，验证也做得很实：本地 HTTP Maven fixture 的三种情况、从内网仓实际下载原失败版本的两个 POM 和两个 AAR、完整 CI 脚本单测。
 
@@ -111,9 +111,11 @@ flowchart LR
 | ios simulator UI tests | 每日 03:00 | develop | `simulator_ui_tests` 开 `UI_TESTS=1`，依赖 gitlink 与嵌套子模块 | 14960 success |
 | ios build performance | 每日 06:00 | develop | `build_performance` 编译宿主 App，依赖 gitlink | 14963 success |
 
-三条 develop 线确实依赖主工程 gitlink，但它们都不跑 `export-sca-dependencies.gradle.kts`，不会触发 `:sample:buildSampleEglTimingNative`；另外三条不是 SCA 链路。因此这次修复不需要改动主工程，也不需要为修 SCA 单独推进主工程 gitlink。
+三条 develop 线确实依赖主工程 gitlink，但它们都不跑 `export-sca-dependencies.gradle.kts`，不会触发 `:sample:buildSampleEglTimingNative`；另外三条不是 SCA 链路。因此两轮修复都不需要改动主工程，也不需要为修 SCA 单独推进主工程 gitlink。
 
-## 这次是怎么修复的
+## 第二轮修复（ci !180 + shared !218/!219）：补齐 Android NDK 并验证闭环
+
+对应上图的 ③→④，针对 12 月 28 日流水线 14962 暴露的 NDK 缺口。
 
 **先本地实验，再上传不可逆制品。** 内网制品仓上传后无法删除，且历史组件堆积会触发社区版容量上限，所以没有直接拿线上试传。
 
