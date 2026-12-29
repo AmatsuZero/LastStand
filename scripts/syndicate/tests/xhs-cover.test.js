@@ -421,3 +421,12 @@ test('priority 4: provider gradient and auto fallback on mflux error', async () 
     );
   });
 });
+
+test('buildXhsCoverOverlayHtml: sanitizes Chinese corporate category label', () => {
+  const html = buildXhsCoverOverlayHtml({
+    title: 'Swift Macro 实战',
+    category: '绿联工作笔记',
+  });
+  assert.ok(html.includes('>工程笔记</div>'));
+  assert.ok(!html.includes('绿联'));
+});

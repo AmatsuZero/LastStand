@@ -169,6 +169,11 @@ function titleSizeClass(title) {
   return 'title-long';
 }
 
+const sanitizeXhsCoverCategory = (value) => String(value ?? '')
+  .trim()
+  .replace(/绿联工作笔记/g, '工程笔记')
+  .replace(/绿联/g, '工程');
+
 export function buildXhsCoverOverlayHtml({
   title = '',
   subtitle = '',
@@ -178,7 +183,7 @@ export function buildXhsCoverOverlayHtml({
 } = {}) {
   const cleanTitle = String(title ?? '').trim();
   const cleanSubtitle = String(subtitle ?? '').trim();
-  const cleanCategory = String(category ?? '').trim();
+  const cleanCategory = sanitizeXhsCoverCategory(category);
   const cleanBrand = String(brand ?? WECHAT_DEFAULT_AUTHOR).trim() || WECHAT_DEFAULT_AUTHOR;
   const sizeClass = titleSizeClass(cleanTitle);
 
@@ -237,7 +242,7 @@ export function buildXhsCoverOverlayHtml({
     position: relative;
     z-index: 2;
     height: 100%;
-    padding: 96px 80px 84px;
+    padding: 96px 148px 84px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -395,7 +400,9 @@ export async function generateXhsCover({
   await mkdir(outDir, { recursive: true });
 
   const coverFile = path.join(outDir, COVER_FILENAME);
-  const category = Array.isArray(categories) && categories.length > 0 ? String(categories[0] ?? '') : '';
+  const category = Array.isArray(categories) && categories.length > 0
+    ? sanitizeXhsCoverCategory(categories[0])
+    : '';
   const renderOpts = { width: XHS_COVER_WIDTH, height: XHS_COVER_HEIGHT, scale: 1 };
 
   // 1. 直出自定义封面：等比铺满 1080×1440，不叠加文字层。

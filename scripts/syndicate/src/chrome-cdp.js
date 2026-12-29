@@ -156,6 +156,16 @@ export async function createChromeSession({
     if (headless) {
       args.push('--headless=new', '--disable-gpu', '--hide-scrollbars');
     }
+    const proxyServer = (
+      process.env.SYNDICATE_CHROME_PROXY
+      || process.env.https_proxy
+      || process.env.HTTPS_PROXY
+      || ''
+    ).trim();
+    if (proxyServer) {
+      args.push(`--proxy-server=${proxyServer}`);
+      args.push('--proxy-bypass-list=127.0.0.1;localhost;::1');
+    }
     args.push('about:blank');
 
     child = spawnProcess(chromePath, args, { stdio: 'ignore' });
@@ -248,6 +258,12 @@ export async function createChromeSession({
         entry.resolve(msg.result);
       }
       return;
+    }
+    if (msg.method === 'Target.detachedFromTarget') {
+      const detachedSessionId = msg.params?.sessionId;
+      for (const [id, tab] of tabs.entries()) {
+        if (tab.sessionId === detachedSessionId) tabs.delete(id);
+      }
     }
     for (const listener of eventListeners) {
       listener(msg);

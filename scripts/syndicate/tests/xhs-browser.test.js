@@ -508,6 +508,10 @@ test('importArticle executes full sequence, skips theme when keepStyle=true, and
         events.push('resolve:coverInput');
         return 'input[data-syndicate-xhs-cover-input="1"]';
       }
+      if (expr.includes('__XHS_CONFIRM_COVER_CROP__')) {
+        events.push('confirm:coverCrop');
+        return { clicked: true };
+      }
       throw new Error(`unexpected evaluate: ${expr.slice(0, 80)}`);
     },
     setFileInputFilesHandler(selector, files) {
@@ -547,6 +551,7 @@ test('importArticle executes full sequence, skips theme when keepStyle=true, and
     'click:添加封面',
     'resolve:coverInput',
     `upload:input[data-syndicate-xhs-cover-input="1"]:${BASE_BUNDLE.coverFile}`,
+    'confirm:coverCrop',
     'click:暂存离开',
     'keys:after',
   ]);

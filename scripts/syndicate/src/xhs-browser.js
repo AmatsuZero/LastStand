@@ -135,6 +135,9 @@ export function buildReadStateExpr() {
   const buttons = [...(document.querySelectorAll('button') || [])];
   const hasImportButton = buttons.some((b) => String(b.innerText || b.textContent || '').trim() === '导入文章');
   const formatting = buttons.some((b) => String(b.innerText || b.textContent || '').trim() === '排版中');
+  const hasWriteLongTab = [...(document.querySelectorAll('button, [role="tab"], [role="button"], div, span') || [])]
+    .some((el) => isVisible(el) && el.children.length === 0 && String(el.innerText || el.textContent || '').trim() === '写长文');
+  const pageReady = Boolean(isLogin || editor || urlInputEl || hasImportButton || hasWriteLongTab);
   const images = editor
     ? [...(editor.querySelectorAll('img') || [])].map((img) => ({
         complete: Boolean(img.complete),
@@ -152,6 +155,8 @@ export function buildReadStateExpr() {
     hasEditor: Boolean(editor),
     hasUrlInput: Boolean(urlInputEl),
     hasImportButton,
+    hasWriteLongTab,
+    pageReady,
     formatting,
     title: titleEl ? String(titleEl.value ?? '') : '',
     images,
@@ -273,6 +278,16 @@ export function buildClickButtonByTextExpr(label) {
       return true;
     }
   }
+  const fallback = [...(document.querySelectorAll('div, span') || [])];
+  for (const el of fallback) {
+    if (!isVisible(el)) continue;
+    if (el.children && el.children.length > 0) continue;
+    const text = String(el.innerText || el.textContent || '').trim();
+    if (text === target) {
+      el.click();
+      return true;
+    }
+  }
   return false;
 })()`;
 }
@@ -299,13 +314,13 @@ export function buildSyncKeepStyleExpr(desired) {
   return `(() => {
   // __XHS_SYNC_KEEP_STYLE__
   const desired = ${JSON.stringify(target)};
-  const labels = [...(document.querySelectorAll('label') || [])];
+  const containers = [...(document.querySelectorAll('label, .d-checkbox, [class*="checkbox"]') || [])];
   let checkbox = null;
-  for (const label of labels) {
-    const text = String(label.innerText || label.textContent || '').trim();
+  for (const container of containers) {
+    const text = String(container.innerText || container.textContent || '').trim();
     if (!text.includes('保留原样式')) continue;
-    const found = label.querySelector?.('input[type="checkbox"]')
-      || label.querySelector?.('[role="checkbox"]');
+    const found = container.querySelector?.('input[type="checkbox"]')
+      || container.querySelector?.('[role="checkbox"]');
     if (found) {
       checkbox = found;
       break;
@@ -314,7 +329,7 @@ export function buildSyncKeepStyleExpr(desired) {
   if (!checkbox) {
     const boxes = [...(document.querySelectorAll('input[type="checkbox"], [role="checkbox"]') || [])];
     for (const box of boxes) {
-      const container = box.closest?.('label');
+      const container = box.closest?.('label, .d-checkbox, [class*="checkbox"]') || box.parentElement?.parentElement;
       const text = String(container?.innerText || container?.textContent || '').trim();
       if (text.includes('保留原样式')) {
         checkbox = box;
@@ -382,7 +397,7 @@ export function buildClickAriaButtonExpr(ariaLabel) {
 })()`;
 }
 
-/** 定位封面上传 file input：优先标记「自定义封面」容器内的匹配控件，否则回退通用 selector。 */
+/** 定位封面上传 file input：优先拦截「自定义封面」按钮同步触发的 file input，否则回退 scoped 容器/通用 selector。 */
 export function buildResolveCoverInputSelectorExpr() {
   return `(() => {
   // __XHS_RESOLVE_COVER_INPUT__
@@ -390,6 +405,28 @@ export function buildResolveCoverInputSelectorExpr() {
   const fallback = ${JSON.stringify(SELECTORS.coverInput)};
   for (const prev of [...(document.querySelectorAll('input[' + attr + ']') || [])]) {
     prev.removeAttribute?.(attr);
+  }
+  const customBtn = document.querySelector?.('button.custom-cover-button')
+    || [...(document.querySelectorAll('button') || [])].find((b) => String(b.innerText || b.textContent || '').trim() === '自定义封面');
+  if (customBtn && typeof customBtn.click === 'function' && typeof HTMLInputElement !== 'undefined' && HTMLInputElement.prototype?.click) {
+    const origClick = HTMLInputElement.prototype.click;
+    let captured = null;
+    HTMLInputElement.prototype.click = function () {
+      if (this && this.type === 'file') {
+        captured = this;
+        return;
+      }
+      return origClick.apply(this, arguments);
+    };
+    try {
+      customBtn.click();
+    } finally {
+      HTMLInputElement.prototype.click = origClick;
+    }
+    if (captured && typeof captured.setAttribute === 'function') {
+      captured.setAttribute(attr, '1');
+      return 'input[' + attr + '="1"]';
+    }
   }
   const containers = [...(document.querySelectorAll('div, section, label, form, aside') || [])]
     .filter((el) => {
@@ -407,6 +444,29 @@ export function buildResolveCoverInputSelectorExpr() {
     }
   }
   return document.querySelector?.(fallback) ? fallback : null;
+})()`;
+}
+
+/** 点击「封面裁剪」弹窗里的「确定」按钮以提交自定义封面。 */
+export function buildConfirmCoverCropExpr() {
+  return `(() => {
+  // __XHS_CONFIRM_COVER_CROP__
+  const isVisible = (el) => Boolean(el && typeof el.getClientRects === 'function' && el.getClientRects().length > 0);
+  const buttons = [...(document.querySelectorAll('button') || [])];
+  for (const btn of buttons) {
+    if (btn.disabled) continue;
+    if (!isVisible(btn)) continue;
+    const text = String(btn.innerText || btn.textContent || '').trim();
+    if (text !== '确定') continue;
+    const hasCropHint = String(document.body?.innerText || '').includes('封面裁剪');
+    const inDialog = Boolean(btn.closest?.('[role="dialog"], .d-modal, .modal'));
+    if (hasCropHint || inDialog) {
+      btn.click();
+      return { clicked: true };
+    }
+  }
+  const hasCropDialog = String(document.body?.innerText || '').includes('封面裁剪');
+  return { clicked: false, hasCropDialog };
 })()`;
 }
 
@@ -461,8 +521,18 @@ export function createXhsClient({
 
   async function ensureLoggedIn() {
     const s = await ensureSession();
-    const initial = await s.evaluate(readStateExpr, tabId);
+    let initial = await s.evaluate(readStateExpr, tabId);
     assertRiskSafe(initial);
+    // SPA 首帧可能停在 /publish/publish，尚未重定向至 /login 或挂载创作 Tab；先短暂等待稳定状态。
+    if (initial && initial.pageReady === false && !initial.isLogin) {
+      const mountDeadline = Date.now() + timeout;
+      while (Date.now() < mountDeadline) {
+        await sleep(pollIntervalMs);
+        initial = await s.evaluate(readStateExpr, tabId);
+        assertRiskSafe(initial);
+        if (initial?.isLogin || initial?.pageReady !== false) break;
+      }
+    }
     if (!initial?.isLogin) {
       loggedIn = true;
       return initial;
@@ -478,7 +548,7 @@ export function createXhsClient({
       await sleep(pollIntervalMs);
       const state = await s.evaluate(readStateExpr, tabId);
       assertRiskSafe(state);
-      if (!state?.isLogin) {
+      if (!state?.isLogin && state?.pageReady !== false) {
         loggedIn = true;
         return state;
       }
@@ -617,6 +687,20 @@ export function createXhsClient({
       throw new CliError('等待封面上传控件挂载超时');
     }
     await s.setFileInputFiles(coverSelector, [bundle.coverFile], tabId);
+
+    const cropConfirmExpr = buildConfirmCoverCropExpr();
+    const cropDeadline = Date.now() + Math.min(timeout, DEFAULT_COVER_INPUT_WAIT_MS);
+    while (true) {
+      const confirmRes = await s.evaluate(cropConfirmExpr, tabId);
+      if (confirmRes?.clicked) break;
+      if (Date.now() >= cropDeadline) {
+        if (confirmRes?.hasCropDialog) {
+          throw new CliError('等待「封面裁剪」弹窗确认按钮超时');
+        }
+        break;
+      }
+      await sleep(pollIntervalMs);
+    }
 
     await pollUntil(async () => {
       const state = await readState();

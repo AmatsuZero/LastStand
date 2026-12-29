@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-3a5571f2",
+  "source": "content/posts/ugreen-notes/swift-macro-appversionkit/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "e9fe69ff-36f9-49c5-85b2-fbfaffa304b6",
+  "article_id": null,
+  "url": null,
+  "output_hash": "9180d70ca8bbfeba2f95562402ec4d85b4b9cf6d9b1cb90e9abe3a934a987bdd",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Swift Macro 实战：给 API 加上 App 版本约束",
+    "font": "system-v1",
+    "theme": "default",
+    "keep_style": true
+  }
+}
