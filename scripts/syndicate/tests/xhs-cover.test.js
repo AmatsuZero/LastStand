@@ -44,12 +44,12 @@ async function withTempDir(fn) {
   }
 }
 
-test('exports expected XHS 3:4 cover constants', () => {
+test('exports expected XHS 9:15 cover constants', () => {
   assert.equal(XHS_COVER_WIDTH, 1080);
-  assert.equal(XHS_COVER_HEIGHT, 1440);
-  assert.equal(XHS_COVER_RENDER_VERSION, '1');
+  assert.equal(XHS_COVER_HEIGHT, 1800);
+  assert.equal(XHS_COVER_RENDER_VERSION, '2');
   assert.equal(XHS_MFLUX_BG_WIDTH, 768);
-  assert.equal(XHS_MFLUX_BG_HEIGHT, 1024);
+  assert.equal(XHS_MFLUX_BG_HEIGHT, 1280);
   assert.equal(MFLUX_MODEL, process.env.SYNDICATE_MFLUX_MODEL || 'z-image-turbo');
 });
 
@@ -61,7 +61,7 @@ test('buildXhsCoverPrompt matches THEME_RULES with vertical 3:4 framing and no w
     categories: ['工程实践'],
   });
 
-  assert.ok(prompt.includes('vertical 3:4'));
+  assert.ok(prompt.includes('vertical 9:15'));
   assert.ok(prompt.includes('upper half'));
   assert.ok(prompt.includes(NO_TEXT_CONSTRAINT));
   assert.ok(prompt.includes('frosted glass mobile architecture planes'));
@@ -73,7 +73,7 @@ test('buildXhsCoverPrompt matches THEME_RULES with vertical 3:4 framing and no w
     title: '完全未知领域的杂谈',
     digest: '无主题关键词命中。',
   });
-  assert.ok(fallbackPrompt.includes('vertical 3:4'));
+  assert.ok(fallbackPrompt.includes('vertical 9:15'));
   assert.ok(fallbackPrompt.includes('upper half'));
   assert.ok(fallbackPrompt.includes('abstract dark slate geometric planes'));
   assert.ok(fallbackPrompt.includes(NO_TEXT_CONSTRAINT));
@@ -101,8 +101,8 @@ test('buildXhsGradientCoverSvg generates deterministic 1080x1440 vertical SVG wi
 
   assert.equal(svgA, svgB);
   assert.notEqual(svgA, svgC);
-  assert.match(svgA, /<svg\b[^>]*width="1080"[^>]*height="1440"/);
-  assert.match(svgA, /viewBox="0 0 1080 1440"/);
+  assert.match(svgA, /<svg\b[^>]*width="1080"[^>]*height="1800"/);
+  assert.match(svgA, /viewBox="0 0 1080 1800"/);
   assert.doesNotMatch(svgA, /<script\b/i);
   assert.doesNotMatch(svgA, /<foreignObject\b/i);
   assert.doesNotMatch(svgA, /测试标题不应写入 SVG/);
@@ -118,7 +118,7 @@ test('buildXhsCoverOverlayHtml renders 1080x1440 layout, escapes HTML, and condi
   });
 
   assert.ok(withSub.includes('width: 1080px'));
-  assert.ok(withSub.includes('height: 1440px'));
+  assert.ok(withSub.includes('height: 1800px'));
   assert.ok(withSub.includes('data:image/png;base64,AAAA'));
   assert.ok(withSub.includes('短标题 &lt;A&amp;B&gt; &quot;C&quot; &#39;D&#39;'));
   assert.ok(withSub.includes('副标题 &lt;S&amp;1&gt; &quot;quote&quot;'));
@@ -205,7 +205,7 @@ test('priority 1: coverPath straight fits to 1080x1440 without text overlay and 
     assert.equal(result.warning, null);
     assert.equal(result.coverFile, path.join(outDir, 'cover.png'));
     assert.deepEqual(result.coverPng, FAKE_PNG);
-    assert.deepEqual(capturedOpts, { width: 1080, height: 1440, scale: 1 });
+    assert.deepEqual(capturedOpts, { width: 1080, height: 1800, scale: 1 });
     assert.ok(capturedHtml.includes(`data:image/png;base64,${FAKE_CUSTOM_PNG.toString('base64')}`));
     assert.ok(!capturedHtml.includes('不应出现在封面上的标题'));
     assert.ok(!capturedHtml.includes('不应出现的副标题'));
@@ -237,7 +237,7 @@ test('priority 2: coverBgPath renders 1080x1440 overlay with escaped title and s
       },
       renderOverlay: async (html, _session, opts) => {
         capturedHtml = html;
-        assert.deepEqual(opts, { width: 1080, height: 1440, scale: 1 });
+        assert.deepEqual(opts, { width: 1080, height: 1800, scale: 1 });
         return FAKE_PNG;
       },
     });
@@ -311,19 +311,19 @@ test('priority 3: mflux invokes uv-run.sh with 768x1024, caches cover-bg, hits c
         '--model', 'z-image-turbo',
         '--prompt', expectedPrompt,
         '--width', '768',
-        '--height', '1024',
+        '--height', '1280',
         '--steps', '8',
         '--seed', String(first.seed),
         '--quantize', '4',
         '--output', path.join(outDir, 'cover-bg.tmp.png'),
       ]);
-      assert.deepEqual(capturedOpts, { width: 1080, height: 1440, scale: 1 });
+      assert.deepEqual(capturedOpts, { width: 1080, height: 1800, scale: 1 });
       assert.ok(capturedHtml.includes(`data:image/png;base64,${FAKE_BG_PNG.toString('base64')}`));
       assert.ok(capturedHtml.includes('踩坑复盘'));
 
       const meta = JSON.parse(await readFile(path.join(outDir, 'cover-bg.json'), 'utf8'));
       const expectedKey = createHash('sha256')
-        .update(`${expectedPrompt}z-image-turbo7681024${first.seed}4${XHS_COVER_RENDER_VERSION}`)
+        .update(`${expectedPrompt}z-image-turbo7681280${first.seed}4${XHS_COVER_RENDER_VERSION}`)
         .digest('hex');
       assert.deepEqual(meta, { key: expectedKey, file: 'cover-bg.png' });
 
@@ -364,7 +364,7 @@ test('priority 4: provider gradient and auto fallback on mflux error', async () 
       },
       renderOverlay: async (html, _session, opts) => {
         gradHtml = html;
-        assert.deepEqual(opts, { width: 1080, height: 1440, scale: 1 });
+        assert.deepEqual(opts, { width: 1080, height: 1800, scale: 1 });
         return FAKE_PNG;
       },
     };

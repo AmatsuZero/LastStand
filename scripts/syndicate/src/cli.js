@@ -474,7 +474,7 @@ async function selectArticle(source, flags, values, platform) {
   if (platform === 'juejin') console.log('  提示: brief 需 50–100 字，category/tags 用 juejin category list / tag search 查询后再补。');
   if (platform === 'wechat') console.log('  提示: 可通过 --digest（≤120 字）与 --author 自定义摘要与作者；运行 preview --platform wechat 生成预览与封面。');
   if (platform === 'x') console.log('  提示: 运行 preview --platform x 生成原生表格富文本预览与 5:2 封面图；再运行 draft --platform x 推送到 X 草稿箱。');
-  if (platform === 'xhs') console.log('  提示: 运行 preview --platform xhs 生成 1080×1440 封面与预览缓存；再运行 draft --platform xhs 导入到小红书草稿箱。');
+  if (platform === 'xhs') console.log('  提示: 运行 preview --platform xhs 生成 1080×1800（9:15）封面与预览缓存；再运行 draft --platform xhs 导入到小红书草稿箱。');
   return 0;
 }
 
@@ -860,7 +860,7 @@ async function previewXhs(source, flags = [], values = {}) {
     previewed_at: new Date().toISOString(),
   }, null, 2) + '\n', 'utf8');
 
-  console.log(`封面图: ${rel(coverResult.coverFile)}（1080×1440，provider=${coverResult.resolvedProvider}）`);
+  console.log(`封面图: ${rel(coverResult.coverFile)}（1080×1800，provider=${coverResult.resolvedProvider}）`);
   console.log(`导入源: ${wechat.wechatUrl}（article_id=${wechat.wechatArticleId}）`);
   console.log(`样式: keep_style=${keepStyle}, font=${font}, theme=${theme}`);
   console.log(`previewed_output_hash: ${previewedOutputHash}`);

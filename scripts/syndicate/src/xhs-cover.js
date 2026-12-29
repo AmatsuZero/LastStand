@@ -1,4 +1,4 @@
-// 小红书长文封面图流水线（1080×1440, 3:4）。
+// 小红书长文封面图流水线（1080×1800, 9:15，匹配「封面裁剪」固定比例）。
 // 优先级：coverPath（直出裁切无文字叠加）> coverBgPath（叠加标题/副标题）> mflux 背景（带缓存）> SVG 渐变兜底。
 
 import { execFile } from 'node:child_process';
@@ -23,10 +23,10 @@ import {
 const defaultRun = promisify(execFile);
 
 export const XHS_COVER_WIDTH = 1080;
-export const XHS_COVER_HEIGHT = 1440;
-export const XHS_COVER_RENDER_VERSION = '1';
+export const XHS_COVER_HEIGHT = 1800;
+export const XHS_COVER_RENDER_VERSION = '2';
 export const XHS_MFLUX_BG_WIDTH = 768;
-export const XHS_MFLUX_BG_HEIGHT = 1024;
+export const XHS_MFLUX_BG_HEIGHT = 1280;
 
 const MFLUX_STEPS = 8;
 const BG_FILENAME = 'cover-bg.png';
@@ -63,7 +63,7 @@ export function buildXhsCoverPrompt({ title = '', digest = '', tags = [], catego
     ? matchedVisuals.join(', ')
     : 'abstract dark slate geometric planes, soft translucent glass layers, subtle cobalt and cyan rim lighting';
 
-  const base = `vertical 3:4 editorial technology illustration backdrop, ${scene}, deep slate navy palette, generous calm negative space at the upper half for title balance, shallow depth of field, high contrast subtle lighting`;
+  const base = `vertical 9:15 editorial technology illustration backdrop, ${scene}, deep slate navy palette, generous calm negative space at the upper half for title balance, shallow depth of field, high contrast subtle lighting`;
   return appendNoTextConstraint(base);
 }
 
@@ -85,16 +85,16 @@ export function buildXhsGradientCoverSvg({ title: _title = '', category: _catego
 
   // 视觉锚点集中在下半区，为上半区标题留出沉稳负空间。
   const orb1X = Math.round(620 + rng() * 340);
-  const orb1Y = Math.round(760 + rng() * 360);
-  const orb1R = Math.round(280 + rng() * 140);
+  const orb1Y = Math.round(980 + rng() * 440);
+  const orb1R = Math.round(300 + rng() * 140);
 
   const orb2X = Math.round(140 + rng() * 360);
-  const orb2Y = Math.round(980 + rng() * 320);
-  const orb2R = Math.round(220 + rng() * 130);
+  const orb2Y = Math.round(1260 + rng() * 360);
+  const orb2R = Math.round(240 + rng() * 130);
 
   const rings = [];
   const ringCx = Math.round(520 + rng() * 340);
-  const ringCy = Math.round(860 + rng() * 320);
+  const ringCy = Math.round(1120 + rng() * 380);
   for (let i = 0; i < 4; i++) {
     const r = Math.round(110 + i * (72 + rng() * 20));
     const opacity = (0.16 - i * 0.03).toFixed(2);
@@ -242,7 +242,7 @@ export function buildXhsCoverOverlayHtml({
     position: relative;
     z-index: 2;
     height: 100%;
-    padding: 96px 148px 84px;
+    padding: 150px 88px 180px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -405,7 +405,7 @@ export async function generateXhsCover({
     : '';
   const renderOpts = { width: XHS_COVER_WIDTH, height: XHS_COVER_HEIGHT, scale: 1 };
 
-  // 1. 直出自定义封面：等比铺满 1080×1440，不叠加文字层。
+  // 1. 直出自定义封面：等比铺满 1080×1800，不叠加文字层。
   if (coverPath) {
     const bgDataUrl = await readImageAsDataUrl(coverPath);
     const html = buildXhsFitCoverHtml(bgDataUrl);
@@ -464,7 +464,7 @@ export async function generateXhsCover({
     return renderGradientFallback(null);
   }
 
-  // 4. mflux 生成 3:4 背景（auto 或 mflux），带 SHA-256 缓存。
+  // 4. mflux 生成 9:15 背景（auto 或 mflux），带 SHA-256 缓存。
   const model = process.env.SYNDICATE_MFLUX_MODEL || MFLUX_MODEL;
   const quantize = process.env.SYNDICATE_MFLUX_QUANTIZE || '4';
   const bgFile = path.join(outDir, BG_FILENAME);
