@@ -6,6 +6,9 @@ import {
   WECHAT_SELECT_FLAGS, WECHAT_PREVIEW_FLAGS, WECHAT_DEFAULT_AUTHOR,
   WECHAT_TITLE_MAX, WECHAT_DIGEST_MAX, WECHAT_COVER_PROVIDERS,
   parseWechatAppMsgId, wechatOverridesFromFlags, validateWechatOverrides,
+  XHS_SELECT_FLAGS, XHS_PREVIEW_FLAGS, XHS_FONTS, XHS_THEMES,
+  XHS_DEFAULT_FONT, XHS_DEFAULT_THEME,
+  parseXhsDraftUuid, xhsOverridesFromFlags, validateXhsOverrides,
 } from '../src/args.js';
 import * as args from '../src/args.js';
 
@@ -240,4 +243,129 @@ test('wechat overrides validate code-point lengths and default author', () => {
     () => parseWechatAppMsgId('https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=123&token=999'),
     CliError,
   );
+});
+
+test('xhs platform parses select, preview, draft, adopt and rejects yes/update on publish', () => {
+  assert.deepEqual(XHS_SELECT_FLAGS, [
+    '--title', '--cover-title', '--subtitle', '--font', '--theme',
+    '--no-keep-style', '--cover', '--cover-bg', '--cover-prompt',
+  ]);
+  assert.deepEqual(XHS_PREVIEW_FLAGS, ['--cover-provider', '--regen-cover']);
+  assert.deepEqual(XHS_FONTS, [
+    'system-v1', 'source-han-serif-v1', 'huiwen-genwanmin-v1',
+    'hanchan-fangkai-v1', 'tsanger-jinkai-v1', 'dy-mingb-v1',
+  ]);
+  assert.deepEqual(XHS_THEMES, [
+    'default', 'gray', 'cream', 'green', 'blue', 'pink', 'dark-blue', 'dark-green',
+  ]);
+  assert.equal(XHS_DEFAULT_FONT, 'system-v1');
+  assert.equal(XHS_DEFAULT_THEME, 'default');
+
+  const sel = parseCommandArgs('select', [
+    'content/posts/a/index.md', '--platform', 'xhs',
+    '--cover-title', '短标题', '--subtitle', '副标题',
+    '--font', 'source-han-serif-v1', '--theme', 'dark-blue',
+    '--no-keep-style', '--cover-prompt', 'minimal',
+  ]);
+  assert.equal(sel.platform, 'xhs');
+  assert.deepEqual(sel.positionals, ['content/posts/a/index.md']);
+  assert.ok(sel.flags.includes('--no-keep-style'));
+  assert.deepEqual(sel.values, {
+    'cover-title': '短标题',
+    subtitle: '副标题',
+    font: 'source-han-serif-v1',
+    theme: 'dark-blue',
+    'cover-prompt': 'minimal',
+  });
+
+  const prev = parseCommandArgs('preview', [
+    'content/posts/a/index.md', '--platform', 'xhs', '--cover-provider', 'gradient', '--regen-cover',
+  ]);
+  assert.equal(prev.platform, 'xhs');
+  assert.deepEqual(prev.flags, ['--cover-provider', '--regen-cover']);
+  assert.deepEqual(prev.values, { 'cover-provider': 'gradient' });
+  assert.deepEqual(prev.positionals, ['content/posts/a/index.md']);
+
+  assert.throws(
+    () => parseCommandArgs('preview', ['content/posts/a/index.md', '--platform', 'xhs', '--cover-provider', 'invalid']),
+    CliError,
+  );
+
+  assert.deepEqual(
+    parseCommandArgs('draft', ['content/posts/a/index.md', '--platform', 'xhs']),
+    { platform: 'xhs', flags: [], positionals: ['content/posts/a/index.md'] },
+  );
+  assert.deepEqual(
+    parseCommandArgs('adopt', ['content/posts/a/index.md', '429b31bc-1b9b-42b7-acb1-a189dfe92841', '--platform', 'xhs']),
+    { platform: 'xhs', flags: [], positionals: ['content/posts/a/index.md', '429b31bc-1b9b-42b7-acb1-a189dfe92841'] },
+  );
+
+  assert.throws(
+    () => parseCommandArgs('publish', ['content/posts/a/index.md', '--platform', 'xhs', '--yes']),
+    (err) => err instanceof CliError && /草稿箱/.test(err.message),
+  );
+  assert.throws(
+    () => parseCommandArgs('publish', ['content/posts/a/index.md', '--platform', 'xhs', '--update']),
+    (err) => err instanceof CliError && /草稿箱/.test(err.message),
+  );
+  assert.throws(
+    () => parseCommandArgs('select', ['content/posts/a/index.md', '--platform', 'xhs', '--brief', 'B']),
+    CliError,
+  );
+});
+
+test('parseXhsDraftUuid accepts valid lowercase UUID and rejects prefixed, uppercase, or malformed strings', () => {
+  assert.equal(
+    parseXhsDraftUuid('429b31bc-1b9b-42b7-acb1-a189dfe92841'),
+    '429b31bc-1b9b-42b7-acb1-a189dfe92841',
+  );
+  assert.throws(() => parseXhsDraftUuid('html-article:acct:429b31bc-1b9b-42b7-acb1-a189dfe92841'), CliError);
+  assert.throws(() => parseXhsDraftUuid('429B31BC-1B9B-42B7-ACB1-A189DFE92841'), CliError);
+  assert.throws(() => parseXhsDraftUuid('not-a-uuid'), CliError);
+  assert.throws(() => parseXhsDraftUuid(''), CliError);
+});
+
+test('xhsOverridesFromFlags normalizes flags and defaults and validateXhsOverrides catches invalid fields', () => {
+  assert.deepEqual(xhsOverridesFromFlags([], {}), {
+    keep_style: true,
+    font: 'system-v1',
+    theme: 'default',
+  });
+  assert.deepEqual(
+    xhsOverridesFromFlags(['--no-keep-style'], {
+      title: ' 标题 ',
+      'cover-title': ' 短标题 ',
+      subtitle: ' 副标题 ',
+      font: 'source-han-serif-v1',
+      theme: 'dark-blue',
+      cover: ' c.png ',
+      'cover-bg': ' bg.png ',
+      'cover-prompt': ' minimal ',
+    }),
+    {
+      title: '标题',
+      cover_title: '短标题',
+      subtitle: '副标题',
+      font: 'source-han-serif-v1',
+      theme: 'dark-blue',
+      keep_style: false,
+      cover: 'c.png',
+      cover_bg: 'bg.png',
+      cover_prompt: 'minimal',
+    },
+  );
+
+  assert.deepEqual(validateXhsOverrides({
+    title: '标题',
+    cover_title: '短标题',
+    font: 'system-v1',
+    theme: 'default',
+    keep_style: true,
+  }), []);
+
+  assert.match(validateXhsOverrides({ font: 'bad-font' }).join(';'), /font/);
+  assert.match(validateXhsOverrides({ theme: 'bad-theme' }).join(';'), /theme/);
+  assert.match(validateXhsOverrides({ keep_style: 'yes' }).join(';'), /keep_style/);
+  assert.match(validateXhsOverrides({ title: '   ' }).join(';'), /title/);
+  assert.match(validateXhsOverrides({ cover_title: '' }).join(';'), /cover_title/);
 });

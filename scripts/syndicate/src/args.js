@@ -16,8 +16,24 @@ export const WECHAT_TITLE_MAX = 64;
 export const WECHAT_DIGEST_MAX = 120;
 export const WECHAT_COVER_PROVIDERS = ['auto', 'mflux', 'gradient'];
 export const X_SELECT_FLAGS = ['--title', '--cover'];
+export const XHS_SELECT_FLAGS = [
+  '--title', '--cover-title', '--subtitle', '--font', '--theme',
+  '--no-keep-style', '--cover', '--cover-bg', '--cover-prompt',
+];
+export const XHS_PREVIEW_FLAGS = ['--cover-provider', '--regen-cover'];
+export const XHS_FONTS = [
+  'system-v1', 'source-han-serif-v1', 'huiwen-genwanmin-v1',
+  'hanchan-fangkai-v1', 'tsanger-jinkai-v1', 'dy-mingb-v1',
+];
+export const XHS_THEMES = [
+  'default', 'gray', 'cream', 'green', 'blue', 'pink', 'dark-blue', 'dark-green',
+];
+export const XHS_DEFAULT_FONT = 'system-v1';
+export const XHS_DEFAULT_THEME = 'default';
 
-const PLATFORMS = ['juejin', 'zhihu', 'wechat', 'x'];
+const XHS_SELECT_VALUE_FLAGS = XHS_SELECT_FLAGS.filter((f) => f !== '--no-keep-style');
+
+const PLATFORMS = ['juejin', 'zhihu', 'wechat', 'x', 'xhs'];
 
 // 每个命令允许的标志。空数组表示该命令不接受任何标志。
 const ALLOWED_FLAGS = {
@@ -38,7 +54,7 @@ const VALUE_FLAGS = {
 };
 
 const ALL_VALUE_FLAGS = {
-  select: [...new Set([...SELECT_OVERRIDE_FLAGS, ...WECHAT_SELECT_FLAGS, ...X_SELECT_FLAGS])],
+  select: [...new Set([...SELECT_OVERRIDE_FLAGS, ...WECHAT_SELECT_FLAGS, ...X_SELECT_FLAGS, ...XHS_SELECT_VALUE_FLAGS])],
   preview: ['--cover-provider'],
 };
 
@@ -55,6 +71,11 @@ function allowedFlagsFor(cmd, platform) {
     if (cmd === 'select') return X_SELECT_FLAGS;
     if (cmd === 'publish') return [];
   }
+  if (platform === 'xhs') {
+    if (cmd === 'select') return XHS_SELECT_FLAGS;
+    if (cmd === 'preview') return XHS_PREVIEW_FLAGS;
+    if (cmd === 'publish') return [];
+  }
   return ALLOWED_FLAGS[cmd] ?? [];
 }
 
@@ -68,6 +89,10 @@ function valueFlagsFor(cmd, platform) {
   }
   if (platform === 'x' && cmd === 'select') {
     return X_SELECT_FLAGS;
+  }
+  if (platform === 'xhs') {
+    if (cmd === 'select') return XHS_SELECT_VALUE_FLAGS;
+    if (cmd === 'preview') return ['--cover-provider'];
   }
   return VALUE_FLAGS[cmd] ?? [];
 }
@@ -88,7 +113,7 @@ export function parseCommandArgs(cmd, args = []) {
       if (platform) throw new CliError('重复指定 --platform');
       platform = args[++i];
       if (!PLATFORMS.includes(platform)) {
-        throw new CliError('平台必须是 juejin、zhihu、wechat 或 x');
+        throw new CliError('平台必须是 juejin、zhihu、wechat、x 或 xhs');
       }
       continue;
     }
@@ -114,6 +139,9 @@ export function parseCommandArgs(cmd, args = []) {
       if (effectivePlatform === 'x' && cmd === 'publish' && (a === '--yes' || a === '--update')) {
         throw new CliError(`X Articles v1 仅支持推送到草稿箱，不支持 ${a}（请改用 draft，预览后人工点发布）`);
       }
+      if (effectivePlatform === 'xhs' && cmd === 'publish' && (a === '--yes' || a === '--update')) {
+        throw new CliError(`小红书长文 v1 仅支持推送到草稿箱，不支持 ${a}（请改用 draft，预览后人工点发布）`);
+      }
       if (!allowed.includes(a)) {
         if (effectivePlatform === 'zhihu' && cmd === 'select') {
           throw new CliError(`知乎 select 不接受 ${a}`);
@@ -137,10 +165,10 @@ export function parseCommandArgs(cmd, args = []) {
     }
   }
 
-  if ((cmd === 'draft' || cmd === 'adopt') && !['zhihu', 'wechat', 'x'].includes(platform)) {
-    throw new CliError(`${cmd} 用于知乎、微信公众号或 X Articles，请指定 --platform zhihu、wechat 或 x`);
+  if ((cmd === 'draft' || cmd === 'adopt') && !['zhihu', 'wechat', 'x', 'xhs'].includes(platform)) {
+    throw new CliError(`${cmd} 用于知乎、微信公众号、X Articles 或小红书，请指定 --platform zhihu、wechat、x 或 xhs`);
   }
-  if (effectivePlatform === 'wechat' && cmd === 'preview' && values['cover-provider'] !== undefined) {
+  if ((effectivePlatform === 'wechat' || effectivePlatform === 'xhs') && cmd === 'preview' && values['cover-provider'] !== undefined) {
     if (!WECHAT_COVER_PROVIDERS.includes(values['cover-provider'])) {
       throw new CliError(
         `--cover-provider 必须是 ${WECHAT_COVER_PROVIDERS.join(' | ')}，收到: ${values['cover-provider']}`,
@@ -270,6 +298,60 @@ export function validateWechatOverrides(overrides = {}) {
   }
   if (overrides.author !== undefined && (typeof overrides.author !== 'string' || !overrides.author.trim())) {
     issues.push('overrides.author 不能为空');
+  }
+  return issues;
+}
+
+/** 校验小红书长文草稿 UUID：仅接受标准小写 UUID，拒绝带账号前缀或大写/畸形格式。 */
+export function parseXhsDraftUuid(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+    throw new CliError(`无效的小红书草稿 UUID: ${value}`);
+  }
+  return id;
+}
+
+/** 把小红书 select 的标志取值规范化为 entry.overrides，补全 font/theme/keep_style 默认值。 */
+export function xhsOverridesFromFlags(flags = [], values = {}) {
+  const overrides = {};
+  if (typeof values.title === 'string' && values.title.trim()) overrides.title = values.title.trim();
+  if (typeof values['cover-title'] === 'string' && values['cover-title'].trim()) {
+    overrides.cover_title = values['cover-title'].trim();
+  }
+  if (typeof values.subtitle === 'string' && values.subtitle.trim()) overrides.subtitle = values.subtitle.trim();
+  overrides.font = typeof values.font === 'string' && values.font.trim()
+    ? values.font.trim()
+    : XHS_DEFAULT_FONT;
+  overrides.theme = typeof values.theme === 'string' && values.theme.trim()
+    ? values.theme.trim()
+    : XHS_DEFAULT_THEME;
+  overrides.keep_style = !(Array.isArray(flags) && flags.includes('--no-keep-style'));
+  if (typeof values.cover === 'string' && values.cover.trim()) overrides.cover = values.cover.trim();
+  if (typeof values['cover-bg'] === 'string' && values['cover-bg'].trim()) overrides.cover_bg = values['cover-bg'].trim();
+  if (typeof values['cover-prompt'] === 'string' && values['cover-prompt'].trim()) {
+    overrides.cover_prompt = values['cover-prompt'].trim();
+  }
+  return overrides;
+}
+
+/** 校验小红书长文 overrides：字体、主题、keep_style 与非空标题/封面标题。 */
+export function validateXhsOverrides(overrides = {}) {
+  const o = overrides ?? {};
+  const issues = [];
+  if (o.title !== undefined && (typeof o.title !== 'string' || !o.title.trim())) {
+    issues.push('overrides.title 不能为空');
+  }
+  if (o.cover_title !== undefined && (typeof o.cover_title !== 'string' || !o.cover_title.trim())) {
+    issues.push('overrides.cover_title 不能为空');
+  }
+  if (o.font !== undefined && (typeof o.font !== 'string' || !XHS_FONTS.includes(o.font))) {
+    issues.push(`overrides.font 必须是 ${XHS_FONTS.join(' | ')}，收到: ${o.font}`);
+  }
+  if (o.theme !== undefined && (typeof o.theme !== 'string' || !XHS_THEMES.includes(o.theme))) {
+    issues.push(`overrides.theme 必须是 ${XHS_THEMES.join(' | ')}，收到: ${o.theme}`);
+  }
+  if (o.keep_style !== undefined && typeof o.keep_style !== 'boolean') {
+    issues.push('overrides.keep_style 须为布尔值');
   }
   return issues;
 }
