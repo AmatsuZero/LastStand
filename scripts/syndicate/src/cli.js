@@ -15,14 +15,19 @@ import { createJuejinClient, hasNonce, publishEntry } from './publish.js';
 import {
   CliError,
   WECHAT_DEFAULT_AUTHOR,
+  XHS_DEFAULT_FONT,
+  XHS_DEFAULT_THEME,
   overridesFromFlags,
   parseCommandArgs,
   parseWechatAppMsgId,
   parseXArticleId,
+  parseXhsDraftUuid,
   resolvePublishMode,
   validateOverrides,
   validateWechatOverrides,
+  validateXhsOverrides,
   wechatOverridesFromFlags,
+  xhsOverridesFromFlags,
 } from './args.js';
 import { parseZhihuId, runZhihuOperation, zhihuUrl } from './zhihu-publish.js';
 import { MERMAID_MODULE, MERMAID_RENDER_VERSION } from './zhihu-mermaid.js';
@@ -43,6 +48,7 @@ const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'publis
 const WECHAT_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
 const WECHAT_PUBLIC_URL_RE = /^https:\/\/mp\.weixin\.qq\.com\/s\/[A-Za-z0-9_-]+$/;
 const X_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
+const XHS_PHASES = new Set(['selected', 'creating', 'drafted']);
 const ENTRY_KEYS = [
   'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
   'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash', 'previous_article_id',
@@ -50,6 +56,7 @@ const ENTRY_KEYS = [
 ];
 const chromeProfileDir = path.join(CACHE_DIR, 'wechat', 'chrome-profile');
 const xChromeProfileDir = path.join(CACHE_DIR, 'x', 'chrome-profile');
+const xhsChromeProfileDir = path.join(CACHE_DIR, 'xhs', 'chrome-profile');
 
 function normalizePath(arg) {
   if (!arg) return '';
@@ -66,6 +73,7 @@ const previewDir = (platform, id) => {
   if (platform === 'zhihu') return path.join(CACHE_DIR, 'zhihu', id);
   if (platform === 'wechat') return path.join(CACHE_DIR, 'wechat', id);
   if (platform === 'x') return path.join(CACHE_DIR, 'x', id);
+  if (platform === 'xhs') return path.join(CACHE_DIR, 'xhs', id);
   return path.join(CACHE_DIR, id);
 };
 const previewPath = (platform, id) => path.join(previewDir(platform, id), 'preview.json');
@@ -280,6 +288,66 @@ async function exportWechatArticle(source, hit, overrides = {}) {
   });
 }
 
+function xhsSourceHash({ article, wechatUrl, wechatArticleId, overrides = {}, coverRenderVersion = '' } = {}) {
+  return sha256(JSON.stringify({
+    rendered: article?.rendered ?? '',
+    permalink: article?.permalink ?? '',
+    title: article?.title ?? '',
+    description: article?.description ?? '',
+    tags: article?.tags ?? [],
+    categories: article?.categories ?? [],
+    wechatUrl: wechatUrl ?? '',
+    wechatArticleId: wechatArticleId ?? '',
+    overrides: overrides ?? {},
+    coverRenderVersion,
+  }));
+}
+
+async function requirePublishedWechatEntry(source) {
+  const items = await listEntries(stateDirectory('wechat'));
+  const matched = items.find((item) => item.entry?.source === source);
+  if (!matched?.entry) {
+    throw new CliError(`小红书长文需导入已发布的微信公众号文章，但 state/wechat 中未找到: ${source}`);
+  }
+  const entry = matched.entry;
+  if (entry.phase !== 'published') {
+    throw new CliError(`小红书长文需导入已发布的微信公众号文章，当前 phase=${entry.phase}: ${source}`);
+  }
+  let wechatArticleId;
+  try {
+    wechatArticleId = parseWechatAppMsgId(entry.article_id);
+  } catch {
+    throw new CliError(`微信公众号已发布条目缺少合法纯数字 article_id: ${entry.article_id ?? 'null'}`);
+  }
+  if (typeof entry.url !== 'string' || /[?&]token=/i.test(entry.url) || !WECHAT_PUBLIC_URL_RE.test(entry.url)) {
+    throw new CliError(`微信公众号已发布条目 url 必须是无 token= 的公开文章链接（https://mp.weixin.qq.com/s/...），收到: ${entry.url ?? 'null'}`);
+  }
+  return { entry, wechatUrl: entry.url, wechatArticleId };
+}
+
+async function exportXhsSource(source, hit, overrides = {}) {
+  const wechat = await requirePublishedWechatEntry(source);
+  return withLock('hugo-export', async () => {
+    const out = await mkdtemp(path.join(CACHE_DIR, 'hugo-xhs-'));
+    try {
+      const articles = await exportArticles({ root: ROOT, out });
+      const article = articles.find((a) => a.permalink === hit.permalink);
+      if (!article) throw new CliError(`Hugo 导出产物中找不到 ${source}（permalink=${hit.permalink}）`);
+      const { XHS_COVER_RENDER_VERSION } = await import('./xhs-cover.js');
+      const sourceHash = xhsSourceHash({
+        article,
+        wechatUrl: wechat.wechatUrl,
+        wechatArticleId: wechat.wechatArticleId,
+        overrides,
+        coverRenderVersion: XHS_COVER_RENDER_VERSION,
+      });
+      return { article, wechat, sourceHash };
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+  });
+}
+
 function outputHash(article) {
   if (typeof article === 'string') return sha256(article);
   const inputs = [MERMAID_MODULE, article];
@@ -297,13 +365,13 @@ async function requirePublishedPage(source) {
 
 // ---------------------------------------------------------------- select
 
-async function selectCommand({ positionals, values, platform }) {
+async function selectCommand({ positionals, flags, values, platform }) {
   const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate select <path> [--brief ... --title ... --category ... --tags ... [--cover ...]]');
-  return withSource(platform, source, () => selectArticle(source, values, platform));
+  return withSource(platform, source, () => selectArticle(source, flags, values, platform));
 }
 
-async function selectArticle(source, values, platform) {
+async function selectArticle(source, flags, values, platform) {
   const dir = stateDirectory(platform);
   const published = await hugoList('published');
   const hit = published.find((p) => p.path === source);
@@ -325,18 +393,28 @@ async function selectArticle(source, values, platform) {
   if (!isPublishedArticle(hit)) {
     throw new CliError(`无法选入 ${source}: 不是已发布的正文页`);
   }
+  if (platform === 'xhs') {
+    await requirePublishedWechatEntry(source);
+  }
 
   // 设计 v4 §4.2：显式 overrides。Hugo title 作为默认值——导出模板只有正文，
   // 没有 H1 可供掘金 CLI 的 inferredTitle 推断，必须显式给出 --title。
   const defaults = hit.title ? { title: hit.title } : {};
   const provided = platform === 'wechat'
     ? wechatOverridesFromFlags(values ?? {})
-    : overridesFromFlags(values ?? {});
-  if ((platform === 'juejin' || platform === 'wechat' || platform === 'x') && source.startsWith(SANITIZE_PREFIX)) {
+    : platform === 'xhs'
+      ? xhsOverridesFromFlags(flags ?? [], values ?? {})
+      : overridesFromFlags(values ?? {});
+  if ((platform === 'juejin' || platform === 'wechat' || platform === 'x' || platform === 'xhs') && source.startsWith(SANITIZE_PREFIX)) {
     for (const overrides of [defaults, provided]) {
       if (typeof overrides.title === 'string') overrides.title = sanitizeCorporate(overrides.title);
       if (typeof overrides.brief === 'string') overrides.brief = sanitizeCorporate(overrides.brief);
       if (typeof overrides.digest === 'string') overrides.digest = sanitizeCorporate(overrides.digest);
+      if (platform === 'xhs') {
+        if (typeof overrides.cover_title === 'string') overrides.cover_title = sanitizeCorporate(overrides.cover_title);
+        if (typeof overrides.subtitle === 'string') overrides.subtitle = sanitizeCorporate(overrides.subtitle);
+        if (typeof overrides.cover_prompt === 'string') overrides.cover_prompt = sanitizeCorporate(overrides.cover_prompt);
+      }
     }
   }
 
@@ -348,10 +426,21 @@ async function selectArticle(source, values, platform) {
     if (platform === 'wechat' && values?.author === undefined && existing.entry.overrides?.author) {
       delete patch.author;
     }
+    if (platform === 'xhs') {
+      if (values?.font === undefined && existing.entry.overrides?.font) delete patch.font;
+      if (values?.theme === undefined && existing.entry.overrides?.theme) delete patch.theme;
+      if (!flags?.includes('--no-keep-style') && existing.entry.overrides?.keep_style !== undefined) {
+        delete patch.keep_style;
+      }
+    }
     const merged = { ...defaults, ...existing.entry.overrides, ...patch };
     if (platform === 'wechat') {
       const issues = validateWechatOverrides(merged);
       if (issues.length) throw new CliError(`微信公众号 override 校验失败: ${issues.join('；')}`);
+    }
+    if (platform === 'xhs') {
+      const issues = validateXhsOverrides(merged);
+      if (issues.length) throw new CliError(`小红书长文 override 校验失败: ${issues.join('；')}`);
     }
     if (JSON.stringify(merged) !== JSON.stringify(existing.entry.overrides)) {
       existing.entry.overrides = merged;
@@ -369,6 +458,10 @@ async function selectArticle(source, values, platform) {
     const issues = validateWechatOverrides(overrides);
     if (issues.length) throw new CliError(`微信公众号 override 校验失败: ${issues.join('；')}`);
   }
+  if (platform === 'xhs') {
+    const issues = validateXhsOverrides(overrides);
+    if (issues.length) throw new CliError(`小红书长文 override 校验失败: ${issues.join('；')}`);
+  }
   await saveEntry(dir, createEntry({ id, source: hit.path, overrides }));
   console.log(`已选入: ${source}`);
   console.log(`  ID: ${id}`);
@@ -377,6 +470,7 @@ async function selectArticle(source, values, platform) {
   if (platform === 'juejin') console.log('  提示: brief 需 50–100 字，category/tags 用 juejin category list / tag search 查询后再补。');
   if (platform === 'wechat') console.log('  提示: 可通过 --digest（≤120 字）与 --author 自定义摘要与作者；运行 preview --platform wechat 生成预览与封面。');
   if (platform === 'x') console.log('  提示: 运行 preview --platform x 生成原生表格富文本预览与 5:2 封面图；再运行 draft --platform x 推送到 X 草稿箱。');
+  if (platform === 'xhs') console.log('  提示: 运行 preview --platform xhs 生成 1080×1440 封面与预览缓存；再运行 draft --platform xhs 导入到小红书草稿箱。');
   return 0;
 }
 
@@ -668,11 +762,114 @@ async function previewX(source) {
   return 0;
 }
 
+async function previewXhs(source, flags = [], values = {}) {
+  const item = await requireSelected(source, 'xhs');
+  const hit = await requirePublishedPage(source);
+  const overrides = item.entry.overrides ?? {};
+  const { article, wechat, sourceHash } = await exportXhsSource(source, hit, overrides);
+
+  const shouldSanitize = source.startsWith(SANITIZE_PREFIX);
+  const sanitizeText = (text) => (shouldSanitize && typeof text === 'string' ? sanitizeCorporate(text) : text);
+
+  const title = sanitizeText(overrides.title || article.title);
+  const coverTitle = sanitizeText(overrides.cover_title || title);
+  const subtitle = sanitizeText(overrides.subtitle ?? '');
+  const digest = sanitizeText(article.description ?? '');
+  const tags = (Array.isArray(article.tags) ? article.tags : []).map((t) => sanitizeText(String(t ?? '')));
+  const categories = (Array.isArray(article.categories) ? article.categories : []).map((c) => sanitizeText(String(c ?? '')));
+  const coverPrompt = typeof overrides.cover_prompt === 'string' ? sanitizeText(overrides.cover_prompt) : undefined;
+  const font = overrides.font ?? XHS_DEFAULT_FONT;
+  const theme = overrides.theme ?? XHS_DEFAULT_THEME;
+  const keepStyle = overrides.keep_style ?? true;
+
+  const issues = validateXhsOverrides({ title, cover_title: coverTitle, font, theme, keep_style: keepStyle });
+  if (issues.length) throw new CliError(`小红书长文 override 校验失败: ${issues.join('；')}`);
+
+  const { createChromeSession, renderCoverOverlayToPng } = await import('./chrome-cdp.js');
+  const { generateXhsCover } = await import('./xhs-cover.js');
+
+  const outDir = previewDir('xhs', item.id);
+  await mkdir(outDir, { recursive: true });
+
+  const tmpProfile = await mkdtemp(path.join(os.tmpdir(), 'syndicate-xhs-preview-'));
+  const session = await createChromeSession({ profileDir: tmpProfile, headless: true });
+  let coverResult;
+  try {
+    coverResult = await generateXhsCover({
+      outDir,
+      source,
+      title: coverTitle,
+      subtitle,
+      digest,
+      tags,
+      categories,
+      coverPath: overrides.cover ? path.resolve(ROOT, overrides.cover) : undefined,
+      coverBgPath: overrides.cover_bg ? path.resolve(ROOT, overrides.cover_bg) : undefined,
+      coverPrompt,
+      provider: values?.['cover-provider'] ?? 'auto',
+      regenCover: flags.includes('--regen-cover'),
+      root: ROOT,
+      renderOverlay: (html, _unused, opts) => renderCoverOverlayToPng(html, session, opts),
+    });
+  } finally {
+    try { await session.close(); } catch { /* ignore */ }
+    await rm(tmpProfile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+  }
+
+  const coverSha = sha256Bytes(coverResult.coverPng);
+  const coverFile = path.basename(coverResult.coverFile);
+  const previewedOutputHash = sha256(JSON.stringify({
+    version: 1,
+    source_hash: sourceHash,
+    cover_sha256: coverSha,
+    wechat_url: wechat.wechatUrl,
+    wechat_article_id: wechat.wechatArticleId,
+    keep_style: keepStyle,
+    font,
+    theme,
+    title,
+    cover_title: coverTitle,
+    subtitle,
+  }));
+
+  await writeFile(previewPath('xhs', item.id), JSON.stringify({
+    version: 1,
+    id: item.id,
+    source,
+    wechat_url: wechat.wechatUrl,
+    wechat_article_id: wechat.wechatArticleId,
+    cover_file: coverFile,
+    cover_sha256: coverSha,
+    source_hash: sourceHash,
+    previewed_output_hash: previewedOutputHash,
+    keep_style: keepStyle,
+    font,
+    theme,
+    title,
+    cover_title: coverTitle,
+    subtitle,
+    resolved_cover_provider: coverResult.resolvedProvider,
+    prompt: coverResult.prompt,
+    seed: coverResult.seed,
+    warning: coverResult.warning,
+    previewed_at: new Date().toISOString(),
+  }, null, 2) + '\n', 'utf8');
+
+  console.log(`封面图: ${rel(coverResult.coverFile)}（1080×1440，provider=${coverResult.resolvedProvider}）`);
+  console.log(`导入源: ${wechat.wechatUrl}（article_id=${wechat.wechatArticleId}）`);
+  console.log(`样式: keep_style=${keepStyle}, font=${font}, theme=${theme}`);
+  console.log(`previewed_output_hash: ${previewedOutputHash}`);
+  if (coverResult.warning) console.log(`  ${coverResult.warning}`);
+  console.log('preview 不改 Git 跟踪的状态文件，也不写远端。');
+  return 0;
+}
+
 async function previewCommand({ positionals, flags = [], values = {}, platform }) {
   const source = normalizePath(positionals[0]);
   if (!source) throw new CliError('用法: syndicate preview <path>');
   if (platform === 'wechat') return previewWechat(source, flags, values);
   if (platform === 'x') return previewX(source);
+  if (platform === 'xhs') return previewXhs(source, flags, values);
   const item = await requireSelected(source, platform);
   const hit = await requirePublishedPage(source);
 
@@ -729,6 +926,15 @@ async function publishCommand({ flags, positionals, platform }) {
     }
     if (platform === 'x') {
       console.log('  X Articles v1 仅支持推送到草稿箱，确认预览后请使用 draft --platform x。');
+      return 0;
+    }
+    if (platform === 'xhs') {
+      const issues = validateXhsOverrides(entry.overrides);
+      console.log(`  字段校验: ${issues.length ? issues.join('；') : '通过'}`);
+      if (preview?.resolved_cover_provider) {
+        console.log(`  封面 provider: ${preview.resolved_cover_provider}`);
+      }
+      console.log('  小红书长文 v1 仅支持推送到草稿箱，确认预览后请使用 draft --platform xhs。');
       return 0;
     }
     console.log('  确认预览后，首次发布用 --yes，更新用 --update。');
@@ -1029,6 +1235,66 @@ async function submitX(source, action, remoteId) {
   return 0;
 }
 
+async function withXhsClient(job) {
+  const { createXhsClient } = await import('./xhs-browser.js');
+  const client = createXhsClient({
+    profileDir: process.env.SYNDICATE_XHS_CHROME_PROFILE || xhsChromeProfileDir,
+  });
+  try {
+    return await job(client);
+  } finally {
+    await client.close();
+  }
+}
+
+async function submitXhs(source, action, remoteId) {
+  const item = await requireSelected(source, 'xhs');
+  const hit = await requirePublishedPage(source);
+  const dir = stateDirectory('xhs');
+  const { runXhsOperation, verifyXhsPreviewCache } = await import('./xhs-publish.js');
+
+  let bundle;
+  let previewHash;
+  if (action === 'draft') {
+    const preview = await readPreview('xhs', item.id);
+    if (!preview?.previewed_output_hash || preview.id !== item.id || preview.source !== source) {
+      throw new CliError(`请先 preview 再提交: ${source}（npm run syndicate -- preview ${source} --platform xhs）`);
+    }
+    // 仅通过 Hugo 重导与公众号状态核对计算 source_hash，绝不在 draft 阶段重跑 mflux。
+    const { sourceHash } = await exportXhsSource(source, hit, item.entry.overrides ?? {});
+    const verified = await verifyXhsPreviewCache({
+      preview,
+      previewDir: previewDir('xhs', item.id),
+      expectedSourceHash: sourceHash,
+    });
+    bundle = {
+      wechatUrl: verified.wechatUrl,
+      title: verified.title,
+      coverFile: verified.coverFile,
+      keepStyle: verified.keepStyle,
+      font: verified.font,
+      theme: verified.theme,
+    };
+    previewHash = verified.previewedOutputHash;
+  }
+
+  const result = await withXhsClient(async (client) => {
+    await client.ensureLoggedIn();
+    return runXhsOperation({
+      dir,
+      entry: item.entry,
+      client,
+      action,
+      bundle,
+      previewHash,
+      remoteId,
+    });
+  });
+  console.log(`小红书长文草稿已保存（draft_id=${result.draft_id}）`);
+  console.log(`  状态: ${rel(path.join(dir, `${result.id}.json`))}`);
+  return 0;
+}
+
 async function draftCommand({ positionals, platform }) {
   const source = normalizePath(positionals[0]);
   if (platform === 'wechat') {
@@ -1038,6 +1304,10 @@ async function draftCommand({ positionals, platform }) {
   if (platform === 'x') {
     if (!source) throw new CliError('用法: syndicate draft <path> --platform x');
     return withLock('x-publish', () => withSource('x', source, () => submitX(source, 'draft')));
+  }
+  if (platform === 'xhs') {
+    if (!source) throw new CliError('用法: syndicate draft <path> --platform xhs');
+    return withLock('xhs-publish', () => withSource('xhs', source, () => submitXhs(source, 'draft')));
   }
   if (!source) throw new CliError('用法: syndicate draft <path> --platform zhihu');
   return withSource('zhihu', source, () => submitZhihu(source, 'draft'));
@@ -1054,6 +1324,11 @@ async function adoptCommand({ positionals, platform }) {
     if (!source || !positionals[1]) throw new CliError('用法: syndicate adopt <path> <x-article-id-or-url> --platform x');
     const id = parseXArticleId(positionals[1]);
     return withLock('x-publish', () => withSource('x', source, () => submitX(source, 'adopt', id)));
+  }
+  if (platform === 'xhs') {
+    if (!source || !positionals[1]) throw new CliError('用法: syndicate adopt <path> <uuid> --platform xhs');
+    const id = parseXhsDraftUuid(positionals[1]);
+    return withLock('xhs-publish', () => withSource('xhs', source, () => submitXhs(source, 'adopt', id)));
   }
   if (!source || !positionals[1]) throw new CliError('用法: syndicate adopt <path> <zhihu-url> --platform zhihu');
   const id = parseZhihuId(positionals[1]);
@@ -1144,6 +1419,18 @@ function validateSchema(e, platform = 'juejin') {
       }
     }
   }
+  if (platform === 'xhs') {
+    if (!XHS_PHASES.has(e.phase)) errs.push(`小红书长文 phase 非法: ${e.phase}（仅允许 selected/creating/drafted）`);
+    if (e.article_id !== null) errs.push('小红书长文 v1 仅支持草稿箱，article_id 必须为 null');
+    if (e.url !== null) errs.push('小红书长文 v1 仅支持草稿箱，url 必须为 null');
+    if (e.draft_id !== null) {
+      try {
+        parseXhsDraftUuid(e.draft_id);
+      } catch (err) {
+        errs.push(err.message);
+      }
+    }
+  }
   return errs;
 }
 
@@ -1161,7 +1448,16 @@ async function statusOnline(platform) {
       continue;
     }
     const e = item.entry;
-    console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.url ?? '-'}`);
+    if (platform === 'xhs') {
+      console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.draft_id ?? '-'}`);
+    } else {
+      console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.url ?? '-'}`);
+    }
+  }
+
+  if (platform === 'xhs') {
+    console.log('注: 小红书长文草稿保存在本地 Chrome IndexedDB，status 仅展示本地台账（不启动 Chrome）。');
+    return items.some(({ entry }) => !entry) ? 1 : 0;
   }
 
   if (platform === 'zhihu') {
@@ -1327,10 +1623,16 @@ async function statusCheck(platform, { dir = stateDirectory(platform), checkGit 
     }
     if (!sourceOwners.has(e.source)) sourceOwners.set(e.source, []);
     sourceOwners.get(e.source).push(label);
-    const remoteId = platform === 'wechat' ? e.draft_id : (e.article_id ?? e.draft_id);
-    if ((platform === 'zhihu' || platform === 'wechat' || platform === 'x') && remoteId) {
+    const remoteId = (platform === 'wechat' || platform === 'xhs') ? e.draft_id : (e.article_id ?? e.draft_id);
+    if ((platform === 'zhihu' || platform === 'wechat' || platform === 'x' || platform === 'xhs') && remoteId) {
       if (articleOwners.has(remoteId)) {
-        const name = platform === 'wechat' ? '微信公众号草稿' : platform === 'x' ? 'X Articles 草稿' : '知乎文章';
+        const name = platform === 'wechat'
+          ? '微信公众号草稿'
+          : platform === 'x'
+            ? 'X Articles 草稿'
+            : platform === 'xhs'
+              ? '小红书长文草稿'
+              : '知乎文章';
         problems.push(`${label}: ${name} ${remoteId} 已绑定至 ${articleOwners.get(remoteId)}`);
       } else {
         articleOwners.set(remoteId, label);
@@ -1365,7 +1667,17 @@ async function statusCheck(platform, { dir = stateDirectory(platform), checkGit 
 
 // 纯函数导出供单测：parseCsvLine 防 CSV 引号挤列、normalizePath 归一化路径、
 // validateSchema 校验状态文件字段（含 hash 字段可为 string/null）。
-export { parseCsvLine, normalizePath, validateSchema, previewDir, chromeProfileDir, wechatSourceHash, statusCheck };
+export {
+  parseCsvLine,
+  normalizePath,
+  validateSchema,
+  previewDir,
+  chromeProfileDir,
+  xhsChromeProfileDir,
+  wechatSourceHash,
+  xhsSourceHash,
+  statusCheck,
+};
 
 async function main(argv) {
   const [cmd, ...args] = argv;
@@ -1379,7 +1691,7 @@ async function main(argv) {
     case 'adopt': return adoptCommand(options);
     case 'status': return options.flags.includes('--check') ? statusCheck(options.platform) : statusOnline(options.platform);
     default:
-      throw new CliError('用法: syndicate <select|preview|draft|publish|adopt|status> [path] [--platform juejin|zhihu|wechat|x]');
+      throw new CliError('用法: syndicate <select|preview|draft|publish|adopt|status> [path] [--platform juejin|zhihu|wechat|x|xhs]');
   }
 }
 

@@ -12,10 +12,13 @@ import {
   validateSchema,
   previewDir,
   chromeProfileDir,
+  xhsChromeProfileDir,
+  xhsSourceHash,
   statusCheck,
 } from '../src/cli.js';
 import { createEntry } from '../src/manifest.js';
 import { verifyWechatPreviewCache } from '../src/wechat-publish.js';
+import { verifyXhsPreviewCache } from '../src/xhs-publish.js';
 
 test('shared page eligibility accepts the published Ugreen bundle and rejects its section', () => {
   const root = 'content/posts/ugreen-notes/';
@@ -216,6 +219,180 @@ test('verifyWechatPreviewCache：篡改 cover.png 或缺少 article_sha256 时�
     await writeFile(path.join(dir, 'cover.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9]));
     await assert.rejects(
       () => verifyWechatPreviewCache({ preview: validPreview, previewDir: dir, expectedSourceHash: 'src-hash' }),
+      /重新 preview/,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('validateSchema(xhs)：接受合法 selected / creating / drafted 条目', () => {
+  const selected = createEntry({ id: 'synd-11112222', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' });
+  assert.deepEqual(validateSchema(selected, 'xhs'), []);
+
+  const creating = { ...selected, phase: 'creating', draft_id: null, article_id: null, url: null };
+  assert.deepEqual(validateSchema(creating, 'xhs'), []);
+
+  const drafted = {
+    ...selected,
+    phase: 'drafted',
+    draft_id: '550e8400-e29b-41d4-a716-446655440000',
+    article_id: null,
+    url: null,
+  };
+  assert.deepEqual(validateSchema(drafted, 'xhs'), []);
+});
+
+test('validateSchema(xhs)：拒绝 published、非空 article_id、非空 url 与非法/大写 draft_id', () => {
+  const base = createEntry({ id: 'synd-11112222', source: 'content/posts/a/index.md' });
+  const uuid = '550e8400-e29b-41d4-a716-446655440000';
+
+  const published = { ...base, phase: 'published', draft_id: uuid };
+  assert.match(validateSchema(published, 'xhs').join(';'), /phase/);
+
+  const withArticleId = { ...base, phase: 'drafted', draft_id: uuid, article_id: uuid };
+  assert.match(validateSchema(withArticleId, 'xhs').join(';'), /article_id/);
+
+  const withUrl = { ...base, phase: 'drafted', draft_id: uuid, url: 'https://www.xiaohongshu.com/explore/abc' };
+  assert.match(validateSchema(withUrl, 'xhs').join(';'), /url/);
+
+  const nonUuid = { ...base, phase: 'drafted', draft_id: '10000123' };
+  assert.match(validateSchema(nonUuid, 'xhs').join(';'), /UUID/);
+
+  const upperUuid = { ...base, phase: 'drafted', draft_id: uuid.toUpperCase() };
+  assert.match(validateSchema(upperUuid, 'xhs').join(';'), /UUID/);
+});
+
+test('previewDir 与 xhsChromeProfileDir：xhs 使用独立缓存子目录', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  assert.equal(previewDir('xhs', 'synd-11112222'), path.join(root, '.cache/syndicate/xhs/synd-11112222'));
+  assert.equal(xhsChromeProfileDir, path.join(root, '.cache/syndicate/xhs/chrome-profile'));
+});
+
+test('statusCheck(xhs)：空目录通过，且检测到重复 draft_id UUID 与非空 url', async () => {
+  const tmpEmpty = await mkdtemp(path.join(os.tmpdir(), 'synd-xhs-empty-'));
+  const tmpDup = await mkdtemp(path.join(os.tmpdir(), 'synd-xhs-dup-'));
+  const errors = [];
+  const origError = console.error;
+  const origLog = console.log;
+  console.error = (...args) => errors.push(args.join(' '));
+  console.log = () => {};
+  const listPages = async (kind) => (
+    kind === 'published'
+      ? [{
+        path: 'content/posts/ios-app-traffic-capture-postmortem/index.md',
+        permalink: 'https://example.com/posts/ios-app-traffic-capture-postmortem/',
+        kind: 'page',
+        title: 'iOS 抓包复盘',
+      }]
+      : []
+  );
+  const dupUuid = '550e8400-e29b-41d4-a716-446655440000';
+  try {
+    const emptyCode = await statusCheck('xhs', { dir: tmpEmpty, checkGit: false, listPages });
+    assert.equal(emptyCode, 0);
+
+    const a = {
+      ...createEntry({ id: 'synd-aaaa1111', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' }),
+      phase: 'drafted',
+      draft_id: dupUuid,
+      article_id: null,
+      url: null,
+    };
+    const b = {
+      ...createEntry({ id: 'synd-bbbb2222', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' }),
+      phase: 'drafted',
+      draft_id: dupUuid,
+      article_id: null,
+      url: 'https://www.xiaohongshu.com/explore/abc',
+    };
+    await writeFile(path.join(tmpDup, `${a.id}.json`), JSON.stringify(a, null, 2), 'utf8');
+    await writeFile(path.join(tmpDup, `${b.id}.json`), JSON.stringify(b, null, 2), 'utf8');
+
+    const dupCode = await statusCheck('xhs', { dir: tmpDup, checkGit: false, listPages });
+    assert.equal(dupCode, 1);
+    const joined = errors.join('\n');
+    assert.match(joined, new RegExp(dupUuid));
+    assert.match(joined, /url/);
+  } finally {
+    console.error = origError;
+    console.log = origLog;
+    await rm(tmpEmpty, { recursive: true, force: true });
+    await rm(tmpDup, { recursive: true, force: true });
+  }
+});
+
+test('verifyXhsPreviewCache 与 xhsSourceHash：缺失 preview.json 或 wechat_url 变更时拒绝', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'synd-xhs-preview-'));
+  const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+  const article = {
+    rendered: '<p>hello</p>',
+    permalink: 'https://example.com/posts/a/',
+    title: '测试标题',
+    description: '测试摘要',
+    tags: ['原创'],
+    categories: ['工程'],
+  };
+  const overrides = { keep_style: true, font: 'system-v1', theme: 'default' };
+  const wechatUrl = 'https://mp.weixin.qq.com/s/6Tppb1uK0e8c6MyzHer8rg';
+  const changedWechatUrl = 'https://mp.weixin.qq.com/s/AnotherArticleId12345';
+  const expectedHash = xhsSourceHash({
+    article,
+    wechatUrl,
+    wechatArticleId: '2247484463',
+    overrides,
+    coverRenderVersion: '1',
+  });
+  const changedHash = xhsSourceHash({
+    article,
+    wechatUrl: changedWechatUrl,
+    wechatArticleId: '2247484463',
+    overrides,
+    coverRenderVersion: '1',
+  });
+  assert.notEqual(expectedHash, changedHash);
+
+  try {
+    const cover = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    await writeFile(path.join(dir, 'cover.png'), cover);
+
+    const validPreview = {
+      version: 1,
+      id: 'synd-11112222',
+      source: 'content/posts/a/index.md',
+      wechat_url: wechatUrl,
+      wechat_article_id: '2247484463',
+      cover_file: 'cover.png',
+      cover_sha256: sha(cover),
+      source_hash: expectedHash,
+      previewed_output_hash: 'out-hash-1',
+      keep_style: true,
+      font: 'system-v1',
+      theme: 'default',
+      title: '测试标题',
+      cover_title: '测试标题',
+      subtitle: '',
+      resolved_cover_provider: 'gradient',
+      prompt: null,
+      seed: 1,
+      warning: null,
+    };
+
+    const ok = await verifyXhsPreviewCache({
+      preview: validPreview,
+      previewDir: dir,
+      expectedSourceHash: expectedHash,
+    });
+    assert.equal(ok.wechatUrl, wechatUrl);
+    assert.equal(ok.coverFile, path.join(dir, 'cover.png'));
+
+    await assert.rejects(
+      () => verifyXhsPreviewCache({ preview: null, previewDir: dir, expectedSourceHash: expectedHash }),
+      /重新 preview/,
+    );
+
+    await assert.rejects(
+      () => verifyXhsPreviewCache({ preview: validPreview, previewDir: dir, expectedSourceHash: changedHash }),
       /重新 preview/,
     );
   } finally {
