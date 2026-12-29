@@ -39,7 +39,7 @@ const HTML_ESCAPE = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'"
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE[ch]);
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-const THEME_RULES = [
+export const THEME_RULES = [
   {
     pattern: /球场|网球|tennis/i,
     visual: 'stylized isometric 3D tennis court diorama floating in dark matte slate space, crisp glowing white court lines, sleek miniature net, translucent emerald and cobalt surface, soft volumetric rim lighting',
@@ -90,7 +90,7 @@ const THEME_RULES = [
   },
 ];
 
-const GRADIENT_PALETTES = [
+export const GRADIENT_PALETTES = [
   { bg0: '#0b1120', bg1: '#172554', accent1: '#2563eb', accent2: '#06b6d4', line: '#60a5fa' },
   { bg0: '#0c1220', bg1: '#1e1b4b', accent1: '#4f46e5', accent2: '#38bdf8', line: '#818cf8' },
   { bg0: '#09151d', bg1: '#134e4a', accent1: '#0d9488', accent2: '#38bdf8', line: '#2dd4bf' },
@@ -98,7 +98,7 @@ const GRADIENT_PALETTES = [
   { bg0: '#0f172a', bg1: '#312e81', accent1: '#0ea5e9', accent2: '#6366f1', line: '#7dd3fc' },
 ];
 
-function appendNoTextConstraint(base) {
+export function appendNoTextConstraint(base) {
   const trimmed = String(base ?? '').trim().replace(/[,\s]+$/, '');
   if (!trimmed) return NO_TEXT_CONSTRAINT;
   if (trimmed.includes(NO_TEXT_CONSTRAINT)) return trimmed;
@@ -413,13 +413,13 @@ function buildFitCoverHtml(bgDataUrl) {
 </html>`;
 }
 
-function isPngBuffer(buf) {
+export function isPngBuffer(buf) {
   return Buffer.isBuffer(buf)
     && buf.length >= PNG_SIGNATURE.length
     && buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
 }
 
-function detectMime(filePath, buf) {
+export function detectMime(filePath, buf) {
   const ext = path.extname(String(filePath)).toLowerCase();
   if (MIME_BY_EXT.has(ext)) return MIME_BY_EXT.get(ext);
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
@@ -434,7 +434,7 @@ function detectMime(filePath, buf) {
   throw new Error(`不支持的封面图片格式：${filePath}`);
 }
 
-async function readImageAsDataUrl(filePath) {
+export async function readImageAsDataUrl(filePath) {
   const buf = await readFile(filePath);
   if (buf.length === 0) {
     throw new Error(`封面图片为空：${filePath}`);
@@ -443,7 +443,7 @@ async function readImageAsDataUrl(filePath) {
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
-async function readCachedBg(bgFile, metaFile, expectedKey) {
+export async function readCachedBg(bgFile, metaFile, expectedKey) {
   let meta;
   try {
     meta = JSON.parse(await readFile(metaFile, 'utf8'));
