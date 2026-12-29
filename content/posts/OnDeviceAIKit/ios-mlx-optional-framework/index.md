@@ -1,70 +1,83 @@
 ---
-title: "iOS 15 的 App 怎么带上 iOS 18 的 MLX？从 #available 说起"
-description: "同一个 iOS 15.1 App 可以按系统版本使用 VideoToolbox 超分，直接导入 MLX 却过不了编译。拆开 API 与模块的版本限制，记录随包加载的做法和真机结果。"
+title: "KMP SDK 如何把 MLX 做成 iOS 18 可选后端"
+description: "KMP SDK 要保留 iOS 15.1，同时给接入团队提供 MLX 单图问答。把 MLX 放到独立组件，由 SDK 检查系统、按需加载和路由；用独立消费者验证从依赖到真机推理的链路。"
 date: 2026-12-29T09:09:04+08:00
 draft: true
 categories: ["端侧 AI"]
-tags: ["端侧 AI", "iOS", "SwiftPM", "MLX", "原创"]
+tags: ["端侧 AI", "KotlinMultiplatform", "iOS", "SwiftPM", "MLX", "原创"]
 ---
 
-在 [OnDevice AI Kit](https://github.com/AmatsuZero/ondevice-ai-kit) 的共享 Demo 里，我想保留一个最低支持 iOS 15.1 的 App，同时让 iOS 18 及以上的用户选择 MLX 做[单图问答](../multimodal/)。项目的 [VideoToolbox 超分](../video-sr/)已经能在同一个 App 里按系统版本开关；把同样的判断加到 MLX 调用上，编译器却先在 `import` 那行报错。这里碰到的是两种不同的版本限制。
+[OnDevice AI Kit](https://github.com/AmatsuZero/ondevice-ai-kit) 是给其他团队接入的 KMP SDK。接入方想在 iOS 18 及以上选用 MLX 做[单图问答](../multimodal/)，同时保留业务 App 的 iOS 15.1 最低版本。关键是划清构建边界：哪一层可以导入 MLX，哪一层负责判断当前设备能不能用。
 
-## 为什么 VideoToolbox 的写法能用
+## `#available` 可以保护调用，不能包住 `import`
 
-iOS 15 已经有 VideoToolbox。用包含新 API 的 SDK 编译时，宿主可以 **导入原本就存在的系统框架**，再用 `#available` 保护 **iOS 26 才新增的超分 API**。在旧系统上，程序进到这段代码时会走另一条分支。项目里确实这样做：低于 iOS 26 就报告系统版本不足；达到 iOS 26 后，再查超分配置是否支持当前设备。[^swift-availability][^sr-code]
+下面的写法不能编译。即使用最低版本没有冲突的 `Foundation`，Swift 也会在 `import` 那行报 `declaration is only valid at file scope`：
 
-| 检查 | VideoToolbox 超分 | 直接接入目前的 MLX 后端 |
-| --- | --- | --- |
-| iOS 15.1 宿主能导入模块吗？ | 能，系统已有 VideoToolbox 框架 | 不能，项目的 MLX Swift 模块整体要求 iOS 18 |
-| 设备何时能执行功能？ | iOS 26 及以上，且设备支持超分 | iOS 18 及以上，且组件能加载、设备和本地模型可用 |
-| `#available` 能保护哪一步？ | 调用新增的超分 API | 可以保护运行时的组件加载；无法让直接导入通过编译 |
+```swift
+if #available(iOS 18, *) {
+    import Foundation
+}
+```
 
-我用一个很小的 Swift package 复现了这个区别。让它声明最低 iOS 18，再由 iOS 15.1 的 App 导入。即使唯一一处函数调用放在 `if #available(iOS 18, *)` 里面，Xcode 27.3 仍报 `compiling for iOS 15.1, but module 'Only18' has a minimum deployment target of iOS 18.0`。这个错误出现在编译宿主的 `import Only18` 时。只把实验宿主的目标改为 iOS 18，同一份源码就能编译。
+`import` 必须写在文件作用域；`if #available` 是运行时的系统版本判断。把 `import` 移到文件顶部后，直接导入的模块仍必须与**导入它的目标**的最低部署版本兼容。文件顶层的 `#if canImport(...)` 属于条件编译，检查当前构建是否能导入模块，不能决定安装后的 App 在哪台设备上加载 MLX。[^swift-availability][^swift-statements]
 
-这里说的是**整套模块按什么最低版本编译**。把判断写在函数调用旁边，不能改变已编译模块的最低版本。正式的 MLX 包也声明了 iOS 18，锁定的部分依赖另有自己的最低版本，因此不能只改一行包的版本声明就把旧系统兼容视为完成。[^mlx-package]
+我用一个最低版本为 iOS 18 的测试模块 `Only18` 做了第二次复现：导入写在文件顶部，唯一的函数调用放进 `if #available(iOS 18, *)`。iOS 15.1 目标仍在编译导入时失败：
 
-## 把版本判断放到加载组件之前
+```text
+compiling for iOS 15.1, but module 'Only18' has a minimum deployment target of iOS 18.0
+```
 
-我把实验拆成两个构建目标，仍然只产出一个 App：
+把导入方的部署目标改为 iOS 18，同一份源码即可编译。真实项目的 MLX 后端 Swift package 声明 iOS 18，锁定的 `mlx-swift` 和 `mlx-swift-lm` 声明 iOS 17；iOS 15.1 的目标不能直接导入这组依赖。这里的限制落在 Swift 构建目标上：KMP 基础 SDK 和业务 App 可以保留 15.1，只要把导入移到另一个符合要求的目标。[^mlx-package]
 
-1. **宿主 App，最低 iOS 15.1。** 把 MLX 组件放进 App 的 `Frameworks/`，但宿主不导入、不直接链接该组件。探针项目里对应 `embed: true`、`link: false`。打包负责把组件带到设备上，宿主启动时可以不加载它。
-2. **内嵌动态 framework，最低 iOS 18。** 由它导入并链接真实的 SwiftPM MLX 后端。宿主先检查系统版本，再通过 `Bundle.loadAndReturnError()` 加载随 App 签名的组件。探针通过 Objective-C 可见的入口调用它，宿主不用在编译时引用里面的 Swift 类型。[^bundle-load]
+[VideoToolbox 超分](../video-sr/)的情况不同：iOS 15 已有 VideoToolbox，宿主可以先导入系统模块，再用 `#available` 保护 iOS 26 新增的 API。这里要保护的是一次调用；接 MLX 时，要保护的是加载整个组件。[^sr-code]
+
+## SDK 怎么拆，接入团队需要做什么
+
+| 层 | 负责的事 |
+| --- | --- |
+| KMP 基础 SDK | `MultimodalClient` 提供统一的单图问答、流式输出和后端选择。iOS 15.1 的基础部分不导入 MLX。[^client-code] |
+| KMP 可选适配器 | 提供 MLX provider。先查系统版本，再从 App 自己的 `Frameworks/` 目录按需加载组件，解析带版本的 C ABI（约定好的二进制入口），把结果和错误交回 `MultimodalClient`。 |
+| iOS 18 动态组件 | 由它直接导入 MLX Swift package，负责模型校验、加载和推理；通过 C 接口返回结果，不向 KMP 暴露 Swift 类型。 |
+| 业务 App | 需要 MLX 时，加入可选适配器，把组件嵌入并随 App 签名，同时复制配套资源。组件只嵌入，不进入宿主的链接步骤；业务 Swift 不负责加载。权重单独配置。 |
 
 ```mermaid
 flowchart TD
-    A["一个签名 App<br/>宿主最低 iOS 15.1，随包带 MLX 组件"] --> V{"宿主检查：iOS 18 或以上？"}
-    V -->|"否"| O["跳过加载<br/>MLX 不可用：系统版本不足"]
-    V -->|"是"| L["按需加载内嵌 framework<br/>该组件最低 iOS 18"]
-    L -->|"加载失败"| E["报告组件加载失败"]
-    L -->|"加载成功"| M{"设备和本地模型可用？"}
-    M -->|"否"| N["报告具体原因，例如缺模型"]
-    M -->|"是"| Y["MLX 可供调用方选择"]
+    A["业务 Kotlin：查询或选择 MLX"] --> C["KMP MultimodalClient"]
+    C --> P["可选 MLX provider"]
+    P --> V{"系统达到 iOS 18？"}
+    V -->|"否"| O["不可用：系统版本不足<br/>组件未加载"]
+    V -->|"是"| L["SDK 按需加载随包组件<br/>通过 C ABI 调用"]
+    L --> W{"设备与模型就绪？"}
+    W -->|"否"| N["报告具体原因"]
+    W -->|"是"| R["可选用 MLX 生成"]
+    H["iOS App 打包：嵌入、签名、复制资源"] -. "提供组件和资源" .-> L
 ```
 
-另一个坑在资源。第一次构建已经把 framework 放进包了，却没有自动把它依赖的 SwiftPM 资源包带进去。真实推理还要读模型清单和 Cmlx 编译出的 Metal 着色器。我在签名前把固定依赖图生成的资源包复制到 App 资源目录，再查成品里是否真的有清单与 `default.metallib`。**权重另行配置**，测试包不内置模型权重。
+接入团队在业务代码里继续用已有 API。选择了 `BackendPreference.Explicit("mlx.smolvlm2-500m")` 后，用 `isAvailable(preference)` 决定是否让用户选 MLX；用 `listBackends()` 查看**已挂载**后端的不可用原因；提交请求用 `generateImageAsFlow(request, preference)`，收取文字更新和完成事件。显式指定 MLX 时，不能用其他后端的结果冒充成功。[^client-code]
 
-## 同一个包装到 iPhone 后，验证到哪一步
+这里有两次选择：构建时决定是否把 MLX 随 App 分发，运行时决定这台设备能否使用它。原型里 Gradle 能从本地 Maven 仓库取到 KMP 适配器，但 Maven 依赖不会替 Xcode 把动态组件和资源包嵌入最终 App。我们显式复制了四个 SwiftPM 资源 bundle，其中包括 Cmlx 的 `default.metallib`；模型权重未打进 App，另行配置了 14 个经过校验的文件。
 
-我检查了签名和 Mach-O（iOS 可执行文件格式）的加载记录：宿主的最低版本仍是 iOS 15.1，组件是 iOS 18.0，宿主没有指向该组件的启动链接项。随后在 iPhone 16 Pro Max（iOS 27.3.1）上用同一个签名包做了三次冷启动：
+## 独立的 SDK 消费工程验证到了哪里
 
-| 测试 | 结果 |
-| --- | --- |
-| 强制走模拟的旧系统分支 | 返回 `false`，组件未加载 |
-| 正常路径，未配置模型 | 按需加载成功、读到固定模型清单，返回 `false`，原因为缺模型 |
-| 正常路径，配置已校验的模型 | `mlx.smolvlm2-500m` 可用，实际执行了一次单图推理并返回文字 |
+第一步用 Swift 宿主证明组件可以延迟加载。第二步换成独立的 Gradle 消费工程：从本地 Maven 解析 KMP 基础模块、单图 SDK 和原型适配器。宿主 Swift 只启动测试；检查版本、加载组件和生成都走 Kotlin SDK。签名成品中，宿主 plist 和 Mach-O 的最低版本均为 iOS 15.1，组件为 iOS 18.0；宿主没有指向 MLX 组件的启动链接项。
 
-这次问的是图里有几个杯子。画面里只有一只，模型答了两只。这条回执证明签名包里的 MLX 能工作；回答是否准确是另一项验收。同样，模拟旧系统分支只能证明**跳过加载的路径**有效，整个包还没有在 iOS 18 以下实测安装和冷启动。
+在 iPhone 16 Pro Max（iOS 27.3.1）上做了四次独立冷启动：
 
-## 接回 CMP 时，isAvailable 负责什么
+| 场景（均接入适配器） | `isAvailable` | SDK 返回原因或行为 |
+| --- | --- | --- |
+| App 没嵌入组件 | false | `BACKEND_NOT_LINKED`；未加载 |
+| 嵌入组件，模拟系统低于 iOS 18 | false | `REQUIRES_OS_VERSION`；未加载 |
+| 嵌入组件，无本地模型 | false | `MISSING_ASSETS`；组件已加载 |
+| 嵌入组件，有已校验模型 | true | `mlx.smolvlm2-500m` 返回了单图答案，未回退 |
 
-这轮跑通的是独立测试包，还没把它接进默认的 Compose Multiplatform Demo。接入时，可以沿用已有的 `MultimodalClient`：调用方用 `isAvailable(BackendPreference.Explicit("mlx.smolvlm2-500m"))` 查询这一项，再通过后端列表查看不可用原因。预期行为是 iOS 18 以下返回“系统版本不足”，新系统上分别报告“缺模型”“不支持设备”或“组件加载失败”，只有就绪时才让用户选用。[^client-code]
+照片里只有一只杯子，模型回答两只。这次真机结果证明 SDK 路由到了 MLX，并跑通了推理，不代表答题准确率通过。模拟旧系统也只证明 SDK 会跳过加载；同一个签名包在真实 iOS 18 以下的安装和冷启动仍未验证。
 
 ## 小结
 
-VideoToolbox 的版本判断保护的是一个新 API；这次 MLX 的版本判断保护的是加载整个组件。把 MLX 的依赖留在 iOS 18 的 framework，宿主才可以继续用 iOS 15.1 构建。新系统上的签名安装、按需加载和推理都已验证，旧系统是否能安装并正常冷启动仍需实机确认。
+接入团队继续调用 KMP 的多模态 API。SDK 负责判断版本、按需加载和后端选择；业务 App 在选用 MLX 时做一次嵌入、签名和资源配置。独立消费者已经验证了这条分工，下一步是收敛为可交付的适配模块和组件，再补真实旧系统、发行成品与流式取消回归。原型坐标和二进制接口还不是正式 SDK 契约。
 
 [^swift-availability]: Swift 官方文档：[Checking API Availability](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability)。
-[^sr-code]: 项目中 [VideoToolbox 实时超分的可用性探测](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/native/apple-cbridge/realtime-sr/ODAIKitRealtimeSRCBridge.swift#L19-L27)。
+[^swift-statements]: Swift 官方文档：[Conditional Compilation Block](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/statements/#Conditional-Compilation-Block)。
 [^mlx-package]: 项目的 [MLX Swift package 声明](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/native/apple-mlx/Package.swift)。
-[^bundle-load]: Apple Foundation：[Bundle.loadAndReturnError()](https://developer.apple.com/documentation/foundation/bundle/loadandreturnerror())。
-[^client-code]: 项目的 [MultimodalClient](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/kmp/multimodal/src/commonMain/kotlin/io/ondeviceai/kmp/multimodal/MultimodalClient.kt#L173-L201)。
+[^sr-code]: 项目中 [VideoToolbox 实时超分的可用性探测](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/native/apple-cbridge/realtime-sr/ODAIKitRealtimeSRCBridge.swift#L19-L27)。
+[^client-code]: 项目的 [MultimodalClient](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/kmp/multimodal/src/commonMain/kotlin/io/ondeviceai/kmp/multimodal/MultimodalClient.kt#L173-L235)。
