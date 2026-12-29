@@ -40,7 +40,8 @@ const SANITIZE_PREFIX = 'content/posts/ugreen-notes/';
 const ID_RE = /^synd-[0-9a-f]{8}$/;
 const NONCE_RE = /^[0-9a-f]{16}$/;
 const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'published', 'updating', 'republishing']);
-const WECHAT_PHASES = new Set(['selected', 'creating', 'drafted']);
+const WECHAT_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
+const WECHAT_PUBLIC_URL_RE = /^https:\/\/mp\.weixin\.qq\.com\/s\/[A-Za-z0-9_-]+$/;
 const X_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
 const ENTRY_KEYS = [
   'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
@@ -1092,8 +1093,7 @@ function validateSchema(e, platform = 'juejin') {
     }
   }
   if (platform === 'wechat') {
-    if (e.article_id !== null) errs.push('微信公众号 v1 条目 article_id 应为 null');
-    if (!WECHAT_PHASES.has(e.phase)) errs.push(`微信公众号 v1 phase 非法: ${e.phase}（仅允许 selected/creating/drafted）`);
+    if (!WECHAT_PHASES.has(e.phase)) errs.push(`微信公众号 phase 非法: ${e.phase}（仅允许 selected/creating/drafted/published）`);
     if (e.draft_id !== null) {
       try {
         parseWechatAppMsgId(e.draft_id);
@@ -1101,11 +1101,22 @@ function validateSchema(e, platform = 'juejin') {
         errs.push(err.message);
       }
     }
+    if (e.article_id !== null) {
+      try {
+        parseWechatAppMsgId(e.article_id);
+      } catch (err) {
+        errs.push(`微信公众号 article_id 非法: ${e.article_id}`);
+      }
+    }
+    if (e.phase === 'published' && (!e.article_id || !e.url)) {
+      errs.push('微信公众号已发布条目需要 article_id 和 url');
+    }
     if (e.url !== null) {
       if (typeof e.url === 'string' && /[?&]token=/i.test(e.url)) {
         errs.push('微信公众号 url 禁止包含会话 token=');
+      } else if (typeof e.url !== 'string' || !WECHAT_PUBLIC_URL_RE.test(e.url)) {
+        errs.push(`微信公众号 url 仅允许公开文章链接（https://mp.weixin.qq.com/s/...），收到: ${e.url}`);
       }
-      errs.push('微信公众号 v1 条目 url 应为 null');
     }
   }
   if (platform === 'x') {

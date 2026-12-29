@@ -72,7 +72,7 @@ test('validateSchema：hash 字段接受 null 与 64 位 hex 字符串', () => {
   assert.deepEqual(validateSchema(hashed), []);
 });
 
-test('validateSchema(wechat)：接受合法 selected / creating / drafted 条目', () => {
+test('validateSchema(wechat)：接受合法 selected / creating / drafted / published 条目', () => {
   const selected = createEntry({ id: 'synd-11112222', source: 'content/posts/ios-app-traffic-capture-postmortem/index.md' });
   assert.deepEqual(validateSchema(selected, 'wechat'), []);
 
@@ -87,25 +87,34 @@ test('validateSchema(wechat)：接受合法 selected / creating / drafted 条目
     url: null,
   };
   assert.deepEqual(validateSchema(drafted, 'wechat'), []);
+
+  const published = {
+    ...selected,
+    phase: 'published',
+    draft_id: '10000123',
+    article_id: '2247484463',
+    url: 'https://mp.weixin.qq.com/s/6Tppb1uK0e8c6MyzHer8rg',
+  };
+  assert.deepEqual(validateSchema(published, 'wechat'), []);
 });
 
-test('validateSchema(wechat)：拒绝 token= URL、非纯数字 draft_id、非 null article_id 与 published phase', () => {
+test('validateSchema(wechat)：拒绝 token= URL、非公开 URL、非纯数字 draft_id/article_id 与缺字段 published', () => {
   const base = createEntry({ id: 'synd-11112222', source: 'content/posts/a/index.md' });
 
   const tokenUrl = { ...base, phase: 'drafted', draft_id: '10000123', url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=10000123&token=secret123' };
   assert.match(validateSchema(tokenUrl, 'wechat').join(';'), /token/);
 
-  const nonNullUrl = { ...base, phase: 'drafted', draft_id: '10000123', url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=10000123' };
-  assert.match(validateSchema(nonNullUrl, 'wechat').join(';'), /url/);
+  const nonPublicUrl = { ...base, phase: 'drafted', draft_id: '10000123', url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?appmsgid=10000123' };
+  assert.match(validateSchema(nonPublicUrl, 'wechat').join(';'), /公开文章链接/);
 
   const badDraftId = { ...base, phase: 'drafted', draft_id: '0123abc' };
   assert.match(validateSchema(badDraftId, 'wechat').join(';'), /草稿 ID|draft_id/);
 
-  const withArticleId = { ...base, phase: 'drafted', draft_id: '10000123', article_id: '10000123' };
-  assert.match(validateSchema(withArticleId, 'wechat').join(';'), /article_id/);
+  const badArticleId = { ...base, phase: 'published', draft_id: '10000123', article_id: '0123abc', url: 'https://mp.weixin.qq.com/s/abc' };
+  assert.match(validateSchema(badArticleId, 'wechat').join(';'), /article_id/);
 
-  const published = { ...base, phase: 'published', draft_id: '10000123' };
-  assert.match(validateSchema(published, 'wechat').join(';'), /phase/);
+  const incompletePublished = { ...base, phase: 'published', draft_id: '10000123' };
+  assert.match(validateSchema(incompletePublished, 'wechat').join(';'), /article_id/);
 });
 
 test('previewDir 与 chromeProfileDir：wechat 使用独立缓存子目录', () => {
