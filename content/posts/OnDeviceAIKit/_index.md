@@ -21,3 +21,4 @@ tags: ["端侧 AI", "工程实践", "原创"]
 6. [视频超分的画质与时延](./video-sr/)
 7. [未完成能力与卡点](./gaps/)
 8. [八个工程教训](./lessons/)
+9. [KMP SDK 如何把 MLX 做成 iOS 18 可选后端](./ios-mlx-optional-framework/)
