@@ -20,8 +20,8 @@ tags: ["踩坑", "故障", "Xcode", "NitroModules", "ReactNative", "CocoaPods", 
 | `ReactNativeCore` | 预编译 `.xcframework` | `1.0.13` | 基于 React Native `0.82.1` |
 | `RNReanimated` / `RNWorklets` | 预编译 `.xcframework` | `4.1.5.2` / `0.6.1.2` | RN 动画与工作线程运行时 |
 | `MMKVCore-static-bin` / `MMKV-static-bin` | 预编译静态库 | `2.4.2.3` | 键值存储底层 |
-| `NitroModules` | **源码 Pod** | `0.33.10.3` → `0.33.10.3.1` | `SWIFT_OBJC_INTEROP_MODE = objcxx`，随当前 Xcode 重编 |
-| `NitroMmkv` | **源码 Pod** | `4.1.3.2` → `4.1.3.3` | `SWIFT_OBJC_INTEROP_MODE = objcxx`，随当前 Xcode 重编 |
+| `NitroModules` | **源码 Pod** | `0.33.10.3` → `0.33.10.3.1` | Nitro 原生模块核心运行时，负责 JSI ↔ C++ ↔ Swift 桥接绑定（`objcxx`，随当前 Xcode 重编） |
+| `NitroMmkv` | **源码 Pod** | `4.1.3.2` → `4.1.3.3` | 基于 Nitro 的 MMKV 高性能键值存储 RN 封装层，桥接 JS 与 `MMKVCore`（`objcxx`，随当前 Xcode 重编） |
 
 这解释了另一个容易让人困惑的现象——**为什么 CI 流水线一直没事，TestFlight 却频频中招**：
 
