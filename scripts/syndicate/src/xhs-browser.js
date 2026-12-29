@@ -27,6 +27,7 @@ const RISK_TEXT_RE = /验证码|操作(?:过于|太)?频繁|安全验证|滑块�
 
 const DEFAULT_TIMEOUT = 90_000;
 const DEFAULT_POLL_INTERVAL_MS = 500;
+const DEFAULT_COVER_INPUT_WAIT_MS = 5_000;
 const DEFAULT_INDEXED_DB_FLUSH_MS = 5_000;
 
 function redactUrl(text) {
@@ -389,7 +390,7 @@ export function buildResolveCoverInputSelectorExpr() {
       return 'input[' + attr + '="1"]';
     }
   }
-  return fallback;
+  return document.querySelector?.(fallback) ? fallback : null;
 })()`;
 }
 
@@ -511,7 +512,13 @@ export function createXhsClient({
       return state?.hasEditor ? state : null;
     }, '等待「长文正文」编辑器超时（未重试点击「一键排版」）');
 
-    await s.evaluate(buildSyncTitleExpr(bundle.title), tabId);
+    const titleResult = await s.evaluate(buildSyncTitleExpr(bundle.title), tabId);
+    if (!titleResult?.found) {
+      throw new CliError('未找到小红书「输入标题」输入框');
+    }
+    if (titleResult.after !== bundle.title) {
+      throw new CliError(`小红书标题同步失败：期望「${bundle.title}」，实际「${titleResult.after ?? ''}」`);
+    }
 
     const fontLabel = `字体-${bundle.font}`;
     const fontClicked = await s.evaluate(buildClickAriaButtonExpr(fontLabel), tabId);
@@ -532,10 +539,28 @@ export function createXhsClient({
       throw new CliError('未找到「添加封面」按钮');
     }
 
-    const resolvedSelector = await s.evaluate(buildResolveCoverInputSelectorExpr(), tabId);
-    const coverSelector = typeof resolvedSelector === 'string' && resolvedSelector.trim()
-      ? resolvedSelector.trim()
-      : SELECTORS.coverInput;
+    const coverDeadline = Date.now() + Math.min(timeout, DEFAULT_COVER_INPUT_WAIT_MS);
+    let coverSelector = null;
+    let fallbackCoverSelector = null;
+    while (true) {
+      const resolved = await s.evaluate(buildResolveCoverInputSelectorExpr(), tabId);
+      const candidate = typeof resolved === 'string' && resolved.trim() ? resolved.trim() : null;
+      if (candidate === SELECTORS.coverInputMarked) {
+        coverSelector = candidate;
+        break;
+      }
+      if (candidate) {
+        fallbackCoverSelector = candidate;
+      }
+      if (Date.now() >= coverDeadline) break;
+      await sleep(pollIntervalMs);
+    }
+    if (!coverSelector) {
+      coverSelector = fallbackCoverSelector;
+    }
+    if (!coverSelector) {
+      throw new CliError('等待封面上传控件挂载超时');
+    }
     await s.setFileInputFiles(coverSelector, [bundle.coverFile], tabId);
 
     await pollUntil(async () => {

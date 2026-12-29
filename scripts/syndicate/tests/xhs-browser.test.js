@@ -700,3 +700,199 @@ test('inspectDraft queries new-article-drafts for matching UUID suffix and retur
   await assert.rejects(() => client.inspectDraft('not-a-uuid'), CliError);
   await client.close();
 });
+
+test('importArticle polls until 自定义封面 scoped input mounts instead of prematurely falling back', async () => {
+  let resolveCalls = 0;
+  let uploadedSelector = null;
+  let saved = false;
+  let editorReady = false;
+
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        return makeState({
+          hasEditor: editorReady,
+          hasUrlInput: true,
+          hasImportButton: true,
+          title: BASE_BUNDLE.title,
+          images: [],
+          wordCount: 100,
+          autoSaved: editorReady,
+        });
+      }
+      if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return saved ? [EXISTING_KEY, NEW_KEY] : [EXISTING_KEY];
+      if (expr.includes('__XHS_CLICK_TEXT__')) {
+        if (expr.includes(JSON.stringify('暂存离开'))) saved = true;
+        return true;
+      }
+      if (expr.includes('__XHS_FILL_URL__')) return true;
+      if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) {
+        return { found: true, before: true, after: true, clicked: false };
+      }
+      if (expr.includes('__XHS_CLICK_FORMAT__')) {
+        editorReady = true;
+        return true;
+      }
+      if (expr.includes('__XHS_SYNC_TITLE__')) {
+        return { found: true, before: BASE_BUNDLE.title, after: BASE_BUNDLE.title, updated: false };
+      }
+      if (expr.includes('__XHS_CLICK_ARIA__')) return true;
+      if (expr.includes('__XHS_RESOLVE_COVER_INPUT__')) {
+        resolveCalls += 1;
+        return resolveCalls < 3
+          ? 'input[type="file"][accept*="image/png"]'
+          : 'input[data-syndicate-xhs-cover-input="1"]';
+      }
+      return false;
+    },
+    setFileInputFilesHandler(selector) {
+      uploadedSelector = selector;
+    },
+  });
+
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    timeout: 500,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+
+  const res = await client.importArticle(BASE_BUNDLE);
+  assert.equal(res.draftId, NEW_UUID);
+  assert.equal(resolveCalls, 3);
+  assert.equal(uploadedSelector, 'input[data-syndicate-xhs-cover-input="1"]');
+  await client.close();
+});
+
+test('importArticle throws when cover file input never mounts after clicking 添加封面', async () => {
+  let uploadCalled = false;
+  let editorReady = false;
+
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        return makeState({
+          hasEditor: editorReady,
+          hasUrlInput: true,
+          hasImportButton: true,
+          title: BASE_BUNDLE.title,
+          images: [],
+          wordCount: 100,
+          autoSaved: editorReady,
+        });
+      }
+      if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return [EXISTING_KEY];
+      if (expr.includes('__XHS_CLICK_TEXT__')) return true;
+      if (expr.includes('__XHS_FILL_URL__')) return true;
+      if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) {
+        return { found: true, before: true, after: true, clicked: false };
+      }
+      if (expr.includes('__XHS_CLICK_FORMAT__')) {
+        editorReady = true;
+        return true;
+      }
+      if (expr.includes('__XHS_SYNC_TITLE__')) {
+        return { found: true, before: BASE_BUNDLE.title, after: BASE_BUNDLE.title, updated: false };
+      }
+      if (expr.includes('__XHS_CLICK_ARIA__')) return true;
+      if (expr.includes('__XHS_RESOLVE_COVER_INPUT__')) return null;
+      return false;
+    },
+    setFileInputFilesHandler() {
+      uploadCalled = true;
+    },
+  });
+
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    timeout: 60,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+
+  await assert.rejects(
+    () => client.importArticle(BASE_BUNDLE),
+    (err) => {
+      assert.ok(err instanceof CliError);
+      assert.match(err.message, /封面上传控件/);
+      return true;
+    },
+  );
+  assert.equal(uploadCalled, false);
+  await client.close();
+});
+
+test('importArticle throws when title input is missing or value does not match after sync', async () => {
+  const cases = [
+    {
+      name: 'missing title input',
+      titleResult: { found: false, before: null, after: null, updated: false },
+      pattern: /输入标题/,
+    },
+    {
+      name: 'truncated or rejected title value',
+      titleResult: { found: true, before: '公众号原标题', after: '截断后的标', updated: true },
+      pattern: /标题同步失败/,
+    },
+  ];
+
+  for (const c of cases) {
+    let editorReady = false;
+    let coverClicked = false;
+    let saveClicked = false;
+
+    const session = createFakeSession({
+      evaluateHandler(expr) {
+        if (expr.includes('__XHS_READ_STATE__')) {
+          return makeState({
+            hasEditor: editorReady,
+            hasUrlInput: true,
+            hasImportButton: true,
+            title: '公众号原标题',
+            images: [],
+            wordCount: 100,
+            autoSaved: true,
+          });
+        }
+        if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return [EXISTING_KEY];
+        if (expr.includes('__XHS_CLICK_TEXT__')) {
+          if (expr.includes(JSON.stringify('添加封面'))) coverClicked = true;
+          if (expr.includes(JSON.stringify('暂存离开'))) saveClicked = true;
+          return true;
+        }
+        if (expr.includes('__XHS_FILL_URL__')) return true;
+        if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) {
+          return { found: true, before: true, after: true, clicked: false };
+        }
+        if (expr.includes('__XHS_CLICK_FORMAT__')) {
+          editorReady = true;
+          return true;
+        }
+        if (expr.includes('__XHS_SYNC_TITLE__')) return c.titleResult;
+        return false;
+      },
+    });
+
+    const client = createXhsClient({
+      profileDir: '/tmp/xhs-profile',
+      sessionFactory: async () => session,
+      timeout: 200,
+      pollIntervalMs: 10,
+      sleep: async () => {},
+    });
+
+    await assert.rejects(
+      () => client.importArticle(BASE_BUNDLE),
+      (err) => {
+        assert.ok(err instanceof CliError, c.name);
+        assert.match(err.message, c.pattern, c.name);
+        return true;
+      },
+    );
+    assert.equal(coverClicked, false, c.name);
+    assert.equal(saveClicked, false, c.name);
+    await client.close();
+  }
+});
