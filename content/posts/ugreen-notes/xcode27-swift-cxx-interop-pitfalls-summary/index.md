@@ -2,7 +2,7 @@
 title: "Xcode 27 Swift/C++ 互操作踩坑汇总：ABI、libc++ 符号与工具链门禁"
 description: "汇总 Xcode 26 升至 27.x 后在 iOS 15.1 项目上连续遇到的三起 Swift/C++ 互操作事故（CxxPair ABI、exception_ptr、__libcpp_verbose_abort），给出成因分层、根治方案与统一出包门禁。"
 date: 2026-12-29T11:26:00+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags: ["踩坑", "故障", "Xcode", "NitroModules", "ReactNative", "CocoaPods", "ABI", "CI/CD", "原创"]
 ---

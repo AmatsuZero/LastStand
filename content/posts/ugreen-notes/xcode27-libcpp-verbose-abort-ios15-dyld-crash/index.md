@@ -2,7 +2,7 @@
 title: "Xcode 27.3 在 Debug/加固模式下引入 __libcpp_verbose_abort 导致 iOS 15 启动闪退"
 description: "Xcode 27.3 在 -O0 或开启 Enhanced Security 时默认启用 libc++ hardening，Swift/C++ 互操作在 minos 15.1 下绕过守卫引入 iOS 16.3+ 符号；将 CLANG_CXX_STANDARD_LIBRARY_HARDENING 设为 none 可零警告消除。"
 date: 2026-12-29T11:05:00+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags: ["踩坑", "故障", "Xcode", "NitroModules", "ReactNative", "CocoaPods", "ABI", "原创"]
 ---

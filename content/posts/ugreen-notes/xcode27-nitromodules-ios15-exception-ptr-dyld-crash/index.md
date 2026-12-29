@@ -2,7 +2,7 @@
 title: "Xcode 27 编译 NitroModules 在 iOS 18 以下启动报 DYLD 4 Symbol missing"
 description: "Xcode 27 编译 NitroModules 时，Swift/C++ 互操作绕过 libc++ 版本守卫并引入 iOS 18+ 符号，导致 iOS 15.1 启动闪退。改用 throw/current_exception 可彻底消除。"
 date: 2026-12-15T14:10:00+08:00
-draft: true
+draft: false
 categories: ["绿联工作笔记"]
 tags: ["踩坑", "故障", "Xcode", "NitroModules", "ReactNative", "CocoaPods", "ABI", "原创"]
 ---
