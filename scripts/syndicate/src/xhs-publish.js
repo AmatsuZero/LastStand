@@ -66,17 +66,21 @@ export function extractNewDraftUuid(beforeKeys, afterKeys) {
   }
   const key = newKeys[0];
   if (typeof key !== 'string') {
-    throw new CliError(`无法从 IndexedDB key 解析小红书草稿 UUID: ${String(key)}`);
+    throw new CliError(`无法从 IndexedDB key 解析小红书草稿 UUID（类型: ${typeof key}）`);
   }
   const sep = key.lastIndexOf(':');
   if (sep <= 0 || sep === key.length - 1) {
-    throw new CliError(`无法从 IndexedDB key 解析小红书草稿 UUID: ${key}`);
+    throw new CliError(`无法从 IndexedDB key 解析小红书草稿 UUID（缺少有效 ":" 分隔结构，长度: ${key.length}）`);
   }
   const rawUuid = key.slice(sep + 1);
   if (rawUuid !== rawUuid.trim()) {
-    throw new CliError(`无效的小红书草稿 UUID: ${rawUuid}`);
+    throw new CliError(`无效的小红书草稿 UUID 后缀（长度: ${rawUuid.length}，含首尾空白）`);
   }
-  return parseXhsDraftUuid(rawUuid);
+  try {
+    return parseXhsDraftUuid(rawUuid);
+  } catch {
+    throw new CliError(`无法从 IndexedDB key 解析小红书草稿 UUID（后缀长度: ${rawUuid.length}，格式非小写 UUID）`);
+  }
 }
 
 /** 校验 .cache/syndicate/xhs/<id>/ 预览产物完整性，避免 draft 阶段重跑 mflux。 */
@@ -184,7 +188,20 @@ async function stageXhsDraft({ dir, entry, client, bundle, previewHash }) {
   entry.pending_output_hash = previewHash;
   await saveEntry(dir, entry);
 
-  const imported = await client.importArticle(bundle);
+  let imported;
+  try {
+    imported = await client.importArticle(bundle);
+  } catch (error) {
+    if (error?.code === 'XHS_BEFORE_FORMAT') {
+      entry.phase = 'selected';
+      entry.draft_id = null;
+      entry.article_id = null;
+      entry.url = null;
+      entry.pending_output_hash = null;
+      await saveEntry(dir, entry);
+    }
+    throw error;
+  }
   const draftId = parseXhsDraftUuid(String(imported?.draftId ?? ''));
 
   entry.draft_id = draftId;

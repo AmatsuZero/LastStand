@@ -70,6 +70,9 @@ function createFakeSession({ evaluateHandler, setFileInputFilesHandler } = {}) {
       calls.push({ op: 'setFileInputFiles', selector, files, tabId });
       if (setFileInputFilesHandler) return setFileInputFilesHandler(selector, files, tabId);
     },
+    async bringToFront(tabId) {
+      calls.push({ op: 'bringToFront', tabId });
+    },
     async close() {
       calls.push({ op: 'close' });
     },
@@ -297,7 +300,7 @@ test('read state expression ignores risk keywords inside article editor body', (
   assert.equal(state.isLogin, false);
 });
 
-test('ensureLoggedIn throws cleanly on login redirect without clicking 一键排版', async () => {
+test('ensureLoggedIn polls on login redirect, brings window to front once, and throws XHS_LOGIN_REQUIRED on timeout', async () => {
   const session = createFakeSession({
     evaluateHandler(expr) {
       if (expr.includes('__XHS_READ_STATE__')) {
@@ -312,12 +315,15 @@ test('ensureLoggedIn throws cleanly on login redirect without clicking 一键排
     },
   });
 
+  let loginPrompts = 0;
   const client = createXhsClient({
     profileDir: '/tmp/xhs-profile',
     sessionFactory: async () => session,
     timeout: 200,
+    loginTimeout: 40,
     pollIntervalMs: 10,
     sleep: async () => {},
+    onLoginRequired: () => { loginPrompts += 1; },
   });
 
   await assert.rejects(
@@ -329,7 +335,71 @@ test('ensureLoggedIn throws cleanly on login redirect without clicking 一键排
       return true;
     },
   );
+  assert.equal(loginPrompts, 1);
+  assert.equal(session.calls.filter((c) => c.op === 'bringToFront').length, 1);
   assert.equal(session.calls.some((c) => c.op === 'evaluate' && c.expression.includes('一键排版')), false);
+  await client.close();
+});
+
+test('ensureLoggedIn succeeds after polling until QR login completes', async () => {
+  let reads = 0;
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        reads += 1;
+        return reads < 3
+          ? makeState({ pathname: '/login', isLogin: true })
+          : makeState({ pathname: '/publish/publish', isLogin: false });
+      }
+      throw new Error(`unexpected evaluate: ${expr.slice(0, 60)}`);
+    },
+  });
+
+  let loginPrompts = 0;
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    loginTimeout: 5_000,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+    onLoginRequired: () => { loginPrompts += 1; },
+  });
+
+  const state = await client.ensureLoggedIn();
+  assert.equal(state.isLogin, false);
+  assert.equal(reads, 3);
+  assert.equal(loginPrompts, 1);
+  assert.equal(session.calls.filter((c) => c.op === 'bringToFront').length, 1);
+  await client.close();
+});
+
+test('ensureLoggedIn aborts immediately with XHS_RISK_CONTROL if risk fires during login polling', async () => {
+  let reads = 0;
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        reads += 1;
+        return reads === 1
+          ? makeState({ pathname: '/login', isLogin: true })
+          : makeState({ riskText: '请完成人机验证' });
+      }
+      throw new Error(`unexpected evaluate: ${expr.slice(0, 60)}`);
+    },
+  });
+
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    loginTimeout: 60_000,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+
+  await assert.rejects(
+    () => client.ensureLoggedIn(),
+    (err) => err instanceof CliError && err.code === 'XHS_RISK_CONTROL',
+  );
+  assert.equal(reads, 2);
   await client.close();
 });
 
@@ -895,4 +965,203 @@ test('importArticle throws when title input is missing or value does not match a
     assert.equal(saveClicked, false, c.name);
     await client.close();
   }
+});
+
+test('importArticle skips clicking default font system-v1 and theme default even when keepStyle=false', async () => {
+  const ariaClicks = [];
+  let saved = false;
+  let editorReady = false;
+
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        return makeState({
+          hasEditor: editorReady,
+          hasUrlInput: true,
+          hasImportButton: true,
+          title: BASE_BUNDLE.title,
+          images: [],
+          wordCount: 200,
+          autoSaved: editorReady,
+        });
+      }
+      if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return saved ? [EXISTING_KEY, NEW_KEY] : [EXISTING_KEY];
+      if (expr.includes('__XHS_CLICK_TEXT__')) {
+        if (expr.includes(JSON.stringify('暂存离开'))) saved = true;
+        return true;
+      }
+      if (expr.includes('__XHS_FILL_URL__')) return true;
+      if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) {
+        return { found: true, before: true, after: false, clicked: true };
+      }
+      if (expr.includes('__XHS_CLICK_FORMAT__')) {
+        editorReady = true;
+        return true;
+      }
+      if (expr.includes('__XHS_SYNC_TITLE__')) {
+        return { found: true, before: BASE_BUNDLE.title, after: BASE_BUNDLE.title, updated: false };
+      }
+      if (expr.includes('__XHS_CLICK_ARIA__')) {
+        ariaClicks.push(expr);
+        return false;
+      }
+      if (expr.includes('__XHS_RESOLVE_COVER_INPUT__')) return 'input[data-syndicate-xhs-cover-input="1"]';
+      return false;
+    },
+  });
+
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    timeout: 300,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+
+  const res = await client.importArticle({
+    ...BASE_BUNDLE,
+    keepStyle: false,
+    font: 'system-v1',
+    theme: 'default',
+  });
+  assert.equal(res.draftId, NEW_UUID);
+  assert.equal(ariaClicks.length, 0);
+  await client.close();
+});
+
+test('importArticle tags pre-format failures with XHS_BEFORE_FORMAT and leaves format click/post-click failures untagged', async () => {
+  const preCases = [
+    { name: 'missing 写长文 tab', failAt: 'tab' },
+    { name: 'missing 导入文章 button', failAt: 'import' },
+    { name: 'url fill failed', failAt: 'fill' },
+    { name: 'keepStyle sync failed', failAt: 'keepStyle' },
+    { name: 'missing 一键排版 button', failAt: 'formatMissing' },
+    { name: 'login timeout before format', failAt: 'login' },
+    { name: 'risk control before format', failAt: 'risk' },
+  ];
+
+  for (const c of preCases) {
+    const session = createFakeSession({
+      evaluateHandler(expr) {
+        if (expr.includes('__XHS_READ_STATE__')) {
+          if (c.failAt === 'login') return makeState({ pathname: '/login', isLogin: true });
+          if (c.failAt === 'risk') return makeState({ riskText: '人机验证' });
+          return makeState({ hasImportButton: true, hasUrlInput: true });
+        }
+        if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return [EXISTING_KEY];
+        if (expr.includes('__XHS_CLICK_TEXT__')) {
+          if (c.failAt === 'tab' && expr.includes(JSON.stringify('写长文'))) return false;
+          if (c.failAt === 'import' && expr.includes(JSON.stringify('导入文章'))) return false;
+          return true;
+        }
+        if (expr.includes('__XHS_FILL_URL__')) return c.failAt !== 'fill';
+        if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) {
+          return c.failAt === 'keepStyle'
+            ? { found: false, before: null, after: null, clicked: false }
+            : { found: true, before: true, after: true, clicked: false };
+        }
+        if (expr.includes('__XHS_CLICK_FORMAT__')) return false;
+        return false;
+      },
+    });
+
+    const client = createXhsClient({
+      profileDir: '/tmp/xhs-profile',
+      sessionFactory: async () => session,
+      timeout: 60,
+      loginTimeout: 30,
+      pollIntervalMs: 10,
+      sleep: async () => {},
+    });
+
+    await assert.rejects(
+      () => client.importArticle(BASE_BUNDLE),
+      (err) => {
+        assert.equal(err.code, 'XHS_BEFORE_FORMAT', c.name);
+        return true;
+      },
+    );
+    await client.close();
+  }
+
+  // Exception thrown during 一键排版 click itself must NOT carry XHS_BEFORE_FORMAT (fail-closed).
+  const throwingFormatSession = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) return makeState({ hasImportButton: true, hasUrlInput: true });
+      if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return [EXISTING_KEY];
+      if (expr.includes('__XHS_CLICK_TEXT__')) return true;
+      if (expr.includes('__XHS_FILL_URL__')) return true;
+      if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) return { found: true, before: true, after: true, clicked: false };
+      if (expr.includes('__XHS_CLICK_FORMAT__')) throw new Error('CDP socket closed during click');
+      return false;
+    },
+  });
+  const throwingClient = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => throwingFormatSession,
+    timeout: 60,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+  await assert.rejects(
+    () => throwingClient.importArticle(BASE_BUNDLE),
+    (err) => err.code !== 'XHS_BEFORE_FORMAT',
+  );
+  await throwingClient.close();
+});
+
+test('importArticle clears stale fallbackCoverSelector when subsequent polls return null', async () => {
+  let resolveCalls = 0;
+  let editorReady = false;
+  let uploadCalled = false;
+
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        return makeState({
+          hasEditor: editorReady,
+          hasUrlInput: true,
+          hasImportButton: true,
+          title: BASE_BUNDLE.title,
+          images: [],
+          wordCount: 100,
+          autoSaved: editorReady,
+        });
+      }
+      if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return [EXISTING_KEY];
+      if (expr.includes('__XHS_CLICK_TEXT__')) return true;
+      if (expr.includes('__XHS_FILL_URL__')) return true;
+      if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) return { found: true, before: true, after: true, clicked: false };
+      if (expr.includes('__XHS_CLICK_FORMAT__')) {
+        editorReady = true;
+        return true;
+      }
+      if (expr.includes('__XHS_SYNC_TITLE__')) return { found: true, before: BASE_BUNDLE.title, after: BASE_BUNDLE.title, updated: false };
+      if (expr.includes('__XHS_CLICK_ARIA__')) return true;
+      if (expr.includes('__XHS_RESOLVE_COVER_INPUT__')) {
+        resolveCalls += 1;
+        return resolveCalls === 1 ? 'input[type="file"][accept*="image/png"]' : null;
+      }
+      return false;
+    },
+    setFileInputFilesHandler() {
+      uploadCalled = true;
+    },
+  });
+
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    timeout: 60,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+
+  await assert.rejects(
+    () => client.importArticle(BASE_BUNDLE),
+    (err) => err instanceof CliError && /封面上传控件/.test(err.message),
+  );
+  assert.ok(resolveCalls >= 2);
+  assert.equal(uploadCalled, false);
+  await client.close();
 });

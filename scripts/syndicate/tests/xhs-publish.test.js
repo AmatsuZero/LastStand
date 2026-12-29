@@ -109,6 +109,17 @@ test('extractNewDraftUuid throws CliError on 0 new keys, 2 new keys, or malforme
   assert.throws(() => extractNewDraftUuid([], [`html-article:acct:${UUID_1.toUpperCase()}`]), CliError);
   assert.throws(() => extractNewDraftUuid([], [`html-article:acct:`]), CliError);
   assert.throws(() => extractNewDraftUuid(null, [k2]), CliError);
+
+  assert.throws(
+    () => extractNewDraftUuid([], ['html-article:super-secret-acct:bad-suffix']),
+    (err) => err instanceof CliError
+      && !err.message.includes('super-secret-acct')
+      && !err.message.includes('bad-suffix'),
+  );
+  assert.throws(
+    () => extractNewDraftUuid([], ['secret-raw-key-no-colon']),
+    (err) => err instanceof CliError && !err.message.includes('secret-raw-key-no-colon'),
+  );
 });
 
 test('verifyXhsPreviewCache passes on valid cache and rejects tamper, missing sha, traversal, symlink, source drift, or token URLs', async (t) => {
@@ -239,6 +250,33 @@ test('runXhsOperation draft transitions selected -> creating -> drafted and keep
   assert.equal(persisted.article_id, null);
   assert.equal(persisted.url, null);
   assert.equal(persisted.output_hash, 'preview-hash-1');
+});
+
+test('runXhsOperation draft rolls back creating -> selected on XHS_BEFORE_FORMAT and allows retry', async (t) => {
+  const s = await scenario(t);
+  const preFormatErr = Object.assign(new CliError('login failed before format'), { code: 'XHS_BEFORE_FORMAT' });
+  let attempts = 0;
+  s.client.importArticle = async (bundle) => {
+    attempts += 1;
+    s.calls.push(['importArticle']);
+    if (attempts === 1) throw preFormatErr;
+    return { draftId: UUID_1, title: bundle.title, imageCount: 0, wordCount: 100 };
+  };
+
+  await assert.rejects(s.run('draft'), (err) => err === preFormatErr);
+  const rolledBack = await s.read();
+  assert.equal(rolledBack.phase, 'selected');
+  assert.equal(rolledBack.draft_id, null);
+  assert.equal(rolledBack.article_id, null);
+  assert.equal(rolledBack.url, null);
+  assert.equal(rolledBack.pending_output_hash, null);
+
+  const retried = await s.run('draft', { entry: rolledBack });
+  assert.equal(retried.phase, 'drafted');
+  assert.equal(retried.draft_id, UUID_1);
+  assert.equal(retried.article_id, null);
+  assert.equal(retried.url, null);
+  assert.equal(attempts, 2);
 });
 
 test('runXhsOperation draft leaves phase creating + draft_id null on import failure and blocks re-import until adopt', async (t) => {

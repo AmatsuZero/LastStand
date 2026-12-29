@@ -429,7 +429,11 @@ async function selectArticle(source, flags, values, platform) {
     if (platform === 'xhs') {
       if (values?.font === undefined && existing.entry.overrides?.font) delete patch.font;
       if (values?.theme === undefined && existing.entry.overrides?.theme) delete patch.theme;
-      if (!flags?.includes('--no-keep-style') && existing.entry.overrides?.keep_style !== undefined) {
+      if (
+        !flags?.includes('--keep-style') &&
+        !flags?.includes('--no-keep-style') &&
+        existing.entry.overrides?.keep_style !== undefined
+      ) {
         delete patch.keep_style;
       }
     }
@@ -792,9 +796,10 @@ async function previewXhs(source, flags = [], values = {}) {
   await mkdir(outDir, { recursive: true });
 
   const tmpProfile = await mkdtemp(path.join(os.tmpdir(), 'syndicate-xhs-preview-'));
-  const session = await createChromeSession({ profileDir: tmpProfile, headless: true });
+  let session = null;
   let coverResult;
   try {
+    session = await createChromeSession({ profileDir: tmpProfile, headless: true });
     coverResult = await generateXhsCover({
       outDir,
       source,
@@ -812,7 +817,7 @@ async function previewXhs(source, flags = [], values = {}) {
       renderOverlay: (html, _unused, opts) => renderCoverOverlayToPng(html, session, opts),
     });
   } finally {
-    try { await session.close(); } catch { /* ignore */ }
+    try { await session?.close(); } catch { /* ignore */ }
     await rm(tmpProfile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
   }
 
@@ -1237,8 +1242,11 @@ async function submitX(source, action, remoteId) {
 
 async function withXhsClient(job) {
   const { createXhsClient } = await import('./xhs-browser.js');
+  const profileDir = process.env.SYNDICATE_XHS_CHROME_PROFILE || xhsChromeProfileDir;
+  const profileLabel = profileDir === xhsChromeProfileDir ? '.cache/syndicate/xhs/chrome-profile' : profileDir;
   const client = createXhsClient({
-    profileDir: process.env.SYNDICATE_XHS_CHROME_PROFILE || xhsChromeProfileDir,
+    profileDir,
+    onLoginRequired: () => console.log(`请在已打开的独立 Chrome 窗口中扫码登录小红书创作者中心（Profile: ${profileLabel}）…`),
   });
   try {
     return await job(client);
@@ -1421,6 +1429,7 @@ function validateSchema(e, platform = 'juejin') {
   }
   if (platform === 'xhs') {
     if (!XHS_PHASES.has(e.phase)) errs.push(`小红书长文 phase 非法: ${e.phase}（仅允许 selected/creating/drafted）`);
+    if (e.phase === 'drafted' && !e.draft_id) errs.push('小红书长文已暂存条目需要草稿 UUID（draft_id）');
     if (e.article_id !== null) errs.push('小红书长文 v1 仅支持草稿箱，article_id 必须为 null');
     if (e.url !== null) errs.push('小红书长文 v1 仅支持草稿箱，url 必须为 null');
     if (e.draft_id !== null) {

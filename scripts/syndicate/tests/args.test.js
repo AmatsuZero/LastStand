@@ -248,7 +248,7 @@ test('wechat overrides validate code-point lengths and default author', () => {
 test('xhs platform parses select, preview, draft, adopt and rejects yes/update on publish', () => {
   assert.deepEqual(XHS_SELECT_FLAGS, [
     '--title', '--cover-title', '--subtitle', '--font', '--theme',
-    '--no-keep-style', '--cover', '--cover-bg', '--cover-prompt',
+    '--keep-style', '--no-keep-style', '--cover', '--cover-bg', '--cover-prompt',
   ]);
   assert.deepEqual(XHS_PREVIEW_FLAGS, ['--cover-provider', '--regen-cover']);
   assert.deepEqual(XHS_FONTS, [
@@ -326,11 +326,27 @@ test('parseXhsDraftUuid accepts valid lowercase UUID and rejects prefixed, upper
 });
 
 test('xhsOverridesFromFlags normalizes flags and defaults and validateXhsOverrides catches invalid fields', () => {
+  const selKeep = parseCommandArgs('select', [
+    '--platform', 'xhs', '--keep-style', 'content/posts/a/index.md',
+  ]);
+  assert.deepEqual(selKeep.flags, ['--keep-style']);
+  assert.deepEqual(selKeep.positionals, ['content/posts/a/index.md']);
+  assert.deepEqual(selKeep.values, {});
+
   assert.deepEqual(xhsOverridesFromFlags([], {}), {
     keep_style: true,
     font: 'system-v1',
     theme: 'default',
   });
+  assert.deepEqual(xhsOverridesFromFlags(['--keep-style'], {}), {
+    keep_style: true,
+    font: 'system-v1',
+    theme: 'default',
+  });
+  assert.throws(
+    () => xhsOverridesFromFlags(['--keep-style', '--no-keep-style'], {}),
+    (err) => err instanceof CliError && /互斥|--keep-style/.test(err.message),
+  );
   assert.deepEqual(
     xhsOverridesFromFlags(['--no-keep-style'], {
       title: ' 标题 ',

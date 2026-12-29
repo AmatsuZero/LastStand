@@ -3,7 +3,7 @@
 // 严禁打印或持久化 cookie、token、accountId 或带查询参数的会话 URL。
 
 import { setTimeout as pause } from 'node:timers/promises';
-import { CliError, parseXhsDraftUuid } from './args.js';
+import { CliError, XHS_DEFAULT_FONT, XHS_DEFAULT_THEME, parseXhsDraftUuid } from './args.js';
 import { createChromeSession } from './chrome-cdp.js';
 import { extractNewDraftUuid } from './xhs-publish.js';
 
@@ -26,6 +26,7 @@ const LOGIN_PATH_RE = /\/login\b|\/signin\b/i;
 const RISK_TEXT_RE = /验证码|操作(?:过于|太)?频繁|安全验证|滑块验证|人机验证|行为异常|风险提示|captcha/i;
 
 const DEFAULT_TIMEOUT = 90_000;
+const DEFAULT_LOGIN_TIMEOUT = 300_000;
 const DEFAULT_POLL_INTERVAL_MS = 500;
 const DEFAULT_COVER_INPUT_WAIT_MS = 5_000;
 const DEFAULT_INDEXED_DB_FLUSH_MS = 5_000;
@@ -69,19 +70,34 @@ function validateBundle(bundle) {
   }
 }
 
-function assertPageSafe(state, profileDir) {
+function assertRiskSafe(state) {
   if (!state || typeof state !== 'object') return;
   if (state.riskText) {
     const err = new CliError(`小红书页面触发风控或验证：${redactUrl(String(state.riskText)).slice(0, 200)}`);
     err.code = 'XHS_RISK_CONTROL';
     throw err;
   }
+}
+
+function assertPageSafe(state, profileDir) {
+  if (!state || typeof state !== 'object') return;
+  assertRiskSafe(state);
   if (state.isLogin) {
     const where = profileDir ? `（Chrome Profile: ${profileDir}）` : '';
     const err = new CliError(`小红书创作者中心未登录或登录态已过期，请在独立 Chrome 窗口完成登录后重试${where}`);
     err.code = 'XHS_LOGIN_REQUIRED';
     throw err;
   }
+}
+
+function markBeforeFormat(error) {
+  if (error && typeof error === 'object') {
+    if (error.code && error.code !== 'XHS_BEFORE_FORMAT' && error.cause === undefined) {
+      error.cause = error.code;
+    }
+    error.code = 'XHS_BEFORE_FORMAT';
+  }
+  return error;
 }
 
 function allImagesLoaded(state) {
@@ -399,8 +415,10 @@ export function createXhsClient({
   profileDir,
   sessionFactory = defaultSessionFactory,
   timeout = DEFAULT_TIMEOUT,
+  loginTimeout = DEFAULT_LOGIN_TIMEOUT,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   sleep = (ms) => pause(ms),
+  onLoginRequired,
 } = {}) {
   let session = null;
   let tabId = null;
@@ -442,10 +460,35 @@ export function createXhsClient({
   }
 
   async function ensureLoggedIn() {
-    await ensureSession();
-    const state = await readState();
-    loggedIn = true;
-    return state;
+    const s = await ensureSession();
+    const initial = await s.evaluate(readStateExpr, tabId);
+    assertRiskSafe(initial);
+    if (!initial?.isLogin) {
+      loggedIn = true;
+      return initial;
+    }
+
+    try {
+      await s.bringToFront?.(tabId);
+    } catch { /* ignore focus errors */ }
+    await onLoginRequired?.();
+
+    const deadline = Date.now() + loginTimeout;
+    while (true) {
+      await sleep(pollIntervalMs);
+      const state = await s.evaluate(readStateExpr, tabId);
+      assertRiskSafe(state);
+      if (!state?.isLogin) {
+        loggedIn = true;
+        return state;
+      }
+      if (Date.now() >= deadline) {
+        const where = profileDir ? `（Chrome Profile: ${profileDir}）` : '';
+        const err = new CliError(`小红书创作者中心未登录或登录态已过期，请在独立 Chrome 窗口完成登录后重试${where}`);
+        err.code = 'XHS_LOGIN_REQUIRED';
+        throw err;
+      }
+    }
   }
 
   async function readDraftKeys() {
@@ -458,53 +501,65 @@ export function createXhsClient({
   }
 
   async function importArticle(bundle) {
-    validateBundle(bundle);
-    const s = await ensureSession();
-    if (!loggedIn) {
-      await ensureLoggedIn();
-    } else {
-      await readState();
-    }
+    let s;
+    let beforeKeys;
+    let formatClickAttempted = false;
+    try {
+      validateBundle(bundle);
+      s = await ensureSession();
+      if (!loggedIn) {
+        await ensureLoggedIn();
+      } else {
+        await readState();
+      }
 
-    const beforeKeys = await readDraftKeys();
+      beforeKeys = await readDraftKeys();
 
-    const tabClicked = await s.evaluate(buildClickButtonByTextExpr('写长文'), tabId);
-    if (!tabClicked) {
-      throw new CliError('未找到小红书「写长文」Tab 按钮');
-    }
+      const tabClicked = await s.evaluate(buildClickButtonByTextExpr('写长文'), tabId);
+      if (!tabClicked) {
+        throw new CliError('未找到小红书「写长文」Tab 按钮');
+      }
 
-    await pollUntil(async () => {
-      const state = await readState();
-      return state?.hasImportButton ? true : null;
-    }, '等待「导入文章」按钮超时');
+      await pollUntil(async () => {
+        const state = await readState();
+        return state?.hasImportButton ? true : null;
+      }, '等待「导入文章」按钮超时');
 
-    const importClicked = await s.evaluate(buildClickButtonByTextExpr('导入文章'), tabId);
-    if (!importClicked) {
-      throw new CliError('未找到小红书「导入文章」按钮');
-    }
+      const importClicked = await s.evaluate(buildClickButtonByTextExpr('导入文章'), tabId);
+      if (!importClicked) {
+        throw new CliError('未找到小红书「导入文章」按钮');
+      }
 
-    await pollUntil(async () => {
-      const state = await readState();
-      return state?.hasUrlInput ? true : null;
-    }, '等待「导入文章」链接输入框超时');
+      await pollUntil(async () => {
+        const state = await readState();
+        return state?.hasUrlInput ? true : null;
+      }, '等待「导入文章」链接输入框超时');
 
-    const urlFilled = await s.evaluate(buildFillUrlExpr(bundle.wechatUrl), tabId);
-    if (!urlFilled) {
-      throw new CliError('未能填入微信公众号链接到导入弹窗');
-    }
+      const urlFilled = await s.evaluate(buildFillUrlExpr(bundle.wechatUrl), tabId);
+      if (!urlFilled) {
+        throw new CliError('未能填入微信公众号链接到导入弹窗');
+      }
 
-    const keepStyleResult = await s.evaluate(buildSyncKeepStyleExpr(bundle.keepStyle), tabId);
-    if (!keepStyleResult?.found) {
-      throw new CliError('未找到「保留原样式」复选框');
-    }
-    if (keepStyleResult.after !== bundle.keepStyle) {
-      throw new CliError(`「保留原样式」状态同步失败：期望 ${bundle.keepStyle}，实际 ${keepStyleResult.after}`);
-    }
+      const keepStyleResult = await s.evaluate(buildSyncKeepStyleExpr(bundle.keepStyle), tabId);
+      if (!keepStyleResult?.found) {
+        throw new CliError('未找到「保留原样式」复选框');
+      }
+      if (keepStyleResult.after !== bundle.keepStyle) {
+        throw new CliError(`「保留原样式」状态同步失败：期望 ${bundle.keepStyle}，实际 ${keepStyleResult.after}`);
+      }
 
-    // 「一键排版」仅允许单次点击；超时或异常绝不重试，防止重复创建草稿或触发风控。
-    const formatClicked = await s.evaluate(buildClickFormatButtonExpr(), tabId);
-    if (!formatClicked) {
-      throw new CliError('未找到可点击的「一键排版」按钮');
+      // 「一键排版」仅允许单次点击；一旦发起点击，超时或异常绝不重试或回退，防止重复创建草稿或触发风控。
+      formatClickAttempted = true;
+      const formatClicked = await s.evaluate(buildClickFormatButtonExpr(), tabId);
+      if (!formatClicked) {
+        formatClickAttempted = false;
+        throw new CliError('未找到可点击的「一键排版」按钮');
+      }
+    } catch (error) {
+      if (!formatClickAttempted) {
+        markBeforeFormat(error);
+      }
+      throw error;
     }
 
     await pollUntil(async () => {
@@ -520,13 +575,15 @@ export function createXhsClient({
       throw new CliError(`小红书标题同步失败：期望「${bundle.title}」，实际「${titleResult.after ?? ''}」`);
     }
 
-    const fontLabel = `字体-${bundle.font}`;
-    const fontClicked = await s.evaluate(buildClickAriaButtonExpr(fontLabel), tabId);
-    if (!fontClicked) {
-      throw new CliError(`未找到字体按钮：${fontLabel}`);
+    if (bundle.font && bundle.font !== XHS_DEFAULT_FONT) {
+      const fontLabel = `字体-${bundle.font}`;
+      const fontClicked = await s.evaluate(buildClickAriaButtonExpr(fontLabel), tabId);
+      if (!fontClicked) {
+        throw new CliError(`未找到字体按钮：${fontLabel}`);
+      }
     }
 
-    if (!bundle.keepStyle) {
+    if (!bundle.keepStyle && bundle.theme && bundle.theme !== XHS_DEFAULT_THEME) {
       const themeLabel = `配色-${bundle.theme}`;
       const themeClicked = await s.evaluate(buildClickAriaButtonExpr(themeLabel), tabId);
       if (!themeClicked) {
@@ -549,9 +606,7 @@ export function createXhsClient({
         coverSelector = candidate;
         break;
       }
-      if (candidate) {
-        fallbackCoverSelector = candidate;
-      }
+      fallbackCoverSelector = candidate;
       if (Date.now() >= coverDeadline) break;
       await sleep(pollIntervalMs);
     }

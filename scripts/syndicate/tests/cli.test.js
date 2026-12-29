@@ -261,6 +261,9 @@ test('validateSchema(xhs)：拒绝 published、非空 article_id、非空 url �
 
   const upperUuid = { ...base, phase: 'drafted', draft_id: uuid.toUpperCase() };
   assert.match(validateSchema(upperUuid, 'xhs').join(';'), /UUID/);
+
+  const draftedWithoutId = { ...base, phase: 'drafted', draft_id: null, article_id: null, url: null };
+  assert.match(validateSchema(draftedWithoutId, 'xhs').join(';'), /draft_id|UUID/);
 });
 
 test('previewDir 与 xhsChromeProfileDir：xhs 使用独立缓存子目录', () => {

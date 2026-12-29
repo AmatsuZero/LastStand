@@ -18,7 +18,7 @@ export const WECHAT_COVER_PROVIDERS = ['auto', 'mflux', 'gradient'];
 export const X_SELECT_FLAGS = ['--title', '--cover'];
 export const XHS_SELECT_FLAGS = [
   '--title', '--cover-title', '--subtitle', '--font', '--theme',
-  '--no-keep-style', '--cover', '--cover-bg', '--cover-prompt',
+  '--keep-style', '--no-keep-style', '--cover', '--cover-bg', '--cover-prompt',
 ];
 export const XHS_PREVIEW_FLAGS = ['--cover-provider', '--regen-cover'];
 export const XHS_FONTS = [
@@ -31,7 +31,7 @@ export const XHS_THEMES = [
 export const XHS_DEFAULT_FONT = 'system-v1';
 export const XHS_DEFAULT_THEME = 'default';
 
-const XHS_SELECT_VALUE_FLAGS = XHS_SELECT_FLAGS.filter((f) => f !== '--no-keep-style');
+const XHS_SELECT_VALUE_FLAGS = XHS_SELECT_FLAGS.filter((f) => f !== '--keep-style' && f !== '--no-keep-style');
 
 const PLATFORMS = ['juejin', 'zhihu', 'wechat', 'x', 'xhs'];
 
@@ -313,6 +313,12 @@ export function parseXhsDraftUuid(value) {
 
 /** 把小红书 select 的标志取值规范化为 entry.overrides，补全 font/theme/keep_style 默认值。 */
 export function xhsOverridesFromFlags(flags = [], values = {}) {
+  const flagList = Array.isArray(flags) ? flags : [];
+  const hasKeepStyle = flagList.includes('--keep-style');
+  const hasNoKeepStyle = flagList.includes('--no-keep-style');
+  if (hasKeepStyle && hasNoKeepStyle) {
+    throw new CliError('--keep-style 与 --no-keep-style 互斥，请只指定其一');
+  }
   const overrides = {};
   if (typeof values.title === 'string' && values.title.trim()) overrides.title = values.title.trim();
   if (typeof values['cover-title'] === 'string' && values['cover-title'].trim()) {
@@ -325,7 +331,7 @@ export function xhsOverridesFromFlags(flags = [], values = {}) {
   overrides.theme = typeof values.theme === 'string' && values.theme.trim()
     ? values.theme.trim()
     : XHS_DEFAULT_THEME;
-  overrides.keep_style = !(Array.isArray(flags) && flags.includes('--no-keep-style'));
+  overrides.keep_style = hasNoKeepStyle ? false : true;
   if (typeof values.cover === 'string' && values.cover.trim()) overrides.cover = values.cover.trim();
   if (typeof values['cover-bg'] === 'string' && values['cover-bg'].trim()) overrides.cover_bg = values['cover-bg'].trim();
   if (typeof values['cover-prompt'] === 'string' && values['cover-prompt'].trim()) {
