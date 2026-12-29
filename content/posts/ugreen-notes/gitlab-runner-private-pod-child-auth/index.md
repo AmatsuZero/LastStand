@@ -44,3 +44,12 @@ tags: ["GitLab", "GitLabRunner", "CocoaPods", "凭证", "CI/CD", "踩坑"]
 本次先用原有 Pod token 在新 Runner 最小读取 ObjC SDK 的锁定 tag 成功，确认无需新 token。再沿锁定版本的 podspec 递归检查传递依赖，发现两个源码地址均未匹配已有 URL rewrite；修复为逐仓库补充映射并验证两者实际 clone。不要只添加错误日志中的第一个仓库，也不要把整个主机加入认证范围。
 
 分支 cherry-pick 成功与其 CI job 成功是不同结论。用旧机器的缓存或凭证跑绿，也不能证明新机器的同一依赖链可用。检查锁定 Pod 的 source.git 及其传递依赖应当是新 Runner 认证验收的一部分。
+
+## 补充：MR 流水线没有 protected Pod token 时，子进程需用 CI_JOB_TOKEN 兜底
+
+组件仓的 MR 单测 `pod install` 报 `HTTP Basic: Access denied`，而同一仓库的 `verify` 与已发布 tag 流水线正常。两层边界在这一场景叠加：
+
+- 组级 Pod 读取 token 配了 `protected=true`，MR 流水线 `CI_COMMIT_REF_PROTECTED=false`，模板里 `if [ -n "${POD_GIT_TOKEN:-}" ]` 分支不执行，普通 Git 子进程没有任何 URL rewrite；Runner 环境还设了 `GIT_ASKPASS=echo` 与空 `credential.helper`，于是子进程以空凭据发 Basic 认证。
+- 目标源码仓的入站 allowlist 是否是根因，不能只看这条报错：`Authentication by CI/CD job token not allowed from <caller> to project #<id>` 才是入站授权未放行；加白名单后若变成泛化的 `HTTP Basic: Access denied`，说明授权已过、缺的是子进程凭证。
+
+验证手段是在临时 Draft MR 的探针 job 中显式执行 `git ls-remote "https://gitlab-ci-token:${CI_JOB_TOKEN}@<host>/<private-repo>.git" refs/tags/<tag>`：退出 0 即证明入站 allowlist 生效、CI_JOB_TOKEN 可读该私有源码仓，问题只在子进程拿不到凭证。恢复方式是在该 job 的 `before_script` 中继承模板原有 before_script（含拉取共享 CI 脚本的步骤，不能整段覆盖），再在 `POD_GIT_TOKEN` 为空时以进程级 `GIT_CONFIG_COUNT=1` / `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0` 注入针对该私有仓库路径的 `insteadOf`，把 `https://<host>/<repo>.git` 重写为带 `gitlab-ci-token:${CI_JOB_TOKEN}` 的 URL；改完先过 CI lint（`!reference` 必须指向实际定义 before_script 的基类），再跑 MR 流水线验证。仍应限定仓库路径而非整个主机，避免把 job token 打印进日志；探针 MR 取证后及时关闭删除。
