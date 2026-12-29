@@ -1,0 +1,610 @@
+// 小红书创作者中心（creator.xiaohongshu.com）「写长文」Chrome CDP 适配器。
+// 所有 DOM 选择器与关键文案集中定义在顶部常量，基于真机实测结果维护。
+// 严禁打印或持久化 cookie、token、accountId 或带查询参数的会话 URL。
+
+import { setTimeout as pause } from 'node:timers/promises';
+import { CliError, parseXhsDraftUuid } from './args.js';
+import { createChromeSession } from './chrome-cdp.js';
+import { extractNewDraftUuid } from './xhs-publish.js';
+
+export const XHS_ORIGIN = 'https://creator.xiaohongshu.com';
+export const XHS_PUBLISH_URL = `${XHS_ORIGIN}/publish/publish?source=official&from=tab_switch`;
+export const XHS_INDEXED_DB_NAME = 'new-article-drafts';
+
+export const SELECTORS = {
+  editor: '[role=textbox][aria-label=长文正文]',
+  title: '[placeholder=输入标题]',
+  urlInput: '[placeholder="在输入框内粘贴链接"]',
+  coverInput: 'input[type="file"][accept*="image/png"]',
+  coverInputMarked: 'input[data-syndicate-xhs-cover-input="1"]',
+  riskNotices: '[role="dialog"], [role="alert"], .captcha, .verify-container, .d-modal, .toast, [class*="captcha"], [class*="verify"], [class*="modal"]',
+};
+
+const COVER_INPUT_MARKER_ATTR = 'data-syndicate-xhs-cover-input';
+const INDEXED_DB_STORES = ['drafts', 'documents'];
+const LOGIN_PATH_RE = /\/login\b|\/signin\b/i;
+const RISK_TEXT_RE = /验证码|操作(?:过于|太)?频繁|安全验证|滑块验证|人机验证|行为异常|风险提示|captcha/i;
+
+const DEFAULT_TIMEOUT = 90_000;
+const DEFAULT_POLL_INTERVAL_MS = 500;
+const DEFAULT_INDEXED_DB_FLUSH_MS = 5_000;
+
+function redactUrl(text) {
+  return String(text ?? '').replace(/https?:\/\/[^\s"'?#]+(?:\?[^\s"'#]*)?(?:#[^\s"']*)?/gi, (raw) => {
+    try {
+      const parsed = new URL(raw);
+      return `${parsed.origin}${parsed.pathname}`;
+    } catch {
+      return raw.split(/[?#]/)[0];
+    }
+  });
+}
+
+function defaultSessionFactory(opts) {
+  return createChromeSession({ ...opts, headless: false });
+}
+
+function validateBundle(bundle) {
+  if (!bundle || typeof bundle !== 'object') {
+    throw new CliError('小红书导入参数 bundle 无效');
+  }
+  if (typeof bundle.wechatUrl !== 'string' || !bundle.wechatUrl.trim()) {
+    throw new CliError('小红书导入缺少 wechatUrl');
+  }
+  if (typeof bundle.title !== 'string' || !bundle.title.trim()) {
+    throw new CliError('小红书导入缺少 title');
+  }
+  if (typeof bundle.coverFile !== 'string' || !bundle.coverFile.trim()) {
+    throw new CliError('小红书导入缺少 coverFile');
+  }
+  if (typeof bundle.keepStyle !== 'boolean') {
+    throw new CliError('小红书导入 keepStyle 须为布尔值');
+  }
+  if (typeof bundle.font !== 'string' || !bundle.font.trim()) {
+    throw new CliError('小红书导入缺少 font');
+  }
+  if (typeof bundle.theme !== 'string' || !bundle.theme.trim()) {
+    throw new CliError('小红书导入缺少 theme');
+  }
+}
+
+function assertPageSafe(state, profileDir) {
+  if (!state || typeof state !== 'object') return;
+  if (state.riskText) {
+    const err = new CliError(`小红书页面触发风控或验证：${redactUrl(String(state.riskText)).slice(0, 200)}`);
+    err.code = 'XHS_RISK_CONTROL';
+    throw err;
+  }
+  if (state.isLogin) {
+    const where = profileDir ? `（Chrome Profile: ${profileDir}）` : '';
+    const err = new CliError(`小红书创作者中心未登录或登录态已过期，请在独立 Chrome 窗口完成登录后重试${where}`);
+    err.code = 'XHS_LOGIN_REQUIRED';
+    throw err;
+  }
+}
+
+function allImagesLoaded(state) {
+  const images = Array.isArray(state?.images) ? state.images : [];
+  return images.every((img) => img && img.complete === true && Number(img.naturalWidth) > 0);
+}
+
+/** 读取当前页面登录态、风控提示、弹窗与编辑器状态（忽略文章正文中的风控关键词）。 */
+export function buildReadStateExpr() {
+  return `(() => {
+  // __XHS_READ_STATE__
+  const S = ${JSON.stringify(SELECTORS)};
+  const RISK_RE = ${RISK_TEXT_RE.toString()};
+  const LOGIN_RE = ${LOGIN_PATH_RE.toString()};
+  const isVisible = (el) => Boolean(el && typeof el.getClientRects === 'function' && el.getClientRects().length > 0);
+  const editor = document.querySelector(S.editor);
+  const titleEl = document.querySelector(S.title);
+  const urlInputEl = document.querySelector(S.urlInput);
+  const origin = String(location.origin || '');
+  const pathname = String(location.pathname || '');
+  const isLogin = (origin && origin !== ${JSON.stringify(XHS_ORIGIN)}) || LOGIN_RE.test(pathname);
+  const noticeNodes = [...(document.querySelectorAll(S.riskNotices) || [])];
+  let riskText = '';
+  for (const node of noticeNodes) {
+    if (!isVisible(node)) continue;
+    if (editor && (node === editor || (typeof node.contains === 'function' && node.contains(editor)) || (typeof editor.contains === 'function' && editor.contains(node)))) {
+      continue;
+    }
+    const text = String(node.innerText || node.textContent || '').trim();
+    if (text && RISK_RE.test(text)) {
+      riskText = text.slice(0, 200);
+      break;
+    }
+  }
+  const buttons = [...(document.querySelectorAll('button') || [])];
+  const hasImportButton = buttons.some((b) => String(b.innerText || b.textContent || '').trim() === '导入文章');
+  const formatting = buttons.some((b) => String(b.innerText || b.textContent || '').trim() === '排版中');
+  const images = editor
+    ? [...(editor.querySelectorAll('img') || [])].map((img) => ({
+        complete: Boolean(img.complete),
+        naturalWidth: Number(img.naturalWidth || 0),
+      }))
+    : [];
+  const rawEditorText = editor ? String(editor.innerText || editor.textContent || '') : '';
+  const wordCount = rawEditorText.replace(/\\s+/g, '').length;
+  const bodyText = String(document.body?.innerText || document.body?.textContent || '');
+  return {
+    origin,
+    pathname,
+    isLogin,
+    riskText,
+    hasEditor: Boolean(editor),
+    hasUrlInput: Boolean(urlInputEl),
+    hasImportButton,
+    formatting,
+    title: titleEl ? String(titleEl.value ?? '') : '',
+    images,
+    wordCount,
+    autoSaved: bodyText.includes('自动保存于'),
+  };
+})()`;
+}
+
+/** 列出 IndexedDB `new-article-drafts` 中全部草稿 key（不存在时返回 []，不创建空库）。 */
+export function buildListDraftKeysExpr() {
+  return `(async () => {
+  // __XHS_LIST_DRAFT_KEYS__
+  const dbName = ${JSON.stringify(XHS_INDEXED_DB_NAME)};
+  const storeCandidates = ${JSON.stringify(INDEXED_DB_STORES)};
+  if (typeof indexedDB.databases === 'function') {
+    const dbs = await indexedDB.databases();
+    if (!Array.isArray(dbs) || !dbs.some((d) => d && d.name === dbName)) return [];
+  }
+  const db = await new Promise((resolve, reject) => {
+    let aborted = false;
+    const req = indexedDB.open(dbName);
+    req.onupgradeneeded = () => {
+      aborted = true;
+      try { req.transaction?.abort(); } catch {}
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => (aborted ? resolve(null) : reject(req.error || new Error('打开 IndexedDB 失败')));
+  });
+  if (!db) return [];
+  try {
+    const names = storeCandidates.filter((n) => db.objectStoreNames.contains(n));
+    if (names.length === 0) return [];
+    const allKeys = new Set();
+    for (const storeName of names) {
+      const storeKeys = await new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAllKeys();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => reject(req.error || new Error('读取 IndexedDB keys 失败'));
+      });
+      for (const k of storeKeys) {
+        if (typeof k === 'string') allKeys.add(k);
+      }
+    }
+    return [...allKeys];
+  } finally {
+    db.close();
+  }
+})()`;
+}
+
+/** 在 IndexedDB `new-article-drafts` 中按 UUID 后缀查找草稿，不返回 accountId 或完整 key。 */
+export function buildInspectDraftExpr(uuid) {
+  const cleanUuid = parseXhsDraftUuid(String(uuid ?? ''));
+  return `(async () => {
+  // __XHS_INSPECT_DRAFT__
+  const dbName = ${JSON.stringify(XHS_INDEXED_DB_NAME)};
+  const targetUuid = ${JSON.stringify(cleanUuid)};
+  const suffix = ':' + targetUuid;
+  const storeCandidates = ${JSON.stringify(INDEXED_DB_STORES)};
+  if (typeof indexedDB.databases === 'function') {
+    const dbs = await indexedDB.databases();
+    if (!Array.isArray(dbs) || !dbs.some((d) => d && d.name === dbName)) return null;
+  }
+  const db = await new Promise((resolve, reject) => {
+    let aborted = false;
+    const req = indexedDB.open(dbName);
+    req.onupgradeneeded = () => {
+      aborted = true;
+      try { req.transaction?.abort(); } catch {}
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => (aborted ? resolve(null) : reject(req.error || new Error('打开 IndexedDB 失败')));
+  });
+  if (!db) return null;
+  try {
+    for (const storeName of storeCandidates) {
+      if (!db.objectStoreNames.contains(storeName)) continue;
+      const keys = await new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAllKeys();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => reject(req.error || new Error('读取 IndexedDB keys 失败'));
+      });
+      const matchedKey = keys.find((k) => typeof k === 'string' && k.endsWith(suffix));
+      if (!matchedKey) continue;
+      const record = await new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(matchedKey);
+        req.onsuccess = () => resolve(req.result ?? null);
+        req.onerror = () => reject(req.error || new Error('读取 IndexedDB 记录失败'));
+      });
+      return {
+        uuid: targetUuid,
+        updatedAt: record?.updatedAt ?? record?.updateTime ?? record?.mtime ?? null,
+      };
+    }
+    return null;
+  } finally {
+    db.close();
+  }
+})()`;
+}
+
+/** 按可见文本精确点击按钮/Tab（如 `写长文`、`导入文章`、`添加封面`、`暂存离开`）。 */
+export function buildClickButtonByTextExpr(label) {
+  return `(() => {
+  // __XHS_CLICK_TEXT__
+  const target = ${JSON.stringify(String(label))};
+  const isVisible = (el) => Boolean(el && typeof el.getClientRects === 'function' && el.getClientRects().length > 0);
+  const candidates = [...(document.querySelectorAll('button, [role="tab"], [role="button"]') || [])];
+  for (const el of candidates) {
+    if (el.disabled) continue;
+    if (!isVisible(el)) continue;
+    const text = String(el.innerText || el.textContent || '').trim();
+    if (text === target) {
+      el.click();
+      return true;
+    }
+  }
+  return false;
+})()`;
+}
+
+/** 在「导入文章」弹窗输入框填入公众号链接并触发 input/change 事件。 */
+export function buildFillUrlExpr(url) {
+  return `(() => {
+  // __XHS_FILL_URL__
+  const el = document.querySelector(${JSON.stringify(SELECTORS.urlInput)});
+  if (!el) return false;
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) setter.call(el, ${JSON.stringify(String(url))});
+  else el.value = ${JSON.stringify(String(url))};
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+})()`;
+}
+
+/** 仅当「保留原样式」复选框当前状态与 desired 不一致时才点击切换，防止弹窗记忆状态被误反转。 */
+export function buildSyncKeepStyleExpr(desired) {
+  const target = Boolean(desired);
+  return `(() => {
+  // __XHS_SYNC_KEEP_STYLE__
+  const desired = ${JSON.stringify(target)};
+  const labels = [...(document.querySelectorAll('label') || [])];
+  let checkbox = null;
+  for (const label of labels) {
+    const text = String(label.innerText || label.textContent || '').trim();
+    if (!text.includes('保留原样式')) continue;
+    const found = label.querySelector?.('input[type="checkbox"]')
+      || label.querySelector?.('[role="checkbox"]');
+    if (found) {
+      checkbox = found;
+      break;
+    }
+  }
+  if (!checkbox) {
+    const boxes = [...(document.querySelectorAll('input[type="checkbox"], [role="checkbox"]') || [])];
+    for (const box of boxes) {
+      const container = box.closest?.('label');
+      const text = String(container?.innerText || container?.textContent || '').trim();
+      if (text.includes('保留原样式')) {
+        checkbox = box;
+        break;
+      }
+    }
+  }
+  if (!checkbox) return { found: false, before: null, after: null, clicked: false };
+  const readChecked = () => (checkbox.type === 'checkbox'
+    ? Boolean(checkbox.checked)
+    : checkbox.getAttribute?.('aria-checked') === 'true');
+  const before = readChecked();
+  let clicked = false;
+  if (before !== desired) {
+    checkbox.click();
+    clicked = true;
+  }
+  const after = readChecked();
+  return { found: true, before, after, clicked };
+})()`;
+}
+
+/** 单次点击「一键排版」按钮；若处于 disabled 或「排版中」状态则返回 false。 */
+export function buildClickFormatButtonExpr() {
+  return `(() => {
+  // __XHS_CLICK_FORMAT__
+  const buttons = [...(document.querySelectorAll('button') || [])];
+  const btn = buttons.find((b) => String(b.innerText || b.textContent || '').trim() === '一键排版');
+  if (!btn || btn.disabled) return false;
+  btn.click();
+  return true;
+})()`;
+}
+
+/** 仅当编辑器标题输入框当前值与预期 title 不同时更新并派发 input/change 事件。 */
+export function buildSyncTitleExpr(title) {
+  return `(() => {
+  // __XHS_SYNC_TITLE__
+  const el = document.querySelector(${JSON.stringify(SELECTORS.title)});
+  if (!el) return { found: false, before: null, after: null, updated: false };
+  const desired = ${JSON.stringify(String(title))};
+  const before = String(el.value ?? '');
+  if (before === desired) {
+    return { found: true, before, after: before, updated: false };
+  }
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) setter.call(el, desired);
+  else el.value = desired;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return { found: true, before, after: String(el.value ?? ''), updated: true };
+})()`;
+}
+
+/** 点击匹配 `button[aria-label="<ariaLabel>"]` 的按钮（用于字体与配色切换）。 */
+export function buildClickAriaButtonExpr(ariaLabel) {
+  return `(() => {
+  // __XHS_CLICK_ARIA__
+  const sel = 'button[aria-label=' + ${JSON.stringify(JSON.stringify(String(ariaLabel)))} + ']';
+  const btn = document.querySelector(sel);
+  if (!btn || btn.disabled) return false;
+  btn.click();
+  return true;
+})()`;
+}
+
+/** 定位封面上传 file input：优先标记「自定义封面」容器内的匹配控件，否则回退通用 selector。 */
+export function buildResolveCoverInputSelectorExpr() {
+  return `(() => {
+  // __XHS_RESOLVE_COVER_INPUT__
+  const attr = ${JSON.stringify(COVER_INPUT_MARKER_ATTR)};
+  const fallback = ${JSON.stringify(SELECTORS.coverInput)};
+  for (const prev of [...(document.querySelectorAll('input[' + attr + ']') || [])]) {
+    prev.removeAttribute?.(attr);
+  }
+  const containers = [...(document.querySelectorAll('div, section, label, form, aside') || [])]
+    .filter((el) => {
+      const text = String(el.innerText || el.textContent || '');
+      if (!text.includes('自定义封面')) return false;
+      const input = el.querySelector?.(fallback);
+      return Boolean(input);
+    });
+  if (containers.length > 0) {
+    containers.sort((a, b) => String(a.innerText || a.textContent || '').length - String(b.innerText || b.textContent || '').length);
+    const scoped = containers[0].querySelector(fallback);
+    if (scoped && typeof scoped.setAttribute === 'function') {
+      scoped.setAttribute(attr, '1');
+      return 'input[' + attr + '="1"]';
+    }
+  }
+  return fallback;
+})()`;
+}
+
+/** 创建小红书「写长文」Chrome CDP 客户端。 */
+export function createXhsClient({
+  profileDir,
+  sessionFactory = defaultSessionFactory,
+  timeout = DEFAULT_TIMEOUT,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  sleep = (ms) => pause(ms),
+} = {}) {
+  let session = null;
+  let tabId = null;
+  let loggedIn = false;
+
+  const readStateExpr = buildReadStateExpr();
+  const listDraftKeysExpr = buildListDraftKeysExpr();
+
+  async function ensureSession() {
+    if (!session) {
+      session = await sessionFactory({ profileDir, headless: false });
+    }
+    if (!tabId) {
+      tabId = await session.openTab('about:blank');
+      await session.navigate(XHS_PUBLISH_URL, tabId);
+    }
+    return session;
+  }
+
+  async function readState() {
+    const s = await ensureSession();
+    const state = await s.evaluate(readStateExpr, tabId);
+    assertPageSafe(state, profileDir);
+    return state;
+  }
+
+  async function pollUntil(check, timeoutMessage, { limitMs = timeout, code } = {}) {
+    const deadline = Date.now() + limitMs;
+    while (true) {
+      const result = await check();
+      if (result) return result;
+      if (Date.now() >= deadline) {
+        const err = new CliError(timeoutMessage);
+        if (code) err.code = code;
+        throw err;
+      }
+      await sleep(pollIntervalMs);
+    }
+  }
+
+  async function ensureLoggedIn() {
+    await ensureSession();
+    const state = await readState();
+    loggedIn = true;
+    return state;
+  }
+
+  async function readDraftKeys() {
+    const s = await ensureSession();
+    const keys = await s.evaluate(listDraftKeysExpr, tabId);
+    if (!Array.isArray(keys)) {
+      throw new CliError('读取小红书 IndexedDB 草稿 key 列表失败');
+    }
+    return keys;
+  }
+
+  async function importArticle(bundle) {
+    validateBundle(bundle);
+    const s = await ensureSession();
+    if (!loggedIn) {
+      await ensureLoggedIn();
+    } else {
+      await readState();
+    }
+
+    const beforeKeys = await readDraftKeys();
+
+    const tabClicked = await s.evaluate(buildClickButtonByTextExpr('写长文'), tabId);
+    if (!tabClicked) {
+      throw new CliError('未找到小红书「写长文」Tab 按钮');
+    }
+
+    await pollUntil(async () => {
+      const state = await readState();
+      return state?.hasImportButton ? true : null;
+    }, '等待「导入文章」按钮超时');
+
+    const importClicked = await s.evaluate(buildClickButtonByTextExpr('导入文章'), tabId);
+    if (!importClicked) {
+      throw new CliError('未找到小红书「导入文章」按钮');
+    }
+
+    await pollUntil(async () => {
+      const state = await readState();
+      return state?.hasUrlInput ? true : null;
+    }, '等待「导入文章」链接输入框超时');
+
+    const urlFilled = await s.evaluate(buildFillUrlExpr(bundle.wechatUrl), tabId);
+    if (!urlFilled) {
+      throw new CliError('未能填入微信公众号链接到导入弹窗');
+    }
+
+    const keepStyleResult = await s.evaluate(buildSyncKeepStyleExpr(bundle.keepStyle), tabId);
+    if (!keepStyleResult?.found) {
+      throw new CliError('未找到「保留原样式」复选框');
+    }
+    if (keepStyleResult.after !== bundle.keepStyle) {
+      throw new CliError(`「保留原样式」状态同步失败：期望 ${bundle.keepStyle}，实际 ${keepStyleResult.after}`);
+    }
+
+    // 「一键排版」仅允许单次点击；超时或异常绝不重试，防止重复创建草稿或触发风控。
+    const formatClicked = await s.evaluate(buildClickFormatButtonExpr(), tabId);
+    if (!formatClicked) {
+      throw new CliError('未找到可点击的「一键排版」按钮');
+    }
+
+    await pollUntil(async () => {
+      const state = await readState();
+      return state?.hasEditor ? state : null;
+    }, '等待「长文正文」编辑器超时（未重试点击「一键排版」）');
+
+    await s.evaluate(buildSyncTitleExpr(bundle.title), tabId);
+
+    const fontLabel = `字体-${bundle.font}`;
+    const fontClicked = await s.evaluate(buildClickAriaButtonExpr(fontLabel), tabId);
+    if (!fontClicked) {
+      throw new CliError(`未找到字体按钮：${fontLabel}`);
+    }
+
+    if (!bundle.keepStyle) {
+      const themeLabel = `配色-${bundle.theme}`;
+      const themeClicked = await s.evaluate(buildClickAriaButtonExpr(themeLabel), tabId);
+      if (!themeClicked) {
+        throw new CliError(`未找到配色按钮：${themeLabel}`);
+      }
+    }
+
+    const coverBtnClicked = await s.evaluate(buildClickButtonByTextExpr('添加封面'), tabId);
+    if (!coverBtnClicked) {
+      throw new CliError('未找到「添加封面」按钮');
+    }
+
+    const resolvedSelector = await s.evaluate(buildResolveCoverInputSelectorExpr(), tabId);
+    const coverSelector = typeof resolvedSelector === 'string' && resolvedSelector.trim()
+      ? resolvedSelector.trim()
+      : SELECTORS.coverInput;
+    await s.setFileInputFiles(coverSelector, [bundle.coverFile], tabId);
+
+    await pollUntil(async () => {
+      const state = await readState();
+      if (!state?.hasEditor) return null;
+      return allImagesLoaded(state) ? state : null;
+    }, '等待正文图片加载完成超时，已中止暂存离开', { code: 'XHS_BROKEN_IMAGE' });
+
+    const finalState = await pollUntil(async () => {
+      const state = await readState();
+      if (!state?.hasEditor) return null;
+      if (!allImagesLoaded(state)) return null;
+      return state.autoSaved ? state : null;
+    }, '等待「自动保存于」状态超时，未点击暂存离开');
+
+    const saveClicked = await s.evaluate(buildClickButtonByTextExpr('暂存离开'), tabId);
+    if (!saveClicked) {
+      throw new CliError('未找到「暂存离开」按钮');
+    }
+
+    const beforeSet = new Set(beforeKeys);
+    const flushDeadline = Date.now() + Math.min(timeout, DEFAULT_INDEXED_DB_FLUSH_MS);
+    let afterKeys = await readDraftKeys();
+    while (
+      afterKeys.every((k) => beforeSet.has(k)) &&
+      Date.now() < flushDeadline
+    ) {
+      await sleep(pollIntervalMs);
+      afterKeys = await readDraftKeys();
+    }
+
+    const draftId = extractNewDraftUuid(beforeKeys, afterKeys);
+    const imageCount = Array.isArray(finalState?.images) ? finalState.images.length : 0;
+    const wordCount = Number(finalState?.wordCount ?? 0) || 0;
+    return {
+      draftId,
+      title: bundle.title,
+      imageCount,
+      wordCount,
+    };
+  }
+
+  async function inspectDraft(uuid) {
+    const cleanUuid = parseXhsDraftUuid(String(uuid ?? ''));
+    const s = await ensureSession();
+    if (!loggedIn) {
+      await ensureLoggedIn();
+    }
+    const result = await s.evaluate(buildInspectDraftExpr(cleanUuid), tabId);
+    if (!result) return null;
+    return {
+      uuid: parseXhsDraftUuid(String(result.uuid ?? cleanUuid)),
+      updatedAt: result.updatedAt ?? null,
+    };
+  }
+
+  async function close() {
+    if (!session) return;
+    const s = session;
+    session = null;
+    tabId = null;
+    loggedIn = false;
+    await s.close?.();
+  }
+
+  return {
+    ensureLoggedIn,
+    importArticle,
+    inspectDraft,
+    close,
+  };
+}
