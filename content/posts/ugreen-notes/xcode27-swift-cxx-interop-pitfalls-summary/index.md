@@ -11,6 +11,23 @@ tags: ["踩坑", "故障", "Xcode", "NitroModules", "ReactNative", "CocoaPods", 
 
 > **结论**：这不只是某一个小版本（如 Xcode 27.3）的偶发问题，而是 Xcode 27.x 时代 Swift–C++ 互操作的三层系统性风险——**混链期 overlay ABI 不兼容**、**运行期新系统库符号泄漏（异常路径）**、**运行期新系统库符号泄漏（标准库加固断言路径）**。只靠「修完一个符号、测一次 Beta」不够，必须把修复沉入组件 podspec，并在 CI 中固定工具链路径、增加导出后 `nm -u` 符号门禁。
 
+## 0. 背景：预编译 RN 依赖与出包工具链分叉
+
+项目集成了 React Native **0.82.1**（新架构，`RCT_NEW_ARCH_ENABLED=1`），为了控制构建耗时，RN 核心与部分三方库采用预编译 `.xcframework` 分发，而 Swift–C++ 互操作桥接层仍保留为源码 Pod：
+
+| 组件 | 形态 | 版本（`2.0.0` 线） | 说明 |
+| --- | --- | --- | --- |
+| `ReactNativeCore` | 预编译 `.xcframework` | `1.0.13` | 基于 React Native `0.82.1` |
+| `RNReanimated` / `RNWorklets` | 预编译 `.xcframework` | `4.1.5.2` / `0.6.1.2` | RN 动画与工作线程运行时 |
+| `MMKVCore-static-bin` / `MMKV-static-bin` | 预编译静态库 | `2.4.2.3` | 键值存储底层 |
+| `NitroModules` | **源码 Pod** | `0.33.10.3` → `0.33.10.3.1` | `SWIFT_OBJC_INTEROP_MODE = objcxx`，随当前 Xcode 重编 |
+| `NitroMmkv` | **源码 Pod** | `4.1.3.2` → `4.1.3.3` | `SWIFT_OBJC_INTEROP_MODE = objcxx`，随当前 Xcode 重编 |
+
+这解释了另一个容易让人困惑的现象——**为什么 CI 流水线一直没事，TestFlight 却频频中招**：
+
+- **CI 流水线固定使用 `Xcode 26.6 (17F113)`**（通过 Runner 的 `config.toml` 指定 `DEVELOPER_DIR`），因此例行构建与预检永远走 Xcode 26.6 工具链，既不会碰上 `CxxPair` ABI 断层，也不会生成 iOS 16.3+ / 18.0+ 的新 `libc++` 符号。
+- **近期故障包由研发本机手动打包**：本机已升级到 **Xcode 27.x（如 `27.1` / `27.3`）**，手动归档绕开了 CI 固定的 Xcode 26.6 环境，导致同一份 `Podfile.lock` 下的 `NitroModules` / `NitroMmkv` 源码被本机 Xcode 27.x 重编，问题才直接流出到 TestFlight。
+
 ## 1. 三起事故全景对比
 
 | 阶段 | 触发工具链 | 现象 / 报错 | 涉及组件 | 系统版本门槛 | 根治方案 | 详情 |
