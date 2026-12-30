@@ -3,13 +3,19 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { CliError } from '../src/args.js';
 import {
+  XHS_EDIT_SUCCESS_PATH,
   XHS_INDEXED_DB_NAME,
+  XHS_NOTE_MANAGER_PATH,
+  XHS_PUBLISH_SUCCESS_PATH,
   XHS_PUBLISH_URL,
+  XHS_UPLOADING_HINT,
+  XHS_UPLOAD_TIMEOUT_HINT,
   buildReadStateExpr,
   buildResolveCoverInputSelectorExpr,
   buildSyncKeepStyleExpr,
   buildSyncTitleExpr,
   createXhsClient,
+  isXhsPublishSuccess,
 } from '../src/xhs-browser.js';
 
 const EXISTING_UUID = '11111111-1111-4111-8111-111111111111';
@@ -1173,5 +1179,88 @@ test('importArticle clears stale fallbackCoverSelector when subsequent polls ret
   );
   assert.ok(resolveCalls >= 2);
   assert.equal(uploadCalled, false);
+  await client.close();
+});
+
+test('isXhsPublishSuccess recognizes editSuccess, publish success, note-manager, and toast copy', () => {
+  assert.equal(XHS_EDIT_SUCCESS_PATH, '/publish/editSuccess');
+  assert.equal(XHS_PUBLISH_SUCCESS_PATH, '/publish/success');
+  assert.equal(XHS_NOTE_MANAGER_PATH, '/new/note-manager');
+  assert.equal(XHS_UPLOADING_HINT, '图片上传中，请稍后');
+  assert.equal(XHS_UPLOAD_TIMEOUT_HINT, '图片生成或上传超时');
+
+  assert.equal(isXhsPublishSuccess({ pathname: '/publish/editSuccess' }), true);
+  assert.equal(isXhsPublishSuccess({ pathname: '/publish/success' }), true);
+  assert.equal(isXhsPublishSuccess({ pathname: '/new/note-manager' }), true);
+  assert.equal(isXhsPublishSuccess({ pathname: '/publish/update', text: '更新成功' }), true);
+  assert.equal(isXhsPublishSuccess({ pathname: '/publish/update', text: '图片上传中，请稍后' }), false);
+  assert.equal(isXhsPublishSuccess({ pathname: '/publish/update', text: '' }), false);
+});
+
+test('buildReadStateExpr reports visibilityState, upload hints, and editSuccess path', () => {
+  const doc = {
+    visibilityState: 'hidden',
+    body: { innerText: '图片上传中，请稍后\n图片生成或上传超时，请重试' },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  };
+  const location = {
+    origin: 'https://creator.xiaohongshu.com',
+    pathname: '/publish/editSuccess',
+    href: 'https://creator.xiaohongshu.com/publish/editSuccess',
+  };
+  const state = vm.runInNewContext(buildReadStateExpr(), { document: doc, location });
+  assert.equal(state.visibilityState, 'hidden');
+  assert.equal(state.isUploading, true);
+  assert.equal(state.hasUploadTimeout, true);
+  assert.equal(state.isEditSuccess, true);
+});
+
+test('importArticle brings hidden tab back to front while polling to avoid throttling timeout', async () => {
+  let reads = 0;
+  let editorReady = false;
+  let saved = false;
+  const session = createFakeSession({
+    evaluateHandler(expr) {
+      if (expr.includes('__XHS_READ_STATE__')) {
+        reads += 1;
+        return makeState({
+          visibilityState: reads <= 2 ? 'hidden' : 'visible',
+          hasEditor: editorReady,
+          hasUrlInput: true,
+          hasImportButton: true,
+          title: BASE_BUNDLE.title,
+          images: [],
+          wordCount: 100,
+          autoSaved: editorReady,
+        });
+      }
+      if (expr.includes('__XHS_LIST_DRAFT_KEYS__')) return saved ? [EXISTING_KEY, NEW_KEY] : [EXISTING_KEY];
+      if (expr.includes('__XHS_CLICK_TEXT__')) {
+        if (expr.includes(JSON.stringify('暂存离开'))) saved = true;
+        return true;
+      }
+      if (expr.includes('__XHS_FILL_URL__')) return true;
+      if (expr.includes('__XHS_SYNC_KEEP_STYLE__')) return { found: true, before: true, after: true, clicked: false };
+      if (expr.includes('__XHS_CLICK_FORMAT__')) { editorReady = true; return true; }
+      if (expr.includes('__XHS_SYNC_TITLE__')) return { found: true, before: BASE_BUNDLE.title, after: BASE_BUNDLE.title, updated: false };
+      if (expr.includes('__XHS_CLICK_ARIA__')) return true;
+      if (expr.includes('__XHS_RESOLVE_COVER_INPUT__')) return 'input[data-syndicate-xhs-cover-input="1"]';
+      if (expr.includes('__XHS_CONFIRM_COVER_CROP__')) return { clicked: true };
+      if (expr.includes('__XHS_PATCH_ALIGN_LEFT__')) return { replaced: 0 };
+      return false;
+    },
+  });
+
+  const client = createXhsClient({
+    profileDir: '/tmp/xhs-profile',
+    sessionFactory: async () => session,
+    timeout: 300,
+    pollIntervalMs: 10,
+    sleep: async () => {},
+  });
+
+  await client.importArticle(BASE_BUNDLE);
+  assert.ok(session.calls.filter((c) => c.op === 'bringToFront').length >= 1);
   await client.close();
 });

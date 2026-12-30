@@ -177,3 +177,19 @@ status --platform xhs [--check]
 - `xhs-cover.js` 的 `mflux` 竖版生成像素尺寸（对齐 `3:4` 与模型整除约束，如 `768×1024` 或 `864×1152`）及 HTML/CSS 大字报具体字号与遮罩参数。
 - 从 `wechat-cover.js` 抽离共享 helper（如 `THEME_RULES`、`readImageAsDataUrl`、`deriveCoverSeed`）的方式（不改变微信封面现有输出与测试）。
 - `xhs-cover.js` 的 `gradient` 兜底 SVG 竖版几何模板细节。
+
+## 9. 实机发布与封面更新补记（2026-12-30）
+
+1. **后台标签页节流导致 `图片生成或上传超时`**：
+   - 在编辑/发布页进入「下一步」做分页出图时，如果 Chrome 窗口失焦或标签页处于 `document.visibilityState === "hidden"`，Chromium 会节流渲染，持续触发 `图片生成或上传超时`（并非网络故障）。
+   - 保持标签页前台可见（调用 `Page.bringToFront`）后，实测约 2.5 秒即可完成分页出图并点亮发布按钮；`xhs-browser.js` 已在 `readState()` 中检测 `visibilityState === 'hidden'` 时自动拉回前台。
+2. **已发布笔记更新的跳转路径与瞬态提示**：
+   - 访问 `https://creator.xiaohongshu.com/publish/update?id=<24hex>` 更新已发布笔记时，点击闭合 Shadow DOM 组件 `<xhs-publish-btn>` 提交后，接口 `POST /web_api/sns/capa/postgw/note/update` 返回 `200`，页面会先跳转至 **`/publish/editSuccess`**（而非新发笔记的 `/publish/success`），数秒后再自动跳回 `/new/note-manager`。
+   - 分页刚就绪时立即点击「发布」可能出现瞬态提示 **`图片上传中，请稍后`**，等待数秒后重试即可通过。`xhs-browser.js` 已导出 `XHS_EDIT_SUCCESS_PATH`、`XHS_UPLOADING_HINT`、`XHS_UPLOAD_TIMEOUT_HINT` 与 `isXhsPublishSuccess()` 固化该契约。
+3. **封面双比例裁切实测**：
+   - 长文「封面裁剪」弹窗固定 **`9:15`（`1080×1800`）** 并默认略微内收裁切；双列瀑布流与个人主页卡片会继续居中裁切为 **`3:4`**。
+   - 当前 `padding: 260px 96px 260px`（`XHS_COVER_RENDER_VERSION = '3'`）可保住 6 篇已发布笔记的分类角标、标题与 `主线程之外` 署名不被裁掉，但上下边缘余量仅数像素；后续批量生成剩余文章时可视情况调整到 `300px–320px` 增加呼吸感。
+4. **其它已验证发布约束**：
+   - 「下一步」外显笔记标题硬限 **20 字宽**（中文 1、英文/数字/空格 0.5），超长会被静默截断。
+   - 「保留原样式」导入会带入微信外层 `text-align: justify`，已在 `buildPatchDraftAlignLeftExpr()` 中于 IndexedDB `documents` 层改写为 `left`。
+   - 简介、话题标签（≤1000 字）与「原创声明」弹窗不从公众号自动带入。

@@ -9,6 +9,11 @@ import { extractNewDraftUuid } from './xhs-publish.js';
 
 export const XHS_ORIGIN = 'https://creator.xiaohongshu.com';
 export const XHS_PUBLISH_URL = `${XHS_ORIGIN}/publish/publish?source=official&from=tab_switch`;
+export const XHS_PUBLISH_SUCCESS_PATH = '/publish/success';
+export const XHS_EDIT_SUCCESS_PATH = '/publish/editSuccess';
+export const XHS_NOTE_MANAGER_PATH = '/new/note-manager';
+export const XHS_UPLOAD_TIMEOUT_HINT = '图片生成或上传超时';
+export const XHS_UPLOADING_HINT = '图片上传中，请稍后';
 export const XHS_INDEXED_DB_NAME = 'new-article-drafts';
 
 export const SELECTORS = {
@@ -105,6 +110,18 @@ function allImagesLoaded(state) {
   return images.every((img) => img && img.complete === true && Number(img.naturalWidth) > 0);
 }
 
+/** 判断新发布或编辑更新是否已完成（编辑页会经 `/publish/editSuccess` 跳回笔记管理页）。 */
+export function isXhsPublishSuccess({ pathname = '', text = '' } = {}) {
+  const path = String(pathname ?? '');
+  const body = String(text ?? '');
+  return path.includes(XHS_PUBLISH_SUCCESS_PATH)
+    || path.includes(XHS_EDIT_SUCCESS_PATH)
+    || path.includes(XHS_NOTE_MANAGER_PATH)
+    || body.includes('发布成功')
+    || body.includes('更新成功')
+    || body.includes('修改成功');
+}
+
 /** 读取当前页面登录态、风控提示、弹窗与编辑器状态（忽略文章正文中的风控关键词）。 */
 export function buildReadStateExpr() {
   return `(() => {
@@ -150,6 +167,7 @@ export function buildReadStateExpr() {
   return {
     origin,
     pathname,
+    visibilityState: String(document.visibilityState || ''),
     isLogin,
     riskText,
     hasEditor: Boolean(editor),
@@ -162,6 +180,9 @@ export function buildReadStateExpr() {
     images,
     wordCount,
     autoSaved: bodyText.includes('自动保存于'),
+    hasUploadTimeout: bodyText.includes(${JSON.stringify(XHS_UPLOAD_TIMEOUT_HINT)}),
+    isUploading: bodyText.includes(${JSON.stringify(XHS_UPLOADING_HINT)}),
+    isEditSuccess: pathname.includes(${JSON.stringify(XHS_EDIT_SUCCESS_PATH)}),
   };
 })()`;
 }
@@ -552,6 +573,12 @@ export function createXhsClient({
     const s = await ensureSession();
     const state = await s.evaluate(readStateExpr, tabId);
     assertPageSafe(state, profileDir);
+    // 后台/失焦标签页会被 Chromium 节流，导致长文分页与图片上传触发「图片生成或上传超时」。
+    if (state?.visibilityState === 'hidden') {
+      try {
+        await s.bringToFront?.(tabId);
+      } catch { /* ignore focus errors */ }
+    }
     return state;
   }
 
