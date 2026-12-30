@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-dde7d87d",
+  "source": "content/posts/wechat-mp-cdp-syndicate/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "67decc18-9c8d-4e20-b513-35e7b1254f46",
+  "article_id": null,
+  "url": null,
+  "output_hash": "b31d98bc6c6ecdcf39228da78e892aa5084eb195578873851a4f7fe133d52503",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "给 Hugo 博客接上微信公众号同步：独立 Chrome CDP、内联排版与本地 mflux 封面",
+    "font": "system-v1",
+    "theme": "default",
+    "keep_style": true
+  }
+}
