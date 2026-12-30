@@ -91,7 +91,7 @@ CMP 的图像理解与视频理解页面现在始终通过 `MultimodalClient` �
 
 Android 显式开启 `-PenableLiteRtLm=true` 后，LiteRT-LM 适配器已在 TECNO KM9 真机完成模型页和真实图像生成验证。随后同一批 12 张自然照片在 Android 用中文题各出一次首答；它使用不同模型，结果与 iOS 分开记录。iOS 独立 CMP 包也用这 12 张照片与 HuggingSnap 同图同英文题对照，两边都出现计数、位置或无依据细节错误。咖啡题里 HuggingSnap 首答数对一杯，但后续五条有效原答只有一条数对，不能用该题代表整体准确率。逐题记录可查[单图验收](https://github.com/AmatsuZero/ondevice-ai-kit/blob/main/docs/validation/ios-cmp-smolvlm2-image-20261228.md)。
 
-默认 iOS CMP 仍注入空 provider。需要在业务 App 中启用本地单图问答，可参考 [KMP SDK 的可选 MLX 集成](../ios-mlx-optional-framework/)。两套独立消费者的开发签名归档已经验证；最低系统真机与 App Store 校验还未完成。
+默认 iOS CMP 仍注入空 provider。需要在业务 App 中启用本地单图问答，可参考 [KMP SDK 的可选 MLX 集成](../ios-mlx-optional-framework/)。两套独立消费者的开发签名归档已经验证；最低系统真机与 App Store 校验还未完成。 短视频后来也通过这套 SDK 接进了双端选装 Demo，见[接入结果和真机截图](../video-understanding/)。
 
 因此，前文列出的自然图片质量、首 token、内存和耗电门槛仍然开放；本轮把 CMP 的统一接入与空后端行为先行收口到 `0.5.0-SNAPSHOT`。
 

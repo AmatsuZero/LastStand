@@ -2,7 +2,7 @@
 title: "从 UIKit 到 Metal：为什么开发者总想自己造一套 UI 引擎？聊聊 ZeroKit"
 description: "视频、三维场景和玻璃材质共用渲染管线时，自绘 UI 可以控制每一层如何合成。ZeroKit 用 Swift 和 Metal 实现这条路线，并接入系统输入法、无障碍与自动化验证。"
 date: 2026-12-30T09:08:38+08:00
-draft: true
+draft: false
 tags: ["iOS", "macOS", "Metal", "UI 渲染", "AI Agent", "原创"]
 categories: ["图形渲染"]
 ---
