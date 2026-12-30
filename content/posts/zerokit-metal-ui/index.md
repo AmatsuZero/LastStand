@@ -96,7 +96,9 @@ UIKit 的控件有自己的视图和背后的图层，图层内容由 Core Anima
 
 ## 四、ZeroKit：直接使用 Metal 构建 UI
 
-ZeroKit 作者把它形容为 Metal 版的 Radix + shadcn/ui，说的是两种 Web UI 项目的分工。Radix Primitives 提供无预设样式的交互基础，比如对话框的焦点管理、键盘操作和无障碍语义。shadcn/ui 提供可以复制到应用里直接修改的组件源码。ZeroKit 借用这个模式，通过 Swift Package 提供渲染与交互底座，并让开发者按需引用控件或复制控件与整页模板。[^radix][^shadcn][^zerokit]
+ZeroKit 作者把它形容为 Metal 版的 Radix + shadcn/ui。[^zerokit]
+
+> **注**：Radix Primitives 管的是控件怎么交互，例如对话框打开后焦点落在哪里、按 Esc 怎么关闭。shadcn/ui 则把组件源码交给你，可以复制到项目里，按自己的需要改。用在 ZeroKit 上，就是通过 Swift Package 复用渲染和交互底座，控件和整页模板可以复制到应用里继续改。[^radix][^shadcn][^zerokit]
 
 ### 4.1 整体架构
 
