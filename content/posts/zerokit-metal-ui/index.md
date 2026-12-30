@@ -112,6 +112,14 @@ ZeroKit 作者把它形容为 Metal 版的 Radix + shadcn/ui，说的是两种 W
 
 `ZeroKitCore` 可以脱离 AppKit、UIKit 和 SwiftUI 编译。它提供 Metal 合成器、Flex 布局、弹簧动画、字形图集、文本编辑状态、纹理池、虚拟列表，以及焦点、浮层和选择状态管理。平台宿主负责把这些能力接入系统。v2.0.0 同时提供 14 个可复用组件和 16 个整页 Blocks，例如 Material Studio、终端和看板。Blocks 从 CLI 复制到应用源码，`import ZeroKitUI` 提供的是控件库。[^release][^package][^zerokit]
 
+#### 为什么最低支持 iOS 17？
+
+v2.0.0 在 `Package.swift` 里把部署下限设为 macOS 14 和 iOS 17。iOS 宿主 `ZeroKitIOSCanvasView` 在初始化时直接调用 iOS 17 引入的 `registerForTraitChanges`。当系统的深浅色或 Dynamic Type 字号变化时，宿主会同步外观并请求画布重绘。[^package][^ios-traits]
+
+用 v2.0.0 源码做交叉编译检查时，`ZeroKitCore` 以 iOS 16 为目标可以生成 Swift 模块。`ZeroKitIOS` 以 iOS 16 为目标时，编译器在注册方法和两个 trait 类型处报版本错误。把宿主的目标改为 iOS 17 后，类型检查通过。这次检查覆盖源码编译，iOS 16 上的渲染和系统交互还需要运行验证。[^ios-traits]
+
+其他 API 按各自的系统版本接入。`UIEditMenuInteraction` 和 `UIScreen` 的扩展动态范围（EDR）余量查询从 iOS 16 就能用。运行时编译 Shader 时，iOS 18 起使用 `MTLCompileOptions.mathMode = .safe`，iOS 17 则关闭 `fastMathEnabled`。iOS 26 起，宿主额外设置 `CALayer.preferredDynamicRange` 来选择图层的动态范围。[^ios-edit-edr][^shader-options][^layer-edr]
+
 ### 4.2 为什么示例应用只需要一个 UIView？
 
 传统 UIKit 页面通常维护一棵视图树，每个控件有自己的布局和事件处理。
@@ -192,7 +200,7 @@ Metal 可以画一个圆角矩形。要把它变成真正可用的输入框，�
 
 ### 5.1 实例：iOS Showcase 的明暗切换按钮
 
-iOS Showcase 顶部有一个切换明暗外观的按钮，内部 ID 是 `ios_toggle_theme`。示例可以切换不同年代的界面外观，这里走的是 `.ios7` 分支，用来复刻 iOS 7 时代的扁平设计。ZeroKit v2.0.0 的 iOS 部署下限是 iOS 17。[^showcase-era][^package]
+iOS Showcase 顶部有一个切换明暗外观的按钮，内部 ID 是 `ios_toggle_theme`。示例可以切换不同年代的界面外观，这里走的是 `.ios7` 分支，用来复刻 iOS 7 时代的扁平设计。[^showcase-era]
 
 在这个分支里，`buildScene` 用同一个 `themeBtn` 矩形确定图标中心和命中范围，按当前主题画月亮或太阳，再登记一个 `role: .button` 的 `HitRegion`。这样一块区域既能接收触控，也能带着 “Toggle Appearance” 标签投影给无障碍系统。[^showcase-button]
 
@@ -304,6 +312,10 @@ ZeroKit 给出了一种做法：用系统负责排版、输入和辅助功能，
 [^release]: [ZeroKit v2.0.0 发行说明](https://github.com/OskarGroth/ZeroKit/releases/tag/v2.0.0)。
 [^author]: [Oskar Groth：ZeroKit — Direct-to-Metal UI for the Agentic Era](https://oskargroth.com/blog/zerokit-metal-ui)。
 [^package]: [ZeroKit 的 Swift Package 清单](https://github.com/OskarGroth/ZeroKit/blob/97bb6520c69d805bc5c45600f12ba9d51954476d/Package.swift)。
+[^ios-traits]: [ZeroKit iOS 宿主的 trait 注册](https://github.com/OskarGroth/ZeroKit/blob/97bb6520c69d805bc5c45600f12ba9d51954476d/Sources/ZeroKitIOS/ZeroKitIOSCanvasView.swift#L488-L500)与 [Apple WWDC23 对 iOS 17 trait 注册的说明](https://developer.apple.com/videos/play/wwdc2023/10057/)。
+[^ios-edit-edr]: [Apple WWDC22 对编辑菜单的介绍](https://developer.apple.com/videos/play/wwdc2022/10071/)与 [iOS 16 EDR 示例](https://developer.apple.com/documentation/coreimage/generating-an-animation-with-a-core-image-render-destination)。
+[^shader-options]: [CompositorSharedResources.swift：运行时 Shader 编译与版本分支](https://github.com/OskarGroth/ZeroKit/blob/97bb6520c69d805bc5c45600f12ba9d51954476d/Sources/ZeroKitCore/Compositor/CompositorSharedResources.swift#L1025-L1049)。
+[^layer-edr]: [ZeroKit iOS 宿主的 EDR 配置](https://github.com/OskarGroth/ZeroKit/blob/97bb6520c69d805bc5c45600f12ba9d51954476d/Sources/ZeroKitIOS/ZeroKitIOSCanvasView.swift#L528-L560)。
 [^benchmark]: [ZeroKit Markdown 基准方法与完整结果](https://github.com/OskarGroth/ZeroKit/blob/97bb6520c69d805bc5c45600f12ba9d51954476d/Benchmarks/RESULTS.md)。
 [^flutter-arch]: [Flutter 架构概览](https://docs.flutter.dev/resources/architectural-overview)。
 [^impeller]: [Flutter Impeller 渲染引擎](https://docs.flutter.dev/perf/impeller)。
