@@ -512,6 +512,10 @@ test('importArticle executes full sequence, skips theme when keepStyle=true, and
         events.push('confirm:coverCrop');
         return { clicked: true };
       }
+      if (expr.includes('__XHS_PATCH_ALIGN_LEFT__')) {
+        events.push('patch:alignLeft');
+        return { replaced: 2 };
+      }
       throw new Error(`unexpected evaluate: ${expr.slice(0, 80)}`);
     },
     setFileInputFilesHandler(selector, files) {
@@ -554,6 +558,7 @@ test('importArticle executes full sequence, skips theme when keepStyle=true, and
     'confirm:coverCrop',
     'click:暂存离开',
     'keys:after',
+    'patch:alignLeft',
   ]);
   await client.close();
 });

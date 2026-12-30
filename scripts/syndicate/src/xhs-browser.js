@@ -470,6 +470,56 @@ export function buildConfirmCoverCropExpr() {
 })()`;
 }
 
+/** 将新导入草稿在 IndexedDB 中的 `text-align: justify`（微信外层默认样式）替换为左对齐，避免长行内代码被拉出大空隙。 */
+export function buildPatchDraftAlignLeftExpr(uuid) {
+  const cleanUuid = parseXhsDraftUuid(String(uuid ?? ''));
+  return `new Promise((resolve, reject) => {
+  // __XHS_PATCH_ALIGN_LEFT__
+  const targetSuffix = ${JSON.stringify(`:${cleanUuid}`)};
+  const dbName = ${JSON.stringify(XHS_INDEXED_DB_NAME)};
+  const req = indexedDB.open(dbName);
+  req.onupgradeneeded = () => {
+    try { req.transaction?.abort?.(); } catch { /* ignore */ }
+  };
+  req.onerror = () => resolve({ replaced: 0 });
+  req.onsuccess = () => {
+    const db = req.result;
+    if (![...(db.objectStoreNames || [])].includes('documents')) {
+      db.close();
+      resolve({ replaced: 0 });
+      return;
+    }
+    const tx = db.transaction(['documents'], 'readwrite');
+    const st = tx.objectStore('documents');
+    let replaced = 0;
+    const patchNode = (node) => {
+      if (!node || typeof node !== 'object') return;
+      for (const [k, v] of Object.entries(node)) {
+        if (typeof v === 'string' && (k === 'style' || k === 'css' || k === 'data-long-note-source-css' || k === 'html') && /text-align\\s*:\\s*justify/i.test(v)) {
+          node[k] = v.replace(/text-align\\s*:\\s*justify/gi, () => {
+            replaced++;
+            return 'text-align: left';
+          });
+        } else if (v && typeof v === 'object') {
+          patchNode(v);
+        }
+      }
+    };
+    const allReq = st.getAll();
+    allReq.onsuccess = () => {
+      for (const doc of allReq.result || []) {
+        if (!String(doc?.draftId || '').endsWith(targetSuffix)) continue;
+        const before = replaced;
+        patchNode(doc.content);
+        if (replaced > before) st.put(doc);
+      }
+    };
+    tx.oncomplete = () => { db.close(); resolve({ replaced }); };
+    tx.onerror = () => { db.close(); resolve({ replaced: 0 }); };
+  };
+})`;
+}
+
 /** 创建小红书「写长文」Chrome CDP 客户端。 */
 export function createXhsClient({
   profileDir,
@@ -732,6 +782,8 @@ export function createXhsClient({
     }
 
     const draftId = extractNewDraftUuid(beforeKeys, afterKeys);
+    // 微信公开页外层容器自带 `text-align: justify`，保留原样式导入时会把长行内代码行拉出大空隙。
+    await s.evaluate(buildPatchDraftAlignLeftExpr(draftId), tabId);
     const imageCount = Array.isArray(finalState?.images) ? finalState.images.length : 0;
     const wordCount = Number(finalState?.wordCount ?? 0) || 0;
     return {
