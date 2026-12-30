@@ -48,7 +48,9 @@ const PHASES = new Set(['selected', 'creating', 'drafted', 'publishing', 'publis
 const WECHAT_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
 const WECHAT_PUBLIC_URL_RE = /^https:\/\/mp\.weixin\.qq\.com\/s\/[A-Za-z0-9_-]+$/;
 const X_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
-const XHS_PHASES = new Set(['selected', 'creating', 'drafted']);
+const XHS_PHASES = new Set(['selected', 'creating', 'drafted', 'published']);
+const XHS_NOTE_ID_RE = /^[0-9a-f]{24}$/;
+const XHS_PUBLIC_URL_RE = /^https:\/\/www\.xiaohongshu\.com\/(?:explore|discovery\/item)\/([0-9a-f]{24})$/;
 const ENTRY_KEYS = [
   'version', 'id', 'source', 'phase', 'nonce', 'draft_id', 'article_id', 'url',
   'output_hash', 'meta_hash', 'pending_output_hash', 'remote_content_hash', 'previous_article_id',
@@ -1428,15 +1430,35 @@ function validateSchema(e, platform = 'juejin') {
     }
   }
   if (platform === 'xhs') {
-    if (!XHS_PHASES.has(e.phase)) errs.push(`小红书长文 phase 非法: ${e.phase}（仅允许 selected/creating/drafted）`);
+    if (!XHS_PHASES.has(e.phase)) errs.push(`小红书长文 phase 非法: ${e.phase}（仅允许 selected/creating/drafted/published）`);
     if (e.phase === 'drafted' && !e.draft_id) errs.push('小红书长文已暂存条目需要草稿 UUID（draft_id）');
-    if (e.article_id !== null) errs.push('小红书长文 v1 仅支持草稿箱，article_id 必须为 null');
-    if (e.url !== null) errs.push('小红书长文 v1 仅支持草稿箱，url 必须为 null');
+    if (e.phase === 'published' && (!e.article_id || !e.url)) {
+      errs.push('小红书长文已发布条目需要 article_id 和 url');
+    }
+    if (e.phase !== 'published') {
+      if (e.article_id !== null) errs.push('小红书长文未发布条目 article_id 必须为 null');
+      if (e.url !== null) errs.push('小红书长文未发布条目 url 必须为 null');
+    }
     if (e.draft_id !== null) {
       try {
         parseXhsDraftUuid(e.draft_id);
       } catch (err) {
         errs.push(err.message);
+      }
+    }
+    if (e.article_id !== null && !XHS_NOTE_ID_RE.test(e.article_id)) {
+      errs.push(`小红书长文 article_id 非法（应为 24 位小写 hex）: ${e.article_id}`);
+    }
+    if (e.url !== null) {
+      if (typeof e.url === 'string' && /[?&](?:token|xsec_token)=/i.test(e.url)) {
+        errs.push('小红书长文 url 禁止包含会话 token/xsec_token');
+      } else {
+        const m = typeof e.url === 'string' ? XHS_PUBLIC_URL_RE.exec(e.url) : null;
+        if (!m) {
+          errs.push(`小红书长文 url 仅允许公开笔记链接（https://www.xiaohongshu.com/explore/<24hex>），收到: ${e.url}`);
+        } else if (e.article_id && m[1] !== e.article_id) {
+          errs.push(`小红书长文 url 与 article_id 不匹配: ${e.url}`);
+        }
       }
     }
   }
@@ -1458,7 +1480,7 @@ async function statusOnline(platform) {
     }
     const e = item.entry;
     if (platform === 'xhs') {
-      console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.draft_id ?? '-'}`);
+      console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.url ?? e.draft_id ?? '-'}`);
     } else {
       console.log(`  ${e.id}  ${e.phase}  ${e.source}  ${e.url ?? '-'}`);
     }

@@ -241,19 +241,38 @@ test('validateSchema(xhs)：接受合法 selected / creating / drafted 条目', 
     url: null,
   };
   assert.deepEqual(validateSchema(drafted, 'xhs'), []);
+
+  const published = {
+    ...selected,
+    phase: 'published',
+    draft_id: '550e8400-e29b-41d4-a716-446655440000',
+    article_id: '6b345682000000001203c0e1',
+    url: 'https://www.xiaohongshu.com/explore/6b345682000000001203c0e1',
+  };
+  assert.deepEqual(validateSchema(published, 'xhs'), []);
 });
 
-test('validateSchema(xhs)：拒绝 published、非空 article_id、非空 url 与非法/大写 draft_id', () => {
+test('validateSchema(xhs)：拒绝缺字段 published、token/xsec_token URL、未发布非空 article_id/url 与非法 draft_id', () => {
   const base = createEntry({ id: 'synd-11112222', source: 'content/posts/a/index.md' });
   const uuid = '550e8400-e29b-41d4-a716-446655440000';
+  const noteId = '6b345682000000001203c0e1';
 
-  const published = { ...base, phase: 'published', draft_id: uuid };
-  assert.match(validateSchema(published, 'xhs').join(';'), /phase/);
+  const incompletePublished = { ...base, phase: 'published', draft_id: uuid };
+  assert.match(validateSchema(incompletePublished, 'xhs').join(';'), /article_id/);
 
-  const withArticleId = { ...base, phase: 'drafted', draft_id: uuid, article_id: uuid };
+  const badArticleId = { ...base, phase: 'published', draft_id: uuid, article_id: 'not-hex', url: `https://www.xiaohongshu.com/explore/${noteId}` };
+  assert.match(validateSchema(badArticleId, 'xhs').join(';'), /article_id/);
+
+  const tokenUrl = { ...base, phase: 'published', draft_id: uuid, article_id: noteId, url: `https://www.xiaohongshu.com/explore/${noteId}?xsec_token=secret` };
+  assert.match(validateSchema(tokenUrl, 'xhs').join(';'), /xsec_token/);
+
+  const mismatchUrl = { ...base, phase: 'published', draft_id: uuid, article_id: noteId, url: 'https://www.xiaohongshu.com/explore/6b345ae200000000040196b7' };
+  assert.match(validateSchema(mismatchUrl, 'xhs').join(';'), /不匹配/);
+
+  const withArticleId = { ...base, phase: 'drafted', draft_id: uuid, article_id: noteId };
   assert.match(validateSchema(withArticleId, 'xhs').join(';'), /article_id/);
 
-  const withUrl = { ...base, phase: 'drafted', draft_id: uuid, url: 'https://www.xiaohongshu.com/explore/abc' };
+  const withUrl = { ...base, phase: 'drafted', draft_id: uuid, url: `https://www.xiaohongshu.com/explore/${noteId}` };
   assert.match(validateSchema(withUrl, 'xhs').join(';'), /url/);
 
   const nonUuid = { ...base, phase: 'drafted', draft_id: '10000123' };
