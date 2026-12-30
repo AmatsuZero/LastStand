@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-e156ee2d",
+  "source": "content/posts/hunyuan3d-macos-mlx/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "92fe9d76-f689-4322-81e4-7df3e69dc2c1",
+  "article_id": "6b3590c9000000000e000d06",
+  "url": "https://www.xiaohongshu.com/explore/6b3590c9000000000e000d06",
+  "output_hash": "164c48ec33097366918e0d1d79089633a85ac01b0a6091ee9fd8591463520a94",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "在 Apple Silicon 上重写混元 3D：完整生成从 319 秒到 175 秒",
+    "font": "system-v1",
+    "theme": "default",
+    "keep_style": true
+  }
+}

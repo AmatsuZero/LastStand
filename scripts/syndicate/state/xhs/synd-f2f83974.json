@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-f2f83974",
+  "source": "content/posts/ugreen-notes/xcode27-swift-cxx-interop-pitfalls-summary/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "9036a472-5511-4704-afaa-1509f81faf05",
+  "article_id": "6b359063000000001203f7dc",
+  "url": "https://www.xiaohongshu.com/explore/6b359063000000001203f7dc",
+  "output_hash": "cb025900b8b1812ddeb6bd86e4211bfea7e5cb606e7ab6a48ec93b6ce82573ad",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Xcode 27 Swift/C++ 互操作踩坑汇总：ABI、libc++ 符号与工具链门禁",
+    "font": "system-v1",
+    "theme": "default",
+    "keep_style": true
+  }
+}
