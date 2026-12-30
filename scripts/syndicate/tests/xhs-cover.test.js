@@ -47,7 +47,7 @@ async function withTempDir(fn) {
 test('exports expected XHS 9:15 cover constants', () => {
   assert.equal(XHS_COVER_WIDTH, 1080);
   assert.equal(XHS_COVER_HEIGHT, 1800);
-  assert.equal(XHS_COVER_RENDER_VERSION, '2');
+  assert.equal(XHS_COVER_RENDER_VERSION, '3');
   assert.equal(XHS_MFLUX_BG_WIDTH, 768);
   assert.equal(XHS_MFLUX_BG_HEIGHT, 1280);
   assert.equal(MFLUX_MODEL, process.env.SYNDICATE_MFLUX_MODEL || 'z-image-turbo');

@@ -24,7 +24,7 @@ const defaultRun = promisify(execFile);
 
 export const XHS_COVER_WIDTH = 1080;
 export const XHS_COVER_HEIGHT = 1800;
-export const XHS_COVER_RENDER_VERSION = '2';
+export const XHS_COVER_RENDER_VERSION = '3';
 export const XHS_MFLUX_BG_WIDTH = 768;
 export const XHS_MFLUX_BG_HEIGHT = 1280;
 
@@ -242,7 +242,7 @@ export function buildXhsCoverOverlayHtml({
     position: relative;
     z-index: 2;
     height: 100%;
-    padding: 150px 88px 180px;
+    padding: 260px 96px 260px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
