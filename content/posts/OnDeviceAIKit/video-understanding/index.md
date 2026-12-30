@@ -93,6 +93,20 @@ CMP 的视频理解页面现在统一使用 `MultimodalClient`，默认 Android 
 
 所以前文的抽帧覆盖、真机耗时和文件大小限制继续有效，它们描述的是 WeMM 实验条件，不等于当前默认 CMP 已有视频后端。自然质量、持续资源和多设备验收仍待补齐。
 
+## 2026-12-30 更新：双端 CMP Demo 的 SmolVLM2 短视频选装
+
+现在可以从「探索 → 视频 → 视频理解」选入本地短片。两端页面调用 KMP SDK 的 `generateVideoAsFlow`，生成过程中更新文本，结果旁边显示实际后端。取消会清除未完成的文字，保留原视频和问题，等后端结束后即可重试。
+
+Android 选装版可选择 CPU 或 Vulkan；iOS 由独立的 iOS 18+ 测试包使用 MLX。默认构建仍不附带短视频后端，模型权重需单独准备。验证时，Pixel 9 Pro XL 走通了 CPU 取消和重试，Vulkan 走通了逐段显示；iPhone 16 Pro Max 走通了系统「文件」选片、取消和同进程重试。
+
+补拍用同一段 4 秒猫片与同一句 `Describe this video.`。两张图都显示了实际后端和模型原答。两端都答出猫在吃东西；Pixel 这次的答复收在半句。
+
+| iPhone 16 Pro Max · MLX | Pixel 9 Pro XL · Vulkan |
+| --- | --- |
+| ![iPhone 16 Pro Max：CMP 短视频出答，实际后端 mlx.smolvlm2-500m](cmp-smolvlm2-video-iphone-mlx.jpg) | ![Pixel 9 Pro XL：CMP 短视频出答，实际后端 smolvlm2.android.vulkan](cmp-smolvlm2-video-pixel-vulkan.jpg) |
+
+这两张图记录的是页面链路。它们没有重新测量前文的 WeMM 抽帧覆盖，也不能用于比较两台设备的速度、模型准确率或与 HuggingSnap 的差异。
+
 ## 小结
 
 这轮视频实验最有价值的结论很朴素：模型只会回答它收到的画面。五分钟视频里的五秒钓鱼镜头能否被识别，取决于它是否落在每 37.5 秒一次的抽样点上。

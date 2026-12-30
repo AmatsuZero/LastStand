@@ -115,7 +115,9 @@ error: exportArchive No profiles for 'io.ondeviceai.sdkmlxprobe.optin' were foun
 
 ## 小结
 
-KMP SDK 和宿主可以把可用性判断放在运行期，同时在构建期明确决定要不要分发 MLX。对保留 iOS 15.1 的商店主包，当前方案是省去整个 MLX 组件；准备上线 MLX 时，可以从宿主与组件均为 iOS 18 的配置出发。真实 iOS 18 设备上的推理、取消及前后台切换，以及正式签名导出和 Apple Validate App，仍是独立的交付门槛。iOS 17 仍只有编译证据。
+**2026-12-30 补记：** 独立 CMP Demo 的短视频页已使用这套 KMP MLX 运行时。iPhone 16 Pro Max 通过系统「文件」选片、取消和同进程重试，页面显示实际后端 `mlx.smolvlm2-500m`。[双端真机截图与验收范围](../video-understanding/)。这台设备不代表最低版本 iOS 18.0，App Store 校验仍未完成。
+
+KMP SDK 和宿主可以把可用性判断放在运行期，同时在构建期明确决定要不要分发 MLX。对保留 iOS 15.1 的商店主包，当前方案是省去整个 MLX 组件；准备上线 MLX 时，可以从宿主与组件均为 iOS 18 的配置出发。最低版本 iOS 18.0 真机的推理、取消和前后台切换，以及正式签名导出和 Apple Validate App，仍是独立的交付门槛。iOS 17 仍只有编译证据。
 
 [^swift-availability]: Swift 官方文档：[Checking API Availability](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability)。
 [^swift-statements]: Swift 官方文档：[Conditional Compilation Block](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/statements/#Conditional-Compilation-Block)。
