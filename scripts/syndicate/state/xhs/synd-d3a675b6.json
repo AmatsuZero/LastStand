@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-d3a675b6",
+  "source": "content/posts/OnDeviceAIKit/lessons/index.md",
+  "phase": "published",
+  "nonce": null,
+  "draft_id": "b45620f0-dc24-476f-ae8a-2eed021a6446",
+  "article_id": "6b36e2b9000000001b0288d1",
+  "url": "https://www.xiaohongshu.com/explore/6b36e2b9000000001b0288d1",
+  "output_hash": "3a1fc586a14b7c6099d552a5d3a930cf6528fdb8d7c302cb1b67bff429015db7",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "端侧 AI SDK 的八个验收教训",
+    "font": "system-v1",
+    "theme": "default",
+    "keep_style": true
+  }
+}
