@@ -73,9 +73,9 @@ Output file saved as: 27.3-path.trace
 
 ## 边界（boundaries）
 
-本次结果适用于该 Runner 的 Xcode 安装和 iOS 26.5 模拟器。27.3 的最小实验覆盖了录制和 TOC 导出。业务 App 的同构建 dSYM 符号化、启动 signpost 和诊断摘要仍需由实际 CI 验收。
+本次结果适用于该 Runner 的 Xcode 安装和 iOS 26.5 模拟器。27.3 的最小实验覆盖了录制和 TOC 导出，实际 CI 还验证了宿主 App 使用 Xcode 26.6 构建、使用 Xcode 27.3（27C47）录制的混合工具链方案。一次 `record` 阶段耗时 109.437 秒，导出结果包含 625 个 CPU 样本、983 行 dyld 区间、27,396 行线程状态和 20 行 signpost。dSYM 符号化、TOC、表导出和分析命令均完成。
 
-签名检查通过不等于运行时录制可用。构建通过也不等于 Instruments trace 已生成。日报可以统计基线，但在 trace 缺失时必须把诊断状态标成环境失败或不完整证据。
+这次宿主 App 的 trace 没有生成可用的启动窗口。`life-cycle-period` 表导出为零行，缺少可关联的 ready 事件，且没有 `dyld-library-load` 表，因此摘要状态应标为 `manual_analysis`，不能把采集链路成功直接写成完整启动归因。签名检查通过不等于运行时录制可用。构建通过也不等于 Instruments trace 已生成。日报可以统计基线，但在 trace 缺失或启动事件不完整时必须把诊断状态标成环境失败或不完整证据。
 
 ## 经验教训
 
