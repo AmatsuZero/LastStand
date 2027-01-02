@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "synd-663748ef",
+  "source": "content/posts/swift-on-android/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "9f7cb274-276f-46d2-abeb-567840847eb5",
+  "article_id": null,
+  "url": null,
+  "output_hash": "de6fb179ec8c2e9ab27ab86c343389232cae440a581da1a43ba5cb00bd7b06c5",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": null,
+  "previous_article_id": null,
+  "images": {},
+  "overrides": {
+    "title": "Swift 在 Android 上的演进：从社区试探到正式 SDK",
+    "font": "system-v1",
+    "theme": "default",
+    "keep_style": true
+  }
+}
