@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-label="LastStand 闭环：踩坑与排查 → 写成工程文章 → 沉淀进知识库 → 多平台同步 → 面试素材与 AI 回血 → 反哺下一轮">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#a89f92"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="958" height="418" rx="16" fill="#faf8f4" stroke="#e2dcd1" stroke-width="2"/>
+  <text x="48" y="52" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="20" font-weight="600" fill="#3c3a37">LastStand：把踩坑变成可复用资产的闭环</text>
+  <text x="48" y="78" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="13" fill="#7a746a">一次排查 → 一篇文章 → 一次检索 → 一次同步 → 下一次机会</text>
+
+  <!-- 01 -->
+  <rect x="48" y="112" width="210" height="80" rx="12" fill="#fdf3e6" stroke="#e0b784" stroke-width="1.5"/>
+  <circle cx="72" cy="138" r="12" fill="#c98946"/>
+  <text x="72" y="142" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#fffaf2">01</text>
+  <text x="92" y="143" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="16" font-weight="600" fill="#3c3a37">踩坑与排查</text>
+  <text x="70" y="173" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="12" fill="#7a746a">构建 / 依赖 / 故障定位</text>
+
+  <!-- 02 -->
+  <rect x="300" y="112" width="210" height="80" rx="12" fill="#eaf4f3" stroke="#9cc9c6" stroke-width="1.5"/>
+  <circle cx="324" cy="138" r="12" fill="#4a9a98"/>
+  <text x="324" y="142" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#fffaf2">02</text>
+  <text x="344" y="143" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="16" font-weight="600" fill="#3c3a37">写成工程文章</text>
+  <text x="322" y="173" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="12" fill="#7a746a">现象 · 成因 · 恢复 · 边界</text>
+
+  <!-- 03 -->
+  <rect x="552" y="112" width="210" height="80" rx="12" fill="#fdf3e6" stroke="#e0b784" stroke-width="1.5"/>
+  <circle cx="576" cy="138" r="12" fill="#c98946"/>
+  <text x="576" y="142" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#fffaf2">03</text>
+  <text x="596" y="143" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="16" font-weight="600" fill="#3c3a37">沉淀进知识库</text>
+  <text x="574" y="173" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="12" fill="#7a746a">kb.py 检索复用，少走回头路</text>
+
+  <!-- 04 -->
+  <rect x="702" y="260" width="210" height="80" rx="12" fill="#eaf4f3" stroke="#9cc9c6" stroke-width="1.5"/>
+  <circle cx="726" cy="286" r="12" fill="#4a9a98"/>
+  <text x="726" y="290" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#fffaf2">04</text>
+  <text x="746" y="291" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="16" font-weight="600" fill="#3c3a37">多平台同步</text>
+  <text x="724" y="321" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="12" fill="#7a746a">公众号 / 掘金 / 小红书 / X</text>
+
+  <!-- 05 -->
+  <rect x="300" y="260" width="240" height="80" rx="12" fill="#fdf3e6" stroke="#e0b784" stroke-width="1.5"/>
+  <circle cx="324" cy="286" r="12" fill="#c98946"/>
+  <text x="324" y="290" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#fffaf2">05</text>
+  <text x="344" y="291" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="16" font-weight="600" fill="#3c3a37">面试素材 · AI 回血</text>
+  <text x="322" y="321" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="12" fill="#7a746a">可验证的表达与工程判断力</text>
+
+  <!-- 流向 -->
+  <path d="M 262 152 L 294 152" fill="none" stroke="#a89f92" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 514 152 L 546 152" fill="none" stroke="#a89f92" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 657 196 V 226 H 807 V 254" fill="none" stroke="#a89f92" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 696 300 L 546 300" fill="none" stroke="#a89f92" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 294 300 H 153 V 198" fill="none" stroke="#a89f92" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+  <text x="166" y="250" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="12" fill="#8c857a">反哺下一轮</text>
+
+  <text x="480" y="228" text-anchor="middle" font-family="'PingFang SC','Noto Sans SC',sans-serif" font-size="14" fill="#8c857a">不确定的是环境，可确定的是积累</text>
+</svg>
