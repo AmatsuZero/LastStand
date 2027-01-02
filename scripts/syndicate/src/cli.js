@@ -1039,14 +1039,15 @@ async function withZhihuClient(job, { publishSettings = null } = {}) {
       await client.close();
     }
   }
-  const { createChromeSession, renderMermaidWithChrome } = await import('./chrome-cdp.js');
+  const { createChromeSession, renderMermaidWithChrome, renderSvgToPng } = await import('./chrome-cdp.js');
   const session = await createChromeSession({
     profileDir: process.env.SYNDICATE_CHROME_PROFILE || chromeProfileDir,
     headless: false,
   });
   const transport = createChromeCdpMcpTransport({ session });
   const renderMermaid = async (source) => (await renderMermaidWithChrome(source, session)).toString('base64');
-  const client = createZhihuClient({ transport, renderMermaid, publishSettings });
+  const renderSvg = async (source) => (await renderSvgToPng(source, session)).toString('base64');
+  const client = createZhihuClient({ transport, renderMermaid, renderSvg, publishSettings });
   try {
     return await job(client);
   } finally {

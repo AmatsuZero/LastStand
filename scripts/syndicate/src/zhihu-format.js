@@ -1,5 +1,8 @@
+import os from 'node:os';
 import path from 'node:path';
-import { readFile, realpath } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -7,8 +10,9 @@ import { MERMAID_MODULE } from './zhihu-mermaid.js';
 import { isAnglePlaceholder } from './transform.js';
 import { unwrapDetailsTags } from './wechat-format.js';
 
+const execFileAsync = promisify(execFile);
 const parser = unified().use(remarkParse).use(remarkGfm);
-const MIME = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg']]);
+const MIME = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']]);
 const CODE_LANGUAGES = new Set(['bash', 'c', 'cpp', 'css', 'html', 'java', 'javascript', 'json', 'js', 'kotlin', 'python', 'shell', 'sql', 'swift', 'ts', 'typescript', 'xml', 'yaml']);
 const ESCAPE = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ESCAPE[char]);
@@ -41,14 +45,40 @@ async function localAssetPath(value, { permalink, baseURL, assetDir }) {
   if (file !== root && !file.startsWith(root + path.sep)) throw new Error(`本地图片路径越界: ${value}`);
   return file;
 }
+async function convertWebpToJpeg(file) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'syndicate-webp-'));
+  const out = path.join(dir, 'converted.jpg');
+  try {
+    await execFileAsync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '90', file, '--out', out]);
+    return await readFile(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function imageAsset(value, context) {
   const file = await localAssetPath(value, context);
-  const mime = MIME.get(path.extname(file).toLowerCase());
+  const ext = path.extname(file).toLowerCase();
+  if (ext === '.svg') {
+    const source = await readFile(file, 'utf8');
+    if (!source.trim()) throw new Error(`SVG 为空: ${value}`);
+    const marker = `SYNDICATE_ASSET_${context.assets.length + 1}`;
+    context.assets.push({ marker, kind: 'svg', filename: path.basename(file), mime: 'image/svg+xml', source });
+    return marker;
+  }
+  const mime = MIME.get(ext);
   if (!mime) throw new Error(`不支持的图片格式: ${value}`);
   const marker = `SYNDICATE_ASSET_${context.assets.length + 1}`;
-  const data = await readFile(file);
+  let data = await readFile(file);
+  let outMime = mime;
+  let filename = path.basename(file);
+  if (ext === '.webp') {
+    data = await convertWebpToJpeg(file);
+    outMime = 'image/jpeg';
+    filename = `${path.basename(file, ext)}.jpg`;
+  }
   if (!data.length || data.length > 8 * 1024 * 1024) throw new Error(`图片为空或超过 8 MiB: ${value}`);
-  context.assets.push({ marker, kind: 'image', filename: path.basename(file), mime, base64: data.toString('base64') });
+  context.assets.push({ marker, kind: 'image', filename, mime: outMime, base64: data.toString('base64') });
   return marker;
 }
 
@@ -198,9 +228,9 @@ export function writeZhihuPreview(article) {
   const diagrams = article.assets.some((asset) => asset.kind === 'mermaid');
   const body = article.html.replace(/SYNDICATE_ASSET_\d+/g, (marker) => {
     const asset = assets.get(marker);
-    return asset.kind === 'image'
-      ? `<img src="data:${asset.mime};base64,${asset.base64}" alt="${escape(asset.filename)}">`
-      : `<pre class="mermaid">${escape(asset.source)}</pre>`;
+    if (asset.kind === 'image') return `<img src="data:${asset.mime};base64,${asset.base64}" alt="${escape(asset.filename)}">`;
+    if (asset.kind === 'svg') return `<img src="data:image/svg+xml;base64,${Buffer.from(asset.source, 'utf8').toString('base64')}" alt="${escape(asset.filename)}">`;
+    return `<pre class="mermaid">${escape(asset.source)}</pre>`;
   });
   const script = diagrams ? `<script type="module">import mermaid from '${MERMAID_MODULE}';mermaid.initialize({startOnLoad:true,securityLevel:'strict',htmlLabels:false,flowchart:{htmlLabels:false}});</script>` : '';
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${escape(article.title)}</title>

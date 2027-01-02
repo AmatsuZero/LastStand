@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "synd-7260ebf9",
+  "source": "content/posts/2026-annual-review/index.md",
+  "phase": "drafted",
+  "nonce": null,
+  "draft_id": "100000822",
+  "article_id": null,
+  "url": null,
+  "output_hash": "46b2e0a2732e33d8c8fb7e0fc22bdf516b190da994a292d84c086c3f939dbd97",
+  "meta_hash": null,
+  "pending_output_hash": null,
+  "remote_content_hash": "9a01deb31cf32143e654e47def618e26693149893fd939ef019113693c2c3d24",
+  "previous_article_id": null,
+  "images": {
+    "0": "https://mmbiz.qpic.cn/mmbiz_jpg/FjeicGEnUtalaMzbVUR2QBjgHkdCleTicg8OhjLcArbLzuPEpgYCozbMrha0HonWtnkGrteukwrZRNuxfNzNYtpAOXxmxGkNNTsxWmTMZNsicU/640",
+    "1": "https://mmbiz.qpic.cn/mmbiz_jpg/FjeicGEnUtanu4vgOh7YKvGvu1J8PllZ6emMywExCh4uVyOzA3MOoBo3bkP6rIzkfOuY690XibibPicYV6zGS8kHuG6hiaCcq8S3gR40IMJmsgeo/640",
+    "2": "https://mmbiz.qpic.cn/mmbiz_jpg/FjeicGEnUtak0RQicqntEGcr8FSCU0PtUR43xwm27k719t7dXNKGQDn7DpX7QfK00zXK64RRsln6IJrRZmXJKS3ic6MH68VzicFcwrk4OQ4ibzC4/640",
+    "3": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/FjeicGEnUtanzAvqs1CaSDKeWWm0melaMJphib3WmV8V3d128mR7SfUFX2BFdAamYmGHkqPGLAsHNgZf6ZrAp1icVcS2BOmEJbYNSldH5WRloU/640",
+    "4": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/FjeicGEnUtanEficpFMmMDecROX92zZicAtbQYXT4YQPPEwOvpQOeqRuJPNSE6WVkNwbO6NsJsShv3XTuuBKVTAls1FcnhPvFjZTIe5nGyfSibQ/640",
+    "5": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/FjeicGEnUtalbzIzgfxFMZhqoXsbib7awzND5J2LzDGI0nSqoicuaW927peG80LSlcQhiaIbvruU4NY56th6sd1ORuK3MswuuViaUNtfQKU1DxSk/640",
+    "6": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/FjeicGEnUtanG3YZzsF1sGKm5F7W3HN8kPgicXEaYHSyHA45xXGZDRxLybPN6ehDI97Vg9MvJia0PPWd2d4EaKzP3jVzvVMzlhdtkvRObRQ5Rs/640",
+    "7": "https://mmbiz.qpic.cn/mmbiz_jpg/FjeicGEnUtamuZqrhxiaFibVK0HAQVeYMeN8DDHLXpS3iaYfgEx986JtDZMk2FoJE4RhjwQjXUfzo46paKicMgTITjjpyoYKOvicibgLJZWGbSbgAM/640",
+    "8": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/FjeicGEnUtamUMwIL0H0ibQPea7hnryHWcSgqQq0JScKj6j6BiaIEn3IHISYnU1TxcxXVVdk723sdZicnWhqryyqTReH68QKW5mic2p2qFtzGbibE/640",
+    "9": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/FjeicGEnUtakd4jZP1ryN6YcfSGM5thDVaJr6UDXPsbB9amyU4Y97pUyucpbU6JGXZPwnd9qVMsToEUNC4tnfkwQy0bnBecqdYTBZCDQj2c8/640",
+    "10": "https://mmbiz.qpic.cn/sz_mmbiz_png/FjeicGEnUtamJKyEAQcV4gtEAib7XhJntqUGEoBbnDerca85WJZ916Q8GU2tAlGchUuQR6ZkuwMuJWIHAaQxdx0NGC2SCnA4IPOdTTPjbxR6U/640",
+    "11": "https://mmbiz.qpic.cn/mmbiz_jpg/FjeicGEnUtakrCeDIkrPMEiaMneXRVKr09p8C1qtjVfN0qKcZxPXgUm5Y2H9qOOHKvGxzefPPugokicicW1x4GZ66gYOChYhXKFa9EowicbticBQc/640"
+  },
+  "overrides": {
+    "title": "2026 年回顾：把踩坑写成 LastStand",
+    "author": "主线程之外"
+  }
+}

@@ -356,7 +356,7 @@ export function createChromeCdpMcpTransport({ session } = {}) {
   };
 }
 
-export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, publishSettings = null, timeout = 180_000,
+export function createZhihuClient({ transport = createSafariMcpTransport(), renderMermaid, renderSvg, publishSettings = null, timeout = 180_000,
   interval = 900, notify = (message) => console.error(message) } = {}) {
   const isChromeCdp = Boolean(transport?.isChromeCdp);
   const requireVisible = !isChromeCdp;
@@ -671,6 +671,14 @@ return { x: Math.round(rect.left + Math.min(40, Math.max(rect.width / 2, 1))), y
           try {
             asset = { ...entry, mime: 'image/png', filename: `${entry.marker}.png`,
               base64: await renderMermaid(entry.source, { openTab, evaluate, closeTab }) };
+          } finally {
+            await selectTab(writer);
+          }
+        } else if (entry.kind === 'svg') {
+          if (!renderSvg) throw new CliError('知乎 SVG 渲染器不可用');
+          try {
+            asset = { ...entry, mime: 'image/png', filename: `${entry.marker}.png`,
+              base64: await renderSvg(entry.source) };
           } finally {
             await selectTab(writer);
           }
